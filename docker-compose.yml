@@ -1,0 +1,41 @@
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    environment:
+      MOZI_PX4_ENABLED: "${MOZI_PX4_ENABLED:-0}"
+      MOZI_MAVLINK_CONNECTION_URL: "${MOZI_MAVLINK_CONNECTION_URL:-udpin:0.0.0.0:14550}"
+    ports:
+      - "${MOZI_API_PORT:-8001}:8001"
+      - "${MOZI_MAVLINK_PORT:-14560}:14550/udp"
+    restart: unless-stopped
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/api/health', timeout=3)"
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+      args:
+        # 可选：设置后前端构建产物改用天地图中文底图（Vite 变量在构建期内联）。
+        VITE_TIANDITU_TOKEN: "${VITE_TIANDITU_TOKEN:-}"
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "${MOZI_WEB_PORT:-80}:80"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
