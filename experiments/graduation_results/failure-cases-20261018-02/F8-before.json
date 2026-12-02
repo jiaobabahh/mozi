@@ -1,0 +1,120 @@
+{
+  "format": "delivery-scenario-v1",
+  "name": "深圳配送实验",
+  "city_name": "深圳",
+  "center": {
+    "lon": 114.0579,
+    "lat": 22.5431
+  },
+  "seed": 42,
+  "stations": [
+    {
+      "id": "站点-1",
+      "name": "配送站 1",
+      "x": -3500.0,
+      "y": 0.0
+    },
+    {
+      "id": "站点-2",
+      "name": "配送站 2",
+      "x": 3500.0,
+      "y": 0.0
+    }
+  ],
+  "drones": [
+    {
+      "id": "配送机-01",
+      "station_id": "站点-1",
+      "speed_mps": 14.0,
+      "capacity_kg": 3.0,
+      "battery_percent": 100.0
+    },
+    {
+      "id": "配送机-02",
+      "station_id": "站点-2",
+      "speed_mps": 14.0,
+      "capacity_kg": 3.0,
+      "battery_percent": 100.0
+    },
+    {
+      "id": "配送机-03",
+      "station_id": "站点-1",
+      "speed_mps": 14.0,
+      "capacity_kg": 3.0,
+      "battery_percent": 100.0
+    },
+    {
+      "id": "配送机-04",
+      "station_id": "站点-2",
+      "speed_mps": 14.0,
+      "capacity_kg": 3.0,
+      "battery_percent": 100.0
+    }
+  ],
+  "orders": [
+    {
+      "id": "订单-001",
+      "pickup": [
+        1171.1851070462235,
+        -3039.9311665749315
+      ],
+      "dropoff": [
+        -1889.7537256993983,
+        -1771.4512758475344
+      ],
+      "payload_kg": 1.9,
+      "deadline_minutes": 60.0
+    },
+    {
+      "id": "订单-002",
+      "pickup": [
+        1484.2756943524546,
+        2509.94923331101
+      ],
+      "dropoff": [
+        -3469.7138059129043,
+        -499.7003540142691
+      ],
+      "payload_kg": 0.4,
+      "deadline_minutes": 60.0
+    }
+  ],
+  "obstacles": [
+    {
+      "id": "障碍-1",
+      "x": -500.0,
+      "y": 0.0,
+      "half_x": 300.0,
+      "half_y": 300.0
+    },
+    {
+      "id": "障碍-2",
+      "x": 1300.0,
+      "y": 1000.0,
+      "half_x": 380.0,
+      "half_y": 380.0
+    },
+    {
+      "id": "障碍-3",
+      "x": -1700.0,
+      "y": -1100.0,
+      "half_x": 350.0,
+      "half_y": 350.0
+    },
+    {
+      "id": "障碍-4",
+      "x": 300.0,
+      "y": -2200.0,
+      "half_x": 260.0,
+      "half_y": 260.0
+    }
+  ],
+  "parameters": {
+    "source": "仿真假设",
+    "drain_percent_per_km": 1.5,
+    "reserve_percent": 25,
+    "charge_percent_per_second": 0.2,
+    "service_seconds": 30,
+    "safety_margin_m": 30
+  }
+}

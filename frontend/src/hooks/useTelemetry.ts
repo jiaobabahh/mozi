@@ -17,6 +17,12 @@ import type {
 // Cesium 等需要高频位姿更新的渲染层应改为直接订阅 telemetryStore.subscribeDirect，
 // 以避免整棵组件树跟随 WebSocket 全速重绘造成掉帧卡顿。
 export function useTelemetry() {
+  const [lastReceivedAt, setLastReceivedAt] = useState<number | null>(null)
+  const [now, setNow] = useState(Date.now)
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 1000)
+    return () => window.clearInterval(timer)
+  }, [])
   const [telemetry, setTelemetry] = useState<Record<string, UavTelemetry>>(
     () => telemetryStore.getSnapshot().telemetry,
   )
@@ -47,6 +53,7 @@ export function useTelemetry() {
     telemetryStore.start()
 
     const unsubscribeUi = telemetryStore.subscribeUI((snapshot) => {
+      setLastReceivedAt(Date.now())
       setTelemetry(snapshot.telemetry)
       setConflicts(snapshot.conflicts)
       setUgvs(snapshot.ugvs)
@@ -71,6 +78,7 @@ export function useTelemetry() {
   const reconnect = useCallback(() => telemetryStore.reconnect(), [])
 
   return {
+    dataStale: status === 'connected' && (lastReceivedAt === null || now - lastReceivedAt > 5000),
     telemetry,
     conflicts,
     status,

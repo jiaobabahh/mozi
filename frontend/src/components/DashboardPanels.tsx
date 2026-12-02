@@ -18,6 +18,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { describeConnection } from '../services/connectionStatus'
+import { describeMissionProgress } from '../services/missionProgress'
 import type {
   AirspaceConflict,
   AirGroundHandshake,
@@ -37,6 +38,36 @@ const uavs = [
   { id: 'UAV-003', type: '重载六旋翼 · 港区物流', color: 'amber' },
   { id: 'UAV-004', type: '长航时干线机 · 跨区转运', color: 'rose' },
 ]
+
+function flightModeLabel(mode: string) {
+  const labels: Record<string, string> = {
+    EN_ROUTE: '自主航线飞行',
+    AVOIDING_OBSTACLE: '正在避障',
+    RTH_EMERGENCY: '紧急返航',
+    RTH_PLANNING: '正在规划返航',
+    RTH_HOLD: '返航等待处置',
+    RTH_LANDED: '已返航着陆',
+    FORMATION_LEADER: '编队领航',
+    FORMATION_FOLLOWER: '编队跟随',
+    AI_DISPATCHED: '智能任务执行中',
+    DISPATCHED_CONTRACT: '派单任务执行中',
+    DESCENT_TO_VERTIPORT: '正在下降至接驳机坪',
+    HOVER_TRANSFER: '悬停转运中',
+    RETURNING_TO_BASE: '正在返回基地',
+    RETURNED_TO_BASE: '已返回基地',
+    MANUAL: '手动控制',
+    ALTCTL: '高度控制',
+    POSCTL: '位置控制',
+    AUTO_MISSION: '自动任务',
+    AUTO_LOITER: '自动悬停',
+    AUTO_RTL: '自动返航',
+    AUTO_LAND: '自动着陆',
+    AUTO_TAKEOFF: '自动起飞',
+    OFFBOARD: '外部控制',
+    STABILIZED: '自稳飞行',
+  }
+  return labels[mode.replace(/^PX4_/, '')] ?? '其他飞行模式'
+}
 
 interface UavStatusPanelProps {
   telemetry: Record<string, UavTelemetry>
@@ -158,7 +189,7 @@ export function Px4PhysicalTelemetryCard({
                   ? '是'
                   : '否'}
             </span>
-            <span>模式 {telemetry.flight_mode.replace(/^PX4_/, '')}</span>
+            <span title={telemetry.flight_mode}>模式 {flightModeLabel(telemetry.flight_mode)}</span>
           </div>
         </div>
       ) : (
@@ -291,6 +322,11 @@ export function AirGroundHandshakePanel({
 }
 
 interface TaskCenterPanelProps {
+  telemetry?: Record<string, UavTelemetry>
+  handshake?: AirGroundHandshake
+  telemetryStale?: boolean
+  onReconnect?: () => void
+  onViewDetails?: () => void
   missions: Record<string, Mission>
   sectors: Record<string, Sector>
   activeTaskId: string | null
@@ -304,6 +340,11 @@ interface TaskCenterPanelProps {
 }
 
 export function TaskCenterPanel({
+  telemetry = {},
+  handshake,
+  telemetryStale = false,
+  onReconnect,
+  onViewDetails,
   missions,
   sectors,
   activeTaskId,
@@ -318,15 +359,18 @@ export function TaskCenterPanel({
   const missionList = Object.values(missions)
   const runningCount = missionList.filter((mission) => mission.state === 'RUNNING').length
   const queuedCount = missionList.filter((mission) => mission.state === 'QUEUEING').length
-  const selectedMission = missionList.find((mission) => mission.id === activeTaskId)
+  const selectedMission = missionList.find((mission) => mission.id === activeTaskId) ?? (clientMode ? missionList[0] : undefined)
   const hasError = Boolean(error)
   const hasStaleList = hasError && missionList.length > 0
+  const selectedProgress = selectedMission
+    ? describeMissionProgress(selectedMission, telemetry[selectedMission.assigned_uav], handshake, telemetryStale)
+    : null
 
   return (
     <section className={`glass-panel task-panel ${expanded ? 'expanded' : 'collapsed'}`}>
       <div className="panel-heading">
         <span className="heading-icon"><Activity size={15} /></span>
-        <span>{clientMode ? '当前任务进度' : '任务调度中心'}</span>
+        <span>{clientMode ? '任务详情' : '任务调度中心'}</span>
         <span className="panel-count">任务数 <b>{missionList.length.toString().padStart(2, '0')}</b></span>
         {clientMode && !expanded && hasError && (
           <button
@@ -351,6 +395,29 @@ export function TaskCenterPanel({
           <span>{expanded ? '收起' : '展开任务'}</span>
         </button>
       </div>
+      {(hasError || telemetryStale) && (
+        <div className="task-recovery" role="status">
+          <span>{hasError ? '任务更新失败，当前进度待确认。' : '实时数据不可用，进度可能已过期。'}</span>
+          {onRetry && <button type="button" onClick={onRetry}>刷新任务</button>}
+          {telemetryStale && onReconnect && <button type="button" onClick={onReconnect}>重新连接</button>}
+          {onViewDetails && <button type="button" onClick={onViewDetails}>查看连接详情</button>}
+        </div>
+      )}
+      {!expanded && selectedProgress && (
+        <div className="task-progress-summary overview-task-detail" role="status">
+          <span className="overview-mission-id">{selectedMission?.id}</span>
+          <strong>{selectedMission?.name}</strong>
+          <span className="overview-mission-status">{selectedProgress.label}</span>
+          <div className="mission-stages" aria-label={`任务进度：${selectedProgress.label}`}>
+            {selectedProgress.stages.map((stage, index) => <span key={stage} className={index < selectedProgress.step ? 'done' : index === selectedProgress.step ? 'current' : ''}><i />{stage}</span>)}
+          </div>
+          <dl className="overview-mission-metrics"><div><dt>执行飞行器</dt><dd>{selectedMission?.assigned_uav || '待分配'}</dd></div>
+            <div><dt>剩余电量</dt><dd>{selectedMission && telemetry[selectedMission.assigned_uav] ? `${telemetry[selectedMission.assigned_uav].battery.toFixed(1)}%` : '待更新'}</dd></div></dl>
+          <p className={selectedProgress.issue ? 'overview-mission-issue' : ''}>{selectedProgress.issue ?? selectedProgress.detail}</p>
+          <div className="overview-mission-route"><span>任务区域</span><strong>{selectedMission ? sectors[selectedMission.sector_id]?.name ?? selectedMission.sector_id : '—'}</strong>
+            <span>规划航点</span><strong>{selectedMission?.waypoints.length ?? 0} 个</strong></div>
+        </div>
+      )}
       {expanded ? (
         <div className="task-panel-body is-expanded">
           {hasError && missionList.length === 0 ? (
@@ -384,11 +451,7 @@ export function TaskCenterPanel({
               <div className="task-list">
                 {missionList.map((mission, index) => {
                   const isSelected = activeTaskId === mission.id
-                  const stateLabel = {
-                    RUNNING: '执行中',
-                    QUEUEING: '排队中',
-                    COMPLETED: '已完成',
-                  }[mission.state]
+                  const progress = describeMissionProgress(mission, telemetry[mission.assigned_uav], handshake, telemetryStale || hasError)
 
                   return (
                     <button
@@ -404,14 +467,20 @@ export function TaskCenterPanel({
                             ? `任务 ${String(index + 1).padStart(2, '0')} · ${mission.id.slice(-6)}`
                             : `${mission.id} · ${mission.assigned_uav}`}
                         </span>
-                        <span className={`task-state ${mission.state === 'QUEUEING' ? 'queued' : 'running'}`}>
+                        <span className={`task-state ${mission.state === 'COMPLETED' ? 'completed' : mission.state === 'QUEUEING' ? 'queued' : 'running'}`}>
                           <i />
-                          {clientMode
-                            ? isSelected ? '已定位' : stateLabel
-                            : isSelected ? '正在跟随' : stateLabel}
+                          {progress.label}
                         </span>
                       </span>
                       <strong className="task-name">{mission.name}</strong>
+                      <span className="mission-stages" aria-label={`任务进度：${progress.label}`}>
+                        {progress.stages.map((stage, stageIndex) => (
+                          <span key={stage} className={stageIndex < progress.step ? 'done' : stageIndex === progress.step ? 'current' : ''} aria-current={stageIndex === progress.step ? 'step' : undefined}>
+                            <i />{stage}
+                          </span>
+                        ))}
+                      </span>
+                      <span className={`mission-progress-detail ${progress.issue ? 'is-warning' : ''}`}>{progress.issue ?? progress.detail}</span>
                       <span className="task-detail">
                         {clientMode
                           ? sectors[mission.sector_id]?.name ?? '全城配送'
@@ -490,13 +559,13 @@ export function FocusedUavInspector({
         <span className="status-pill status-cyan">实时</span>
       </div>
       <div className="inspector-mission">
-        <span>{sectorName} · {telemetry.flight_mode === 'EN_ROUTE' ? '自主航线飞行' : telemetry.flight_mode}</span>
+        <span title={telemetry.flight_mode}>{sectorName} · {flightModeLabel(telemetry.flight_mode)}</span>
         <span>{etaLabel}</span>
       </div>
       <div className="inspector-grid">
         <div><span>飞行高度</span><strong>{telemetry.alt.toFixed(1)} 米</strong></div>
         <div><span>对地速度</span><strong>{telemetry.speed.toFixed(1)} 米/秒</strong></div>
-        <div><span>目标航点</span><strong>WP-{telemetry.target_wp_index + 1}</strong></div>
+        <div><span>目标航点</span><strong>航点 {telemetry.target_wp_index + 1}</strong></div>
         <div><span>距目标航点</span><strong className="highlight-value">{telemetry.dist_to_wp.toFixed(1)} 米</strong></div>
         <div><span>当前航向</span><strong>{telemetry.heading.toFixed(1)}°</strong></div>
         <div><span>剩余电量</span><strong className={telemetry.battery < 30 ? 'warning-value' : ''}>{telemetry.battery.toFixed(1)}%</strong></div>

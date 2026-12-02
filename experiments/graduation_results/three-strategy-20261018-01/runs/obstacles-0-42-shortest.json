@@ -1,0 +1,3497 @@
+{
+  "format": "graduation-run-v1",
+  "status": "SUCCEEDED",
+  "strategy": "shortest",
+  "config_id": "obstacles-0",
+  "seed": 42,
+  "input_fingerprint": "20a2cb0b45c47d0f876e78751fe3969a13fc201a2531244548a90a6050275143",
+  "algorithm_version": "delivery-scenario-runtime-v2",
+  "evaluation": {
+    "strategy": "shortest",
+    "metrics": {
+      "accepted": 8,
+      "rejected": 22,
+      "delivered": 8,
+      "on_time": 8,
+      "average_delivery_seconds": 1169.5474811680429,
+      "p95_delivery_seconds": 1715.6696102149465,
+      "planned_distance_m": 87491.94313318403,
+      "order_count": 30,
+      "average_wait_seconds": 520.9708334398528,
+      "on_time_rate_all": 0.26666666666666666,
+      "on_time_rate_accepted": 1.0
+    },
+    "orders": [
+      {
+        "id": "订单-001",
+        "created_at": 0.0,
+        "deadline_at": 1800.0,
+        "payload_kg": 0.7,
+        "pickup_local": [
+          3216.5434168390775,
+          1154.6174369786513
+        ],
+        "dropoff_local": [
+          -2224.1127214249564,
+          -2653.1868102109866
+        ],
+        "candidates": [
+          {
+            "drone_id": "配送机-01",
+            "eligible": true,
+            "distance_m": 16399.88143436482,
+            "delivered_at": 1021.1325369844785,
+            "wait_seconds": 0.0,
+            "reason": "载重、电量、航线和送达时限均满足"
+          },
+          {
+            "drone_id": "配送机-02",
+            "eligible": true,
+            "distance_m": 14138.803827721029,
+            "delivered_at": 619.2638578266161,
+            "wait_seconds": 0.0,
+            "reason": "载重、电量、航线和送达时限均满足"
+          },
+          {
+            "drone_id": "配送机-03",
+            "eligible": true,
+            "distance_m": 16399.88143436482,
+            "delivered_at": 1021.1325369844785,
+            "wait_seconds": 0.0,
+            "reason": "载重、电量、航线和送达时限均满足"
+          },
+          {
+            "drone_id": "配送机-04",
+            "eligible": true,
+            "distance_m": 14138.803827721029,
+            "delivered_at": 619.2638578266161,
+            "wait_seconds": 0.0,
+            "reason": "载重、电量、航线和送达时限均满足"
+          }
+        ],
+        "accepted": true,
+        "drone_id": "配送机-02",
+        "explanation": "选择配送机-02：可行方案中完整往返航程最短；往返 14.14 公里，预计等待 0.0 分钟，下单后 10.3 分钟送达",
+        "dispatch_explanation": "选择配送机-02：可行方案中完整往返航程最短；往返 14.14 公里，预计等待 0.0 分钟，下单后 10.3 分钟送达",
+        "state": "已送达",
+        "estimated_delivery_at": 619.2638578266161,
+        "start_at": 0.0
+      },
+      {
+        "id": "订单-002",
+        "created_at": 0.0,
+        "deadline_at": 1800.0,
+        "payload_kg": 1.3,
+        "pickup_local": [
+          -2168.260963767176,
+          -178.24307808858885
+        ],
+        "dropoff_local": [
+          3271.2765422069797,
+          -3062.642260151054
+        ],
+        "candidates": [
+          {
+            "drone_id": "配送机-01",
+            "eligible": true,
+            "distance_m": 14932.274628802732,
+            "delivered_at": 595.7562978439091,
+            "wait_seconds": 0.0,
+            "reason": "载重、电量、航线和送达时限均满足"
+          },
+          {
+            "drone_id": "配送机-02",
+            "eligible": false,
+            "distance_m": 14899.207732632069,
+            "delivered_at": 1974.7743173368613,
+            "wait_seconds": 1069.9145591229305,
+            "reason": "排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "drone_id": "配送机-03",
+            "eligible": true,
+            "distance_m": 14932.274628802732,
+            "delivered_at": 595.7562978439091,
+            "wait_seconds": 0.0,
+            "reason": "载重、电量、航线和送达时限均满足"
+          },
+          {
+            "drone_id": "配送机-04",
+            "eligible": true,
+            "distance_m": 14899.207732632069,
+            "delivered_at": 904.8597582139305,
+            "wait_seconds": 0.0,
+            "reason": "载重、电量、航线和送达时限均满足"
+          }
+        ],
+        "accepted": true,
+        "drone_id": "配送机-04",
+        "explanation": "选择配送机-04：可行方案中完整往返航程最短；往返 14.90 公里，预计等待 0.0 分钟，下单后 15.1 分钟送达",
+        "dispatch_explanation": "选择配送机-04：可行方案中完整往返航程最短；往返 14.90 公里，预计等待 0.0 分钟，下单后 15.1 分钟送达",
+        "state": "已送达",
+        "estimated_delivery_at": 904.8597582139305,
+        "start_at": 0.0
+      },
+      {
+        "id": "订单-003",
+        "created_at": 0.0,
+        "deadline_at": 1800.0,
+        "payload_kg": 1.4,
+        "pickup_local": [
+          1231.7005177813498,
+          -1030.3775104216747
+        ],
+        "dropoff_local": [
+          -1869.7092249014668,
+          1834.6141733568056
+        ],
+        "candidates": [
+          {
+            "drone_id": "配送机-01",
+            "eligible": true,
+            "distance_m": 11519.096640955177,
+            "delivered_at": 707.484474850777,
+            "wait_seconds": 0.0,
+            "reason": "载重、电量、航线和送达时限均满足"
+          },
+          {
+            "drone_id": "配送机-02",
+            "eligible": true,
+            "distance_m": 12388.018776200322,
+            "delivered_at": 1609.4539050505273,
+            "wait_seconds": 1069.9145591229305,
+            "reason": "载重、电量、航线和送达时限均满足"
+          },
+          {
+            "drone_id": "配送机-03",
+            "eligible": true,
+            "distance_m": 11519.096640955177,
+            "delivered_at": 707.484474850777,
+            "wait_seconds": 0.0,
+            "reason": "载重、电量、航线和送达时限均满足"
+          },
+          {
+            "drone_id": "配送机-04",
+            "eligible": true,
+            "distance_m": 12388.018776200322,
+            "delivered_at": 1663.7684696870301,
+            "wait_seconds": 1124.2291237594334,
+            "reason": "载重、电量、航线和送达时限均满足"
+          }
+        ],
+        "accepted": true,
+        "drone_id": "配送机-01",
+        "explanation": "选择配送机-01：可行方案中完整往返航程最短；往返 11.52 公里，预计等待 0.0 分钟，下单后 11.8 分钟送达",
+        "dispatch_explanation": "选择配送机-01：可行方案中完整往返航程最短；往返 11.52 公里，预计等待 0.0 分钟，下单后 11.8 分钟送达",
+        "state": "已送达",
+        "estimated_delivery_at": 707.484474850777,
+        "start_at": 0.0
+      },
+      {
+        "id": "订单-004",
+        "created_at": 0.0,
+        "deadline_at": 1800.0,
+        "payload_kg": 2.5,
+        "pickup_local": [
+          2779.2780571114217,
+          1607.4669542302681
+        ],
+        "dropoff_local": [
+          -3687.3126577797175,
+          1469.9197165543228
+        ],
+        "candidates": [
+          {
+            "drone_id": "配送机-01",
+            "eligible": false,
+            "distance_m": 14431.62514395523,
+            "delivered_at": 1867.779675224171,
+            "wait_seconds": 882.7926172110841,
+            "reason": "排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "drone_id": "配送机-02",
+            "eligible": true,
+            "distance_m": 15565.781464818876,
+            "delivered_at": 1717.7500983671111,
+            "wait_seconds": 1069.9145591229305,
+            "reason": "载重、电量、航线和送达时限均满足"
+          },
+          {
+            "drone_id": "配送机-03",
+            "eligible": true,
+            "distance_m": 14431.62514395523,
+            "delivered_at": 984.9870580130867,
+            "wait_seconds": 0.0,
+            "reason": "载重、电量、航线和送达时限均满足"
+          },
+          {
+            "drone_id": "配送机-04",
+            "eligible": true,
+            "distance_m": 15565.781464818876,
+            "delivered_at": 1772.064663003614,
+            "wait_seconds": 1124.2291237594334,
+            "reason": "载重、电量、航线和送达时限均满足"
+          }
+        ],
+        "accepted": true,
+        "drone_id": "配送机-03",
+        "explanation": "选择配送机-03：可行方案中完整往返航程最短；往返 14.43 公里，预计等待 0.0 分钟，下单后 16.4 分钟送达",
+        "dispatch_explanation": "选择配送机-03：可行方案中完整往返航程最短；往返 14.43 公里，预计等待 0.0 分钟，下单后 16.4 分钟送达",
+        "state": "已送达",
+        "estimated_delivery_at": 984.9870580130867,
+        "start_at": 0.0
+      },
+      {
+        "id": "订单-005",
+        "created_at": 0.0,
+        "deadline_at": 1800.0,
+        "payload_kg": 1.5,
+        "pickup_local": [
+          881.6537122148329,
+          -2211.49085592107
+        ],
+        "dropoff_local": [
+          2456.24144853324,
+          2294.58568392857
+        ],
+        "candidates": [
+          {
+            "drone_id": "配送机-01",
+            "eligible": true,
+            "distance_m": 16064.319112018544,
+            "delivered_at": 1634.3196260817222,
+            "wait_seconds": 882.7926172110841,
+            "reason": "载重、电量、航线和送达时限均满足"
+          },
+          {
+            "drone_id": "配送机-02",
+            "eligible": true,
+            "distance_m": 10721.395059555376,
+            "delivered_at": 1715.6696102149465,
+            "wait_seconds": 1069.9145591229305,
+            "reason": "载重、电量、航线和送达时限均满足"
+          },
+          {
+            "drone_id": "配送机-03",
+            "eligible": false,
+            "distance_m": 16064.319112018544,
+            "delivered_at": 1842.3573762960116,
+            "wait_seconds": 1090.8303674253737,
+            "reason": "排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "drone_id": "配送机-04",
+            "eligible": true,
+            "distance_m": 10721.395059555376,
+            "delivered_at": 1769.9841748514493,
+            "wait_seconds": 1124.2291237594334,
+            "reason": "载重、电量、航线和送达时限均满足"
+          }
+        ],
+        "accepted": true,
+        "drone_id": "配送机-02",
+        "explanation": "选择配送机-02：可行方案中完整往返航程最短；往返 10.72 公里，预计等待 17.8 分钟，下单后 28.6 分钟送达",
+        "dispatch_explanation": "选择配送机-02：可行方案中完整往返航程最短；往返 10.72 公里，预计等待 17.8 分钟，下单后 28.6 分钟送达",
+        "state": "已送达",
+        "estimated_delivery_at": 1715.6696102149465,
+        "start_at": 1069.9145591229305
+      },
+      {
+        "id": "订单-006",
+        "created_at": 0.0,
+        "deadline_at": 1800.0,
+        "payload_kg": 1.7,
+        "pickup_local": [
+          1231.9775255034701,
+          185.30901823510158
+        ],
+        "dropoff_local": [
+          2359.4583350736057,
+          769.5986493219875
+        ],
+        "candidates": [
+          {
+            "drone_id": "配送机-01",
+            "eligible": true,
+            "distance_m": 11915.272268936656,
+            "delivered_at": 1371.7561427395888,
+            "wait_seconds": 882.7926172110841,
+            "reason": "载重、电量、航线和送达时限均满足"
+          },
+          {
+            "drone_id": "配送机-02",
+            "eligible": false,
+            "distance_m": 4921.371024517843,
+            "delivered_at": 2208.9759924112095,
+            "wait_seconds": 1895.7284919483147,
+            "reason": "排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "drone_id": "配送机-03",
+            "eligible": true,
+            "distance_m": 11915.272268936656,
+            "delivered_at": 1579.7938929538782,
+            "wait_seconds": 1090.8303674253737,
+            "reason": "载重、电量、航线和送达时限均满足"
+          },
+          {
+            "drone_id": "配送机-04",
+            "eligible": true,
+            "distance_m": 4921.371024517843,
+            "delivered_at": 1437.4766242223284,
+            "wait_seconds": 1124.2291237594334,
+            "reason": "载重、电量、航线和送达时限均满足"
+          }
+        ],
+        "accepted": true,
+        "drone_id": "配送机-04",
+        "explanation": "选择配送机-04：可行方案中完整往返航程最短；往返 4.92 公里，预计等待 18.7 分钟，下单后 24.0 分钟送达",
+        "dispatch_explanation": "选择配送机-04：可行方案中完整往返航程最短；往返 4.92 公里，预计等待 18.7 分钟，下单后 24.0 分钟送达",
+        "state": "已送达",
+        "estimated_delivery_at": 1437.4766242223284,
+        "start_at": 1124.2291237594334
+      },
+      {
+        "id": "订单-007",
+        "created_at": 0.0,
+        "deadline_at": 1800.0,
+        "payload_kg": 1.8,
+        "pickup_local": [
+          3647.147062842725,
+          1130.3473299780098
+        ],
+        "dropoff_local": [
+          -2338.017782396564,
+          -2962.4938429516214
+        ],
+        "candidates": [
+          {
+            "drone_id": "配送机-01",
+            "eligible": false,
+            "distance_m": 17668.96870555111,
+            "delivered_at": 1977.5598396494904,
+            "wait_seconds": 882.7926172110841,
+            "reason": "排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "drone_id": "配送机-02",
+            "eligible": false,
+            "distance_m": 14937.311529180224,
+            "delivered_at": 2555.0603935732074,
+            "wait_seconds": 1895.7284919483147,
+            "reason": "排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "drone_id": "配送机-03",
+            "eligible": false,
+            "distance_m": 17668.96870555111,
+            "delivered_at": 2185.59758986378,
+            "wait_seconds": 1090.8303674253737,
+            "reason": "排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "drone_id": "配送机-04",
+            "eligible": false,
+            "distance_m": 14937.311529180224,
+            "delivered_at": 2195.087527135601,
+            "wait_seconds": 1535.755625510708,
+            "reason": "排队、充电和飞行后将超过送达时限"
+          }
+        ],
+        "accepted": false,
+        "explanation": "未派出：排队、充电和飞行后将超过送达时限",
+        "dispatch_explanation": "未派出：排队、充电和飞行后将超过送达时限",
+        "state": "未派出",
+        "estimated_delivery_at": null,
+        "start_at": null
+      },
+      {
+        "id": "订单-008",
+        "created_at": 0.0,
+        "deadline_at": 1800.0,
+        "payload_kg": 0.7,
+        "pickup_local": [
+          1396.4817429366003,
+          -2307.888624536747
+        ],
+        "dropoff_local": [
+          -227.82093142888698,
+          -908.4824706678596
+        ],
+        "candidates": [
+          {
+            "drone_id": "配送机-01",
+            "eligible": true,
+            "distance_m": 10953.065178916033,
+            "delivered_at": 1482.5863497652258,
+            "wait_seconds": 882.7926172110841,
+            "reason": "载重、电量、航线和送达时限均满足"
+          },
+          {
+            "drone_id": "配送机-02",
+            "eligible": false,
+            "distance_m": 9103.596680790546,
+            "delivered_at": 2331.919365005606,
+            "wait_seconds": 1895.7284919483147,
+            "reason": "排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "drone_id": "配送机-03",
+            "eligible": true,
+            "distance_m": 10953.065178916033,
+            "delivered_at": 1690.6240999795152,
+            "wait_seconds": 1090.8303674253737,
+            "reason": "载重、电量、航线和送达时限均满足"
+          },
+          {
+            "drone_id": "配送机-04",
+            "eligible": false,
+            "distance_m": 9103.596680790546,
+            "delivered_at": 1971.946498567999,
+            "wait_seconds": 1535.755625510708,
+            "reason": "排队、充电和飞行后将超过送达时限"
+          }
+        ],
+        "accepted": true,
+        "drone_id": "配送机-01",
+        "explanation": "选择配送机-01：可行方案中完整往返航程最短；往返 10.95 公里，预计等待 14.7 分钟，下单后 24.7 分钟送达",
+        "dispatch_explanation": "选择配送机-01：可行方案中完整往返航程最短；往返 10.95 公里，预计等待 14.7 分钟，下单后 24.7 分钟送达",
+        "state": "已送达",
+        "estimated_delivery_at": 1482.5863497652258,
+        "start_at": 882.7926172110841
+      },
+      {
+        "id": "订单-009",
+        "created_at": 0.0,
+        "deadline_at": 1800.0,
+        "payload_kg": 1.7,
+        "pickup_local": [
+          -1466.98677081908,
+          1038.5833427913258
+        ],
+        "dropoff_local": [
+          -3257.7362804082513,
+          -931.2784874754152
+        ],
+        "candidates": [
+          {
+            "drone_id": "配送机-01",
+            "eligible": false,
+            "distance_m": 5907.378524931274,
+            "delivered_at": 2138.3761645171453,
+            "wait_seconds": 1725.1544157050864,
+            "reason": "排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "drone_id": "配送机-02",
+            "eligible": false,
+            "distance_m": 14558.17969022928,
+            "delivered_at": 2508.3410510723293,
+            "wait_seconds": 1895.7284919483147,
+            "reason": "排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "drone_id": "配送机-03",
+            "eligible": true,
+            "distance_m": 5907.378524931274,
+            "delivered_at": 1504.0521162374328,
+            "wait_seconds": 1090.8303674253737,
+            "reason": "载重、电量、航线和送达时限均满足"
+          },
+          {
+            "drone_id": "配送机-04",
+            "eligible": false,
+            "distance_m": 14558.17969022928,
+            "delivered_at": 2148.3681846347226,
+            "wait_seconds": 1535.755625510708,
+            "reason": "排队、充电和飞行后将超过送达时限"
+          }
+        ],
+        "accepted": true,
+        "drone_id": "配送机-03",
+        "explanation": "选择配送机-03：可行方案中完整往返航程最短；往返 5.91 公里，预计等待 18.2 分钟，下单后 25.1 分钟送达",
+        "dispatch_explanation": "选择配送机-03：可行方案中完整往返航程最短；往返 5.91 公里，预计等待 18.2 分钟，下单后 25.1 分钟送达",
+        "state": "已送达",
+        "estimated_delivery_at": 1504.0521162374328,
+        "start_at": 1090.8303674253737
+      },
+      {
+        "id": "订单-010",
+        "created_at": 0.0,
+        "deadline_at": 1800.0,
+        "payload_kg": 1.2,
+        "pickup_local": [
+          -3421.5009868032603,
+          706.5598323112504
+        ],
+        "dropoff_local": [
+          3186.694720548059,
+          1414.0593100692122
+        ],
+        "candidates": [
+          {
+            "drone_id": "配送机-01",
+            "eligible": false,
+            "distance_m": 14191.446253384845,
+            "delivered_at": 2310.645038779873,
+            "wait_seconds": 1725.1544157050864,
+            "reason": "排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "drone_id": "配送机-02",
+            "eligible": false,
+            "distance_m": 15051.784774773047,
+            "delivered_at": 2927.40225135098,
+            "wait_seconds": 1895.7284919483147,
+            "reason": "排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "drone_id": "配送机-03",
+            "eligible": false,
+            "distance_m": 14191.446253384845,
+            "delivered_at": 2158.276599423823,
+            "wait_seconds": 1572.7859763490362,
+            "reason": "排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "drone_id": "配送机-04",
+            "eligible": false,
+            "distance_m": 15051.784774773047,
+            "delivered_at": 2567.429384913373,
+            "wait_seconds": 1535.755625510708,
+            "reason": "排队、充电和飞行后将超过送达时限"
+          }
+        ],
+        "accepted": false,
+        "explanation": "未派出：排队、充电和飞行后将超过送达时限",
+        "dispatch_explanation": "未派出：排队、充电和飞行后将超过送达时限",
+        "state": "未派出",
+        "estimated_delivery_at": null,
+        "start_at": null
+      },
+      {
+        "id": "订单-011",
+        "created_at": 0.0,
+        "deadline_at": 1800.0,
+        "payload_kg": 1.0,
+        "pickup_local": [
+          -1929.2762343581048,
+          1277.9262372047497
+        ],
+        "dropoff_local": [
+          -1200.880486406535,
+          -1746.779732922687
+        ],
+        "candidates": [
+          {
+            "drone_id": "配送机-01",
+            "eligible": false,
+            "distance_m": 8023.5057284147415,
+            "delivered_at": 2152.017734999813,
+            "wait_seconds": 1725.1544157050864,
+            "reason": "排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "drone_id": "配送机-02",
+            "eligible": false,
+            "distance_m": 13703.7499470097,
+            "delivered_at": 2576.3585317622014,
+            "wait_seconds": 1895.7284919483147,
+            "reason": "排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "drone_id": "配送机-03",
+            "eligible": false,
+            "distance_m": 8023.5057284147415,
+            "delivered_at": 1999.6492956437628,
+            "wait_seconds": 1572.7859763490362,
+            "reason": "排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "drone_id": "配送机-04",
+            "eligible": false,
+            "distance_m": 13703.7499470097,
+            "delivered_at": 2216.3856653245944,
+            "wait_seconds": 1535.755625510708,
+            "reason": "排队、充电和飞行后将超过送达时限"
+          }
+        ],
+        "accepted": false,
+        "explanation": "未派出：排队、充电和飞行后将超过送达时限",
+        "dispatch_explanation": "未派出：排队、充电和飞行后将超过送达时限",
+        "state": "未派出",
+        "estimated_delivery_at": null,
+        "start_at": null
+      },
+      {
+        "id": "订单-012",
+        "created_at": 0.0,
+        "deadline_at": 1800.0,
+        "payload_kg": 0.5,
+        "pickup_local": [
+          3721.0552703494686,
+          -2046.217871743574
+        ],
+        "dropoff_local": [
+          4162.268384748724,
+          313.56063402135624
+        ],
+        "candidates": [
+          {
+            "drone_id": "配送机-01",
+            "eligible": false,
+            "distance_m": 17574.72759175365,
+            "delivered_at": 2492.729131316106,
+            "wait_seconds": 1725.1544157050864,
+            "reason": "排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "drone_id": "配送机-02",
+            "eligible": false,
+            "distance_m": 5191.543190201754,
+            "delivered_at": 2274.213860086881,
+            "wait_seconds": 1895.7284919483147,
+            "reason": "排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "drone_id": "配送机-03",
+            "eligible": false,
+            "distance_m": 17574.72759175365,
+            "delivered_at": 2340.360691960056,
+            "wait_seconds": 1572.7859763490362,
+            "reason": "排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "drone_id": "配送机-04",
+            "eligible": false,
+            "distance_m": 5191.543190201754,
+            "delivered_at": 1914.2409936492745,
+            "wait_seconds": 1535.755625510708,
+            "reason": "排队、充电和飞行后将超过送达时限"
+          }
+        ],
+        "accepted": false,
+        "explanation": "未派出：排队、充电和飞行后将超过送达时限",
+        "dispatch_explanation": "未派出：排队、充电和飞行后将超过送达时限",
+        "state": "未派出",
+        "estimated_delivery_at": null,
+        "start_at": null
+      },
+      {
+        "id": "订单-013",
+        "created_at": 0.0,
+        "deadline_at": 1800.0,
+        "payload_kg": 1.6,
+        "pickup_local": [
+          -2230.741451542496,
+          1324.937345638221
+        ],
+        "dropoff_local": [
+          3074.3255588450256,
+          -1814.6769761424694
+        ],
+        "candidates": [
+          {
+            "drone_id": "配送机-01",
+            "eligible": false,
+            "distance_m": 14819.460725188412,
+            "delivered_at": 2356.53185203384,
+            "wait_seconds": 1725.1544157050864,
+            "reason": "排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "drone_id": "配送机-02",
+            "eligible": false,
+            "distance_m": 13910.33175376134,
+            "delivered_at": 2816.1854494272034,
+            "wait_seconds": 1895.7284919483147,
+            "reason": "排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "drone_id": "配送机-03",
+            "eligible": false,
+            "distance_m": 14819.460725188412,
+            "delivered_at": 2204.16341267779,
+            "wait_seconds": 1572.7859763490362,
+            "reason": "排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "drone_id": "配送机-04",
+            "eligible": false,
+            "distance_m": 13910.33175376134,
+            "delivered_at": 2456.2125829895967,
+            "wait_seconds": 1535.755625510708,
+            "reason": "排队、充电和飞行后将超过送达时限"
+          }
+        ],
+        "accepted": false,
+        "explanation": "未派出：排队、充电和飞行后将超过送达时限",
+        "dispatch_explanation": "未派出：排队、充电和飞行后将超过送达时限",
+        "state": "未派出",
+        "estimated_delivery_at": null,
+        "start_at": null
+      },
+      {
+        "id": "订单-014",
+        "created_at": 0.0,
+        "deadline_at": 1800.0,
+        "payload_kg": 1.9,
+        "pickup_local": [
+          -3616.695774596824,
+          -3017.6312804317745
+        ],
+        "dropoff_local": [
+          -424.03086812536003,
+          488.282405262732
+        ],
+        "candidates": [
+          {
+            "drone_id": "配送机-01",
+            "eligible": false,
+            "distance_m": 10876.156640578614,
+            "delivered_at": 2339.559659116211,
+            "wait_seconds": 1725.1544157050864,
+            "reason": "排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "drone_id": "配送机-02",
+            "eligible": false,
+            "distance_m": 16426.11623888964,
+            "delivered_at": 2846.572965375376,
+            "wait_seconds": 1895.7284919483147,
+            "reason": "排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "drone_id": "配送机-03",
+            "eligible": false,
+            "distance_m": 10876.156640578614,
+            "delivered_at": 2187.1912197601605,
+            "wait_seconds": 1572.7859763490362,
+            "reason": "排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "drone_id": "配送机-04",
+            "eligible": false,
+            "distance_m": 16426.11623888964,
+            "delivered_at": 2486.6000989377694,
+            "wait_seconds": 1535.755625510708,
+            "reason": "排队、充电和飞行后将超过送达时限"
+          }
+        ],
+        "accepted": false,
+        "explanation": "未派出：排队、充电和飞行后将超过送达时限",
+        "dispatch_explanation": "未派出：排队、充电和飞行后将超过送达时限",
+        "state": "未派出",
+        "estimated_delivery_at": null,
+        "start_at": null
+      },
+      {
+        "id": "订单-015",
+        "created_at": 0.0,
+        "deadline_at": 1800.0,
+        "payload_kg": 1.4,
+        "pickup_local": [
+          -1289.277381309657,
+          2879.6827941613356
+        ],
+        "dropoff_local": [
+          1857.401488010336,
+          -2286.522264948958
+        ],
+        "candidates": [
+          {
+            "drone_id": "配送机-01",
+            "eligible": false,
+            "distance_m": 15504.42069462798,
+            "delivered_at": 2476.5458401323303,
+            "wait_seconds": 1725.1544157050864,
+            "reason": "排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "drone_id": "配送机-02",
+            "eligible": false,
+            "distance_m": 14452.800741812118,
+            "delivered_at": 2786.973472592247,
+            "wait_seconds": 1895.7284919483147,
+            "reason": "排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "drone_id": "配送机-03",
+            "eligible": false,
+            "distance_m": 15504.42069462798,
+            "delivered_at": 2324.1774007762806,
+            "wait_seconds": 1572.7859763490362,
+            "reason": "排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "drone_id": "配送机-04",
+            "eligible": false,
+            "distance_m": 14452.800741812118,
+            "delivered_at": 2427.00060615464,
+            "wait_seconds": 1535.755625510708,
+            "reason": "排队、充电和飞行后将超过送达时限"
+          }
+        ],
+        "accepted": false,
+        "explanation": "未派出：排队、充电和飞行后将超过送达时限",
+        "dispatch_explanation": "未派出：排队、充电和飞行后将超过送达时限",
+        "state": "未派出",
+        "estimated_delivery_at": null,
+        "start_at": null
+      },
+      {
+        "id": "订单-016",
+        "created_at": 0.0,
+        "deadline_at": 1800.0,
+        "payload_kg": 2.0,
+        "pickup_local": [
+          1187.5413276699082,
+          2313.3838770152915
+        ],
+        "dropoff_local": [
+          -2130.0268725478295,
+          1870.4881408188403
+        ],
+        "candidates": [
+          {
+            "drone_id": "配送机-01",
+            "eligible": false,
+            "distance_m": 10892.83647931812,
+            "delivered_at": 2397.6053268587866,
+            "wait_seconds": 1725.1544157050864,
+            "reason": "排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "drone_id": "配送机-02",
+            "eligible": false,
+            "distance_m": 12550.58130796525,
+            "delivered_at": 2428.440324540142,
+            "wait_seconds": 1895.7284919483147,
+            "reason": "排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "drone_id": "配送机-03",
+            "eligible": false,
+            "distance_m": 10892.83647931812,
+            "delivered_at": 2245.2368875027364,
+            "wait_seconds": 1572.7859763490362,
+            "reason": "排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "drone_id": "配送机-04",
+            "eligible": false,
+            "distance_m": 12550.58130796525,
+            "delivered_at": 2068.467458102535,
+            "wait_seconds": 1535.755625510708,
+            "reason": "排队、充电和飞行后将超过送达时限"
+          }
+        ],
+        "accepted": false,
+        "explanation": "未派出：排队、充电和飞行后将超过送达时限",
+        "dispatch_explanation": "未派出：排队、充电和飞行后将超过送达时限",
+        "state": "未派出",
+        "estimated_delivery_at": null,
+        "start_at": null
+      },
+      {
+        "id": "订单-017",
+        "created_at": 0.0,
+        "deadline_at": 1800.0,
+        "payload_kg": 1.9,
+        "pickup_local": [
+          -3545.5117618804616,
+          1220.8685151561685
+        ],
+        "dropoff_local": [
+          1051.1141941368223,
+          1957.3274437621822
+        ],
+        "candidates": [
+          {
+            "drone_id": "配送机-01",
+            "eligible": false,
+            "distance_m": 10831.132423977226,
+            "delivered_at": 2204.9376569134374,
+            "wait_seconds": 1725.1544157050864,
+            "reason": "排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "drone_id": "配送机-02",
+            "eligible": false,
+            "distance_m": 14940.74785998444,
+            "delivered_at": 2798.9967953193564,
+            "wait_seconds": 1895.7284919483147,
+            "reason": "排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "drone_id": "配送机-03",
+            "eligible": false,
+            "distance_m": 10831.132423977226,
+            "delivered_at": 2052.5692175573877,
+            "wait_seconds": 1572.7859763490362,
+            "reason": "排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "drone_id": "配送机-04",
+            "eligible": false,
+            "distance_m": 14940.74785998444,
+            "delivered_at": 2439.0239288817493,
+            "wait_seconds": 1535.755625510708,
+            "reason": "排队、充电和飞行后将超过送达时限"
+          }
+        ],
+        "accepted": false,
+        "explanation": "未派出：排队、充电和飞行后将超过送达时限",
+        "dispatch_explanation": "未派出：排队、充电和飞行后将超过送达时限",
+        "state": "未派出",
+        "estimated_delivery_at": null,
+        "start_at": null
+      },
+      {
+        "id": "订单-018",
+        "created_at": 0.0,
+        "deadline_at": 1800.0,
+        "payload_kg": 2.0,
+        "pickup_local": [
+          1684.5884137655357,
+          71.7818212322577
+        ],
+        "dropoff_local": [
+          -516.2340805585027,
+          -2524.271341927215
+        ],
+        "candidates": [
+          {
+            "drone_id": "配送机-01",
+            "eligible": false,
+            "distance_m": 12496.781872571373,
+            "delivered_at": 2398.6174433408332,
+            "wait_seconds": 1725.1544157050864,
+            "reason": "排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "drone_id": "配送机-02",
+            "eligible": false,
+            "distance_m": 9963.863193435016,
+            "delivered_at": 2328.601866694847,
+            "wait_seconds": 1895.7284919483147,
+            "reason": "排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "drone_id": "配送机-03",
+            "eligible": false,
+            "distance_m": 12496.781872571373,
+            "delivered_at": 2246.249003984783,
+            "wait_seconds": 1572.7859763490362,
+            "reason": "排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "drone_id": "配送机-04",
+            "eligible": false,
+            "distance_m": 9963.863193435016,
+            "delivered_at": 1968.6290002572402,
+            "wait_seconds": 1535.755625510708,
+            "reason": "排队、充电和飞行后将超过送达时限"
+          }
+        ],
+        "accepted": false,
+        "explanation": "未派出：排队、充电和飞行后将超过送达时限",
+        "dispatch_explanation": "未派出：排队、充电和飞行后将超过送达时限",
+        "state": "未派出",
+        "estimated_delivery_at": null,
+        "start_at": null
+      },
+      {
+        "id": "订单-019",
+        "created_at": 0.0,
+        "deadline_at": 1800.0,
+        "payload_kg": 1.5,
+        "pickup_local": [
+          2208.2469380064485,
+          -352.396653245537
+        ],
+        "dropoff_local": [
+          -2711.2949982244545,
+          -1513.4167717308437
+        ],
+        "candidates": [
+          {
+            "drone_id": "配送机-01",
+            "eligible": false,
+            "distance_m": 12480.401814575722,
+            "delivered_at": 2554.711639105171,
+            "wait_seconds": 1725.1544157050864,
+            "reason": "排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "drone_id": "配送机-02",
+            "eligible": false,
+            "distance_m": 12786.65835974021,
+            "delivered_at": 2412.4174425186056,
+            "wait_seconds": 1895.7284919483147,
+            "reason": "排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "drone_id": "配送机-03",
+            "eligible": false,
+            "distance_m": 12480.401814575722,
+            "delivered_at": 2402.3431997491207,
+            "wait_seconds": 1572.7859763490362,
+            "reason": "排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "drone_id": "配送机-04",
+            "eligible": false,
+            "distance_m": 12786.65835974021,
+            "delivered_at": 2052.4445760809986,
+            "wait_seconds": 1535.755625510708,
+            "reason": "排队、充电和飞行后将超过送达时限"
+          }
+        ],
+        "accepted": false,
+        "explanation": "未派出：排队、充电和飞行后将超过送达时限",
+        "dispatch_explanation": "未派出：排队、充电和飞行后将超过送达时限",
+        "state": "未派出",
+        "estimated_delivery_at": null,
+        "start_at": null
+      },
+      {
+        "id": "订单-020",
+        "created_at": 0.0,
+        "deadline_at": 1800.0,
+        "payload_kg": 0.9,
+        "pickup_local": [
+          115.79036389843077,
+          2531.175852075876
+        ],
+        "dropoff_local": [
+          2044.8391701198025,
+          -1132.4031866262176
+        ],
+        "candidates": [
+          {
+            "drone_id": "配送机-01",
+            "eligible": false,
+            "distance_m": 14213.411775925284,
+            "delivered_at": 2396.1630187219093,
+            "wait_seconds": 1725.1544157050864,
+            "reason": "排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "drone_id": "配送机-02",
+            "eligible": false,
+            "distance_m": 10210.355227675911,
+            "delivered_at": 2553.3350940670452,
+            "wait_seconds": 1895.7284919483147,
+            "reason": "排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "drone_id": "配送机-03",
+            "eligible": false,
+            "distance_m": 14213.411775925284,
+            "delivered_at": 2243.794579365859,
+            "wait_seconds": 1572.7859763490362,
+            "reason": "排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "drone_id": "配送机-04",
+            "eligible": false,
+            "distance_m": 10210.355227675911,
+            "delivered_at": 2193.3622276294386,
+            "wait_seconds": 1535.755625510708,
+            "reason": "排队、充电和飞行后将超过送达时限"
+          }
+        ],
+        "accepted": false,
+        "explanation": "未派出：排队、充电和飞行后将超过送达时限",
+        "dispatch_explanation": "未派出：排队、充电和飞行后将超过送达时限",
+        "state": "未派出",
+        "estimated_delivery_at": null,
+        "start_at": null
+      },
+      {
+        "id": "订单-021",
+        "created_at": 0.0,
+        "deadline_at": 1800.0,
+        "payload_kg": 2.3,
+        "pickup_local": [
+          2391.4659113808566,
+          991.8364933141875
+        ],
+        "dropoff_local": [
+          -3470.661858762918,
+          1005.5820687586156
+        ],
+        "candidates": [
+          {
+            "drone_id": "配送机-01",
+            "eligible": false,
+            "distance_m": 12842.524952066324,
+            "delivered_at": 2630.619772852075,
+            "wait_seconds": 1725.1544157050864,
+            "reason": "排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "drone_id": "配送机-02",
+            "eligible": false,
+            "distance_m": 14392.441363999596,
+            "delivered_at": 2480.7014034473746,
+            "wait_seconds": 1895.7284919483147,
+            "reason": "排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "drone_id": "配送机-03",
+            "eligible": false,
+            "distance_m": 12842.524952066324,
+            "delivered_at": 2478.251333496025,
+            "wait_seconds": 1572.7859763490362,
+            "reason": "排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "drone_id": "配送机-04",
+            "eligible": false,
+            "distance_m": 14392.441363999596,
+            "delivered_at": 2120.728537009768,
+            "wait_seconds": 1535.755625510708,
+            "reason": "排队、充电和飞行后将超过送达时限"
+          }
+        ],
+        "accepted": false,
+        "explanation": "未派出：排队、充电和飞行后将超过送达时限",
+        "dispatch_explanation": "未派出：排队、充电和飞行后将超过送达时限",
+        "state": "未派出",
+        "estimated_delivery_at": null,
+        "start_at": null
+      },
+      {
+        "id": "订单-022",
+        "created_at": 0.0,
+        "deadline_at": 1800.0,
+        "payload_kg": 0.9,
+        "pickup_local": [
+          -2304.8541637189246,
+          2369.3379730977704
+        ],
+        "dropoff_local": [
+          107.405770265721,
+          -1385.6264211316145
+        ],
+        "candidates": [
+          {
+            "drone_id": "配送机-01",
+            "eligible": false,
+            "distance_m": 10981.11323289408,
+            "delivered_at": 2293.4933892766344,
+            "wait_seconds": 1725.1544157050864,
+            "reason": "排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "drone_id": "配送机-02",
+            "eligible": false,
+            "distance_m": 14397.469097067456,
+            "delivered_at": 2722.358460938458,
+            "wait_seconds": 1895.7284919483147,
+            "reason": "排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "drone_id": "配送机-03",
+            "eligible": false,
+            "distance_m": 10981.11323289408,
+            "delivered_at": 2141.124949920584,
+            "wait_seconds": 1572.7859763490362,
+            "reason": "排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "drone_id": "配送机-04",
+            "eligible": false,
+            "distance_m": 14397.469097067456,
+            "delivered_at": 2362.3855945008513,
+            "wait_seconds": 1535.755625510708,
+            "reason": "排队、充电和飞行后将超过送达时限"
+          }
+        ],
+        "accepted": false,
+        "explanation": "未派出：排队、充电和飞行后将超过送达时限",
+        "dispatch_explanation": "未派出：排队、充电和飞行后将超过送达时限",
+        "state": "未派出",
+        "estimated_delivery_at": null,
+        "start_at": null
+      },
+      {
+        "id": "订单-023",
+        "created_at": 0.0,
+        "deadline_at": 1800.0,
+        "payload_kg": 0.3,
+        "pickup_local": [
+          -1964.2700948210468,
+          -230.50165007016494
+        ],
+        "dropoff_local": [
+          -2538.3133922525467,
+          971.6114718665667
+        ],
+        "candidates": [
+          {
+            "drone_id": "配送机-01",
+            "eligible": false,
+            "distance_m": 4252.139811480797,
+            "delivered_at": 1991.2311025372233,
+            "wait_seconds": 1725.1544157050864,
+            "reason": "排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "drone_id": "配送机-02",
+            "eligible": false,
+            "distance_m": 12917.255137710534,
+            "delivered_at": 2441.5335896394963,
+            "wait_seconds": 1895.7284919483147,
+            "reason": "排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "drone_id": "配送机-03",
+            "eligible": false,
+            "distance_m": 4252.139811480797,
+            "delivered_at": 1838.862663181173,
+            "wait_seconds": 1572.7859763490362,
+            "reason": "排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "drone_id": "配送机-04",
+            "eligible": false,
+            "distance_m": 12917.255137710534,
+            "delivered_at": 2081.5607232018897,
+            "wait_seconds": 1535.755625510708,
+            "reason": "排队、充电和飞行后将超过送达时限"
+          }
+        ],
+        "accepted": false,
+        "explanation": "未派出：排队、充电和飞行后将超过送达时限",
+        "dispatch_explanation": "未派出：排队、充电和飞行后将超过送达时限",
+        "state": "未派出",
+        "estimated_delivery_at": null,
+        "start_at": null
+      },
+      {
+        "id": "订单-024",
+        "created_at": 0.0,
+        "deadline_at": 1800.0,
+        "payload_kg": 2.1,
+        "pickup_local": [
+          -3251.4221967185067,
+          -1801.1843730150026
+        ],
+        "dropoff_local": [
+          266.5650514802819,
+          -1740.7790320647819
+        ],
+        "candidates": [
+          {
+            "drone_id": "配送机-01",
+            "eligible": false,
+            "distance_m": 9486.138459194844,
+            "delivered_at": 2166.3517106687077,
+            "wait_seconds": 1725.1544157050864,
+            "reason": "排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "drone_id": "配送机-02",
+            "eligible": false,
+            "distance_m": 14178.312870460939,
+            "delivered_at": 2706.1616208184714,
+            "wait_seconds": 1895.7284919483147,
+            "reason": "排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "drone_id": "配送机-03",
+            "eligible": false,
+            "distance_m": 9486.138459194844,
+            "delivered_at": 2013.9832713126575,
+            "wait_seconds": 1572.7859763490362,
+            "reason": "排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "drone_id": "配送机-04",
+            "eligible": false,
+            "distance_m": 14178.312870460939,
+            "delivered_at": 2346.188754380865,
+            "wait_seconds": 1535.755625510708,
+            "reason": "排队、充电和飞行后将超过送达时限"
+          }
+        ],
+        "accepted": false,
+        "explanation": "未派出：排队、充电和飞行后将超过送达时限",
+        "dispatch_explanation": "未派出：排队、充电和飞行后将超过送达时限",
+        "state": "未派出",
+        "estimated_delivery_at": null,
+        "start_at": null
+      },
+      {
+        "id": "订单-025",
+        "created_at": 0.0,
+        "deadline_at": 1800.0,
+        "payload_kg": 0.7,
+        "pickup_local": [
+          3010.1523900612538,
+          973.7551651081494
+        ],
+        "dropoff_local": [
+          4081.346710430782,
+          2839.217194715946
+        ],
+        "candidates": [
+          {
+            "drone_id": "配送机-01",
+            "eligible": false,
+            "distance_m": 16829.267426657345,
+            "delivered_at": 2408.9911876120877,
+            "wait_seconds": 1725.1544157050864,
+            "reason": "排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "drone_id": "配送机-02",
+            "eligible": false,
+            "distance_m": 6139.286672625451,
+            "delivered_at": 2187.2401661722156,
+            "wait_seconds": 1895.7284919483147,
+            "reason": "排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "drone_id": "配送机-03",
+            "eligible": false,
+            "distance_m": 16829.267426657345,
+            "delivered_at": 2256.622748256037,
+            "wait_seconds": 1572.7859763490362,
+            "reason": "排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "drone_id": "配送机-04",
+            "eligible": false,
+            "distance_m": 6139.286672625451,
+            "delivered_at": 1827.267299734609,
+            "wait_seconds": 1535.755625510708,
+            "reason": "排队、充电和飞行后将超过送达时限"
+          }
+        ],
+        "accepted": false,
+        "explanation": "未派出：排队、充电和飞行后将超过送达时限",
+        "dispatch_explanation": "未派出：排队、充电和飞行后将超过送达时限",
+        "state": "未派出",
+        "estimated_delivery_at": null,
+        "start_at": null
+      },
+      {
+        "id": "订单-026",
+        "created_at": 0.0,
+        "deadline_at": 1800.0,
+        "payload_kg": 2.5,
+        "pickup_local": [
+          1804.8993541414657,
+          -3084.663214882847
+        ],
+        "dropoff_local": [
+          -3867.398968825174,
+          2740.286655733975
+        ],
+        "candidates": [
+          {
+            "drone_id": "配送机-01",
+            "eligible": false,
+            "distance_m": 17031.84330596135,
+            "delivered_at": 2804.228499425867,
+            "wait_seconds": 1725.1544157050864,
+            "reason": "排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "drone_id": "配送机-02",
+            "eligible": false,
+            "distance_m": 19510.748409352935,
+            "delivered_at": 2787.8878282878372,
+            "wait_seconds": 1895.7284919483147,
+            "reason": "排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "drone_id": "配送机-03",
+            "eligible": false,
+            "distance_m": 17031.84330596135,
+            "delivered_at": 2651.860060069817,
+            "wait_seconds": 1572.7859763490362,
+            "reason": "排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "drone_id": "配送机-04",
+            "eligible": false,
+            "distance_m": 19510.748409352935,
+            "delivered_at": 2427.9149618502306,
+            "wait_seconds": 1535.755625510708,
+            "reason": "排队、充电和飞行后将超过送达时限"
+          }
+        ],
+        "accepted": false,
+        "explanation": "未派出：排队、充电和飞行后将超过送达时限",
+        "dispatch_explanation": "未派出：排队、充电和飞行后将超过送达时限",
+        "state": "未派出",
+        "estimated_delivery_at": null,
+        "start_at": null
+      },
+      {
+        "id": "订单-027",
+        "created_at": 0.0,
+        "deadline_at": 1800.0,
+        "payload_kg": 2.4,
+        "pickup_local": [
+          778.637673922005,
+          889.7975253668178
+        ],
+        "dropoff_local": [
+          -1581.7215360438327,
+          -678.4691891358698
+        ],
+        "candidates": [
+          {
+            "drone_id": "配送机-01",
+            "eligible": false,
+            "distance_m": 9238.766331543085,
+            "delivered_at": 2299.7286757646443,
+            "wait_seconds": 1725.1544157050864,
+            "reason": "排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "drone_id": "配送机-02",
+            "eligible": false,
+            "distance_m": 10823.808966219674,
+            "delivered_at": 2362.656756625442,
+            "wait_seconds": 1895.7284919483147,
+            "reason": "排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "drone_id": "配送机-03",
+            "eligible": false,
+            "distance_m": 9238.766331543085,
+            "delivered_at": 2147.360236408594,
+            "wait_seconds": 1572.7859763490362,
+            "reason": "排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "drone_id": "配送机-04",
+            "eligible": false,
+            "distance_m": 10823.808966219674,
+            "delivered_at": 2002.6838901878355,
+            "wait_seconds": 1535.755625510708,
+            "reason": "排队、充电和飞行后将超过送达时限"
+          }
+        ],
+        "accepted": false,
+        "explanation": "未派出：排队、充电和飞行后将超过送达时限",
+        "dispatch_explanation": "未派出：排队、充电和飞行后将超过送达时限",
+        "state": "未派出",
+        "estimated_delivery_at": null,
+        "start_at": null
+      },
+      {
+        "id": "订单-028",
+        "created_at": 0.0,
+        "deadline_at": 1800.0,
+        "payload_kg": 1.4,
+        "pickup_local": [
+          1274.1216838914006,
+          -2428.6608659532576
+        ],
+        "dropoff_local": [
+          -1928.6976131007705,
+          2046.9547851778325
+        ],
+        "candidates": [
+          {
+            "drone_id": "配送机-01",
+            "eligible": false,
+            "distance_m": 13440.431683370809,
+            "delivered_at": 2560.8633395609927,
+            "wait_seconds": 1725.1544157050864,
+            "reason": "排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "drone_id": "配送机-02",
+            "eligible": false,
+            "distance_m": 14599.730762994026,
+            "delivered_at": 2584.1527431320956,
+            "wait_seconds": 1895.7284919483147,
+            "reason": "排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "drone_id": "配送机-03",
+            "eligible": false,
+            "distance_m": 13440.431683370809,
+            "delivered_at": 2408.4949002049425,
+            "wait_seconds": 1572.7859763490362,
+            "reason": "排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "drone_id": "配送机-04",
+            "eligible": false,
+            "distance_m": 14599.730762994026,
+            "delivered_at": 2224.1798766944885,
+            "wait_seconds": 1535.755625510708,
+            "reason": "排队、充电和飞行后将超过送达时限"
+          }
+        ],
+        "accepted": false,
+        "explanation": "未派出：排队、充电和飞行后将超过送达时限",
+        "dispatch_explanation": "未派出：排队、充电和飞行后将超过送达时限",
+        "state": "未派出",
+        "estimated_delivery_at": null,
+        "start_at": null
+      },
+      {
+        "id": "订单-029",
+        "created_at": 0.0,
+        "deadline_at": 1800.0,
+        "payload_kg": 2.2,
+        "pickup_local": [
+          322.6690076031209,
+          -1333.4656745963337
+        ],
+        "dropoff_local": [
+          4147.766932821771,
+          -2073.304702387545
+        ],
+        "candidates": [
+          {
+            "drone_id": "配送机-01",
+            "eligible": false,
+            "distance_m": 15868.381466925515,
+            "delivered_at": 2352.62305560714,
+            "wait_seconds": 1725.1544157050864,
+            "reason": "排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "drone_id": "配送机-02",
+            "eligible": false,
+            "distance_m": 9513.933902973113,
+            "delivered_at": 2480.14230584693,
+            "wait_seconds": 1895.7284919483147,
+            "reason": "排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "drone_id": "配送机-03",
+            "eligible": false,
+            "distance_m": 15868.381466925515,
+            "delivered_at": 2200.25461625109,
+            "wait_seconds": 1572.7859763490362,
+            "reason": "排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "drone_id": "配送机-04",
+            "eligible": false,
+            "distance_m": 9513.933902973113,
+            "delivered_at": 2120.169439409323,
+            "wait_seconds": 1535.755625510708,
+            "reason": "排队、充电和飞行后将超过送达时限"
+          }
+        ],
+        "accepted": false,
+        "explanation": "未派出：排队、充电和飞行后将超过送达时限",
+        "dispatch_explanation": "未派出：排队、充电和飞行后将超过送达时限",
+        "state": "未派出",
+        "estimated_delivery_at": null,
+        "start_at": null
+      },
+      {
+        "id": "订单-030",
+        "created_at": 0.0,
+        "deadline_at": 1800.0,
+        "payload_kg": 0.5,
+        "pickup_local": [
+          -1102.0021655556448,
+          -940.5912752588256
+        ],
+        "dropoff_local": [
+          3099.147834173662,
+          1838.4694351573517
+        ],
+        "candidates": [
+          {
+            "drone_id": "配送机-01",
+            "eligible": false,
+            "distance_m": 14463.470003323298,
+            "delivered_at": 2328.9412626836615,
+            "wait_seconds": 1725.1544157050864,
+            "reason": "排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "drone_id": "配送机-02",
+            "eligible": false,
+            "distance_m": 11615.949355204042,
+            "delivered_at": 2651.034723242861,
+            "wait_seconds": 1895.7284919483147,
+            "reason": "排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "drone_id": "配送机-03",
+            "eligible": false,
+            "distance_m": 14463.470003323298,
+            "delivered_at": 2176.5728233276113,
+            "wait_seconds": 1572.7859763490362,
+            "reason": "排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "drone_id": "配送机-04",
+            "eligible": false,
+            "distance_m": 11615.949355204042,
+            "delivered_at": 2291.0618568052546,
+            "wait_seconds": 1535.755625510708,
+            "reason": "排队、充电和飞行后将超过送达时限"
+          }
+        ],
+        "accepted": false,
+        "explanation": "未派出：排队、充电和飞行后将超过送达时限",
+        "dispatch_explanation": "未派出：排队、充电和飞行后将超过送达时限",
+        "state": "未派出",
+        "estimated_delivery_at": null,
+        "start_at": null
+      }
+    ],
+    "events": [
+      {
+        "id": 1,
+        "time": 0.0,
+        "kind": "CREATED",
+        "message": "运行实例已创建；等待启动",
+        "order_id": null
+      },
+      {
+        "id": 2,
+        "time": 0.0,
+        "kind": "ASSIGNED",
+        "message": "选择配送机-02：可行方案中完整往返航程最短；往返 14.14 公里，预计等待 0.0 分钟，下单后 10.3 分钟送达",
+        "order_id": "订单-001"
+      },
+      {
+        "id": 3,
+        "time": 0.0,
+        "kind": "ASSIGNED",
+        "message": "选择配送机-04：可行方案中完整往返航程最短；往返 14.90 公里，预计等待 0.0 分钟，下单后 15.1 分钟送达",
+        "order_id": "订单-002"
+      },
+      {
+        "id": 4,
+        "time": 0.0,
+        "kind": "ASSIGNED",
+        "message": "选择配送机-01：可行方案中完整往返航程最短；往返 11.52 公里，预计等待 0.0 分钟，下单后 11.8 分钟送达",
+        "order_id": "订单-003"
+      },
+      {
+        "id": 5,
+        "time": 0.0,
+        "kind": "ASSIGNED",
+        "message": "选择配送机-03：可行方案中完整往返航程最短；往返 14.43 公里，预计等待 0.0 分钟，下单后 16.4 分钟送达",
+        "order_id": "订单-004"
+      },
+      {
+        "id": 6,
+        "time": 0.0,
+        "kind": "ASSIGNED",
+        "message": "选择配送机-02：可行方案中完整往返航程最短；往返 10.72 公里，预计等待 17.8 分钟，下单后 28.6 分钟送达",
+        "order_id": "订单-005"
+      },
+      {
+        "id": 7,
+        "time": 0.0,
+        "kind": "ASSIGNED",
+        "message": "选择配送机-04：可行方案中完整往返航程最短；往返 4.92 公里，预计等待 18.7 分钟，下单后 24.0 分钟送达",
+        "order_id": "订单-006"
+      },
+      {
+        "id": 8,
+        "time": 0.0,
+        "kind": "REJECTED",
+        "message": "未派出：排队、充电和飞行后将超过送达时限",
+        "order_id": "订单-007"
+      },
+      {
+        "id": 9,
+        "time": 0.0,
+        "kind": "ASSIGNED",
+        "message": "选择配送机-01：可行方案中完整往返航程最短；往返 10.95 公里，预计等待 14.7 分钟，下单后 24.7 分钟送达",
+        "order_id": "订单-008"
+      },
+      {
+        "id": 10,
+        "time": 0.0,
+        "kind": "ASSIGNED",
+        "message": "选择配送机-03：可行方案中完整往返航程最短；往返 5.91 公里，预计等待 18.2 分钟，下单后 25.1 分钟送达",
+        "order_id": "订单-009"
+      },
+      {
+        "id": 11,
+        "time": 0.0,
+        "kind": "REJECTED",
+        "message": "未派出：排队、充电和飞行后将超过送达时限",
+        "order_id": "订单-010"
+      },
+      {
+        "id": 12,
+        "time": 0.0,
+        "kind": "REJECTED",
+        "message": "未派出：排队、充电和飞行后将超过送达时限",
+        "order_id": "订单-011"
+      },
+      {
+        "id": 13,
+        "time": 0.0,
+        "kind": "REJECTED",
+        "message": "未派出：排队、充电和飞行后将超过送达时限",
+        "order_id": "订单-012"
+      },
+      {
+        "id": 14,
+        "time": 0.0,
+        "kind": "REJECTED",
+        "message": "未派出：排队、充电和飞行后将超过送达时限",
+        "order_id": "订单-013"
+      },
+      {
+        "id": 15,
+        "time": 0.0,
+        "kind": "REJECTED",
+        "message": "未派出：排队、充电和飞行后将超过送达时限",
+        "order_id": "订单-014"
+      },
+      {
+        "id": 16,
+        "time": 0.0,
+        "kind": "REJECTED",
+        "message": "未派出：排队、充电和飞行后将超过送达时限",
+        "order_id": "订单-015"
+      },
+      {
+        "id": 17,
+        "time": 0.0,
+        "kind": "REJECTED",
+        "message": "未派出：排队、充电和飞行后将超过送达时限",
+        "order_id": "订单-016"
+      },
+      {
+        "id": 18,
+        "time": 0.0,
+        "kind": "REJECTED",
+        "message": "未派出：排队、充电和飞行后将超过送达时限",
+        "order_id": "订单-017"
+      },
+      {
+        "id": 19,
+        "time": 0.0,
+        "kind": "REJECTED",
+        "message": "未派出：排队、充电和飞行后将超过送达时限",
+        "order_id": "订单-018"
+      },
+      {
+        "id": 20,
+        "time": 0.0,
+        "kind": "REJECTED",
+        "message": "未派出：排队、充电和飞行后将超过送达时限",
+        "order_id": "订单-019"
+      },
+      {
+        "id": 21,
+        "time": 0.0,
+        "kind": "REJECTED",
+        "message": "未派出：排队、充电和飞行后将超过送达时限",
+        "order_id": "订单-020"
+      },
+      {
+        "id": 22,
+        "time": 0.0,
+        "kind": "REJECTED",
+        "message": "未派出：排队、充电和飞行后将超过送达时限",
+        "order_id": "订单-021"
+      },
+      {
+        "id": 23,
+        "time": 0.0,
+        "kind": "REJECTED",
+        "message": "未派出：排队、充电和飞行后将超过送达时限",
+        "order_id": "订单-022"
+      },
+      {
+        "id": 24,
+        "time": 0.0,
+        "kind": "REJECTED",
+        "message": "未派出：排队、充电和飞行后将超过送达时限",
+        "order_id": "订单-023"
+      },
+      {
+        "id": 25,
+        "time": 0.0,
+        "kind": "REJECTED",
+        "message": "未派出：排队、充电和飞行后将超过送达时限",
+        "order_id": "订单-024"
+      },
+      {
+        "id": 26,
+        "time": 0.0,
+        "kind": "REJECTED",
+        "message": "未派出：排队、充电和飞行后将超过送达时限",
+        "order_id": "订单-025"
+      },
+      {
+        "id": 27,
+        "time": 0.0,
+        "kind": "REJECTED",
+        "message": "未派出：排队、充电和飞行后将超过送达时限",
+        "order_id": "订单-026"
+      },
+      {
+        "id": 28,
+        "time": 0.0,
+        "kind": "REJECTED",
+        "message": "未派出：排队、充电和飞行后将超过送达时限",
+        "order_id": "订单-027"
+      },
+      {
+        "id": 29,
+        "time": 0.0,
+        "kind": "REJECTED",
+        "message": "未派出：排队、充电和飞行后将超过送达时限",
+        "order_id": "订单-028"
+      },
+      {
+        "id": 30,
+        "time": 0.0,
+        "kind": "REJECTED",
+        "message": "未派出：排队、充电和飞行后将超过送达时限",
+        "order_id": "订单-029"
+      },
+      {
+        "id": 31,
+        "time": 0.0,
+        "kind": "REJECTED",
+        "message": "未派出：排队、充电和飞行后将超过送达时限",
+        "order_id": "订单-030"
+      },
+      {
+        "id": 32,
+        "time": 0.0,
+        "kind": "CONTROL",
+        "message": "启动配送",
+        "order_id": null
+      },
+      {
+        "id": 33,
+        "time": 0.0,
+        "kind": "DEPARTED",
+        "message": "订单-001：起飞前往取货",
+        "order_id": "订单-001"
+      },
+      {
+        "id": 34,
+        "time": 0.0,
+        "kind": "DEPARTED",
+        "message": "订单-002：起飞前往取货",
+        "order_id": "订单-002"
+      },
+      {
+        "id": 35,
+        "time": 0.0,
+        "kind": "DEPARTED",
+        "message": "订单-003：起飞前往取货",
+        "order_id": "订单-003"
+      },
+      {
+        "id": 36,
+        "time": 0.0,
+        "kind": "DEPARTED",
+        "message": "订单-004：起飞前往取货",
+        "order_id": "订单-004"
+      },
+      {
+        "id": 37,
+        "time": 84.92160431330164,
+        "kind": "PICKUP",
+        "message": "订单-001：到达取货点",
+        "order_id": "订单-001"
+      },
+      {
+        "id": 38,
+        "time": 114.92160431330164,
+        "kind": "DELIVERING",
+        "message": "订单-001：取货完成，开始配送",
+        "order_id": "订单-001"
+      },
+      {
+        "id": 39,
+        "time": 345.899209720816,
+        "kind": "PICKUP",
+        "message": "订单-003：到达取货点",
+        "order_id": "订单-003"
+      },
+      {
+        "id": 40,
+        "time": 375.899209720816,
+        "kind": "DELIVERING",
+        "message": "订单-003：取货完成，开始配送",
+        "order_id": "订单-003"
+      },
+      {
+        "id": 41,
+        "time": 405.0759121867719,
+        "kind": "PICKUP",
+        "message": "订单-002：到达取货点",
+        "order_id": "订单-002"
+      },
+      {
+        "id": 42,
+        "time": 435.0759121867719,
+        "kind": "DELIVERING",
+        "message": "订单-002：取货完成，开始配送",
+        "order_id": "订单-002"
+      },
+      {
+        "id": 43,
+        "time": 462.9832441069466,
+        "kind": "PICKUP",
+        "message": "订单-004：到达取货点",
+        "order_id": "订单-004"
+      },
+      {
+        "id": 44,
+        "time": 492.9832441069466,
+        "kind": "DELIVERING",
+        "message": "订单-004：取货完成，开始配送",
+        "order_id": "订单-004"
+      },
+      {
+        "id": 45,
+        "time": 619.2638578266161,
+        "kind": "DELIVERED",
+        "message": "订单-001：配送完成",
+        "order_id": "订单-001"
+      },
+      {
+        "id": 46,
+        "time": 707.484474850777,
+        "kind": "DELIVERED",
+        "message": "订单-003：配送完成",
+        "order_id": "订单-003"
+      },
+      {
+        "id": 47,
+        "time": 882.7926172110841,
+        "kind": "DEPARTED",
+        "message": "订单-008：起飞前往取货",
+        "order_id": "订单-008"
+      },
+      {
+        "id": 48,
+        "time": 882.7926172110841,
+        "kind": "RETURNED",
+        "message": "订单-003：已返回站点",
+        "order_id": "订单-003"
+      },
+      {
+        "id": 49,
+        "time": 904.8597582139305,
+        "kind": "DELIVERED",
+        "message": "订单-002：配送完成",
+        "order_id": "订单-002"
+      },
+      {
+        "id": 50,
+        "time": 984.9870580130867,
+        "kind": "DELIVERED",
+        "message": "订单-004：配送完成",
+        "order_id": "订单-004"
+      },
+      {
+        "id": 51,
+        "time": 1069.9145591229305,
+        "kind": "DEPARTED",
+        "message": "订单-005：起飞前往取货",
+        "order_id": "订单-005"
+      },
+      {
+        "id": 52,
+        "time": 1069.9145591229305,
+        "kind": "RETURNED",
+        "message": "订单-001：已返回站点",
+        "order_id": "订单-001"
+      },
+      {
+        "id": 53,
+        "time": 1090.8303674253737,
+        "kind": "DEPARTED",
+        "message": "订单-009：起飞前往取货",
+        "order_id": "订单-009"
+      },
+      {
+        "id": 54,
+        "time": 1090.8303674253737,
+        "kind": "RETURNED",
+        "message": "订单-004：已返回站点",
+        "order_id": "订单-004"
+      },
+      {
+        "id": 55,
+        "time": 1124.2291237594334,
+        "kind": "DEPARTED",
+        "message": "订单-006：起飞前往取货",
+        "order_id": "订单-006"
+      },
+      {
+        "id": 56,
+        "time": 1124.2291237594334,
+        "kind": "RETURNED",
+        "message": "订单-002：已返回站点",
+        "order_id": "订单-002"
+      },
+      {
+        "id": 57,
+        "time": 1253.8972459982188,
+        "kind": "PICKUP",
+        "message": "订单-009：到达取货点",
+        "order_id": "订单-009"
+      },
+      {
+        "id": 58,
+        "time": 1269.4441462512125,
+        "kind": "PICKUP",
+        "message": "订单-008：到达取货点",
+        "order_id": "订单-008"
+      },
+      {
+        "id": 59,
+        "time": 1283.8972459982188,
+        "kind": "DELIVERING",
+        "message": "订单-009：取货完成，开始配送",
+        "order_id": "订单-009"
+      },
+      {
+        "id": 60,
+        "time": 1286.7705686635986,
+        "kind": "PICKUP",
+        "message": "订单-006：到达取货点",
+        "order_id": "订单-006"
+      },
+      {
+        "id": 61,
+        "time": 1299.4441462512125,
+        "kind": "DELIVERING",
+        "message": "订单-008：取货完成，开始配送",
+        "order_id": "订单-008"
+      },
+      {
+        "id": 62,
+        "time": 1314.7221583841153,
+        "kind": "PICKUP",
+        "message": "订单-005：到达取货点",
+        "order_id": "订单-005"
+      },
+      {
+        "id": 63,
+        "time": 1316.7705686635986,
+        "kind": "DELIVERING",
+        "message": "订单-006：取货完成，开始配送",
+        "order_id": "订单-006"
+      },
+      {
+        "id": 64,
+        "time": 1344.7221583841153,
+        "kind": "DELIVERING",
+        "message": "订单-005：取货完成，开始配送",
+        "order_id": "订单-005"
+      },
+      {
+        "id": 65,
+        "time": 1437.4766242223284,
+        "kind": "DELIVERED",
+        "message": "订单-006：配送完成",
+        "order_id": "订单-006"
+      },
+      {
+        "id": 66,
+        "time": 1482.5863497652258,
+        "kind": "DELIVERED",
+        "message": "订单-008：配送完成",
+        "order_id": "订单-008"
+      },
+      {
+        "id": 67,
+        "time": 1504.0521162374328,
+        "kind": "DELIVERED",
+        "message": "订单-009：配送完成",
+        "order_id": "订单-009"
+      },
+      {
+        "id": 68,
+        "time": 1535.755625510708,
+        "kind": "RETURNED",
+        "message": "订单-006：已返回站点",
+        "order_id": "订单-006"
+      },
+      {
+        "id": 69,
+        "time": 1572.7859763490362,
+        "kind": "RETURNED",
+        "message": "订单-009：已返回站点",
+        "order_id": "订单-009"
+      },
+      {
+        "id": 70,
+        "time": 1715.6696102149465,
+        "kind": "DELIVERED",
+        "message": "订单-005：配送完成",
+        "order_id": "订单-005"
+      },
+      {
+        "id": 71,
+        "time": 1725.1544157050864,
+        "kind": "RETURNED",
+        "message": "订单-008：已返回站点",
+        "order_id": "订单-008"
+      },
+      {
+        "id": 72,
+        "time": 1895.7284919483147,
+        "kind": "RETURNED",
+        "message": "订单-005：已返回站点",
+        "order_id": "订单-005"
+      }
+    ],
+    "plan": {
+      "city_name": "合成城市",
+      "seed": 42,
+      "center": {
+        "lon": 114.0579,
+        "lat": 22.5431,
+        "alt": 120
+      },
+      "stations": [
+        {
+          "id": "站点-1",
+          "lon": 114.02387460400892,
+          "lat": 22.5431,
+          "alt": 0
+        },
+        {
+          "id": "站点-2",
+          "lon": 114.09192539599108,
+          "lat": 22.5431,
+          "alt": 0
+        }
+      ],
+      "drones": [
+        {
+          "id": "配送机-01",
+          "home": {
+            "lon": 114.02387460400892,
+            "lat": 22.5431,
+            "alt": 120
+          },
+          "speed": 14.0
+        },
+        {
+          "id": "配送机-02",
+          "home": {
+            "lon": 114.09192539599108,
+            "lat": 22.5431,
+            "alt": 160
+          },
+          "speed": 14.0
+        },
+        {
+          "id": "配送机-03",
+          "home": {
+            "lon": 114.02387460400892,
+            "lat": 22.5431,
+            "alt": 200
+          },
+          "speed": 14.0
+        },
+        {
+          "id": "配送机-04",
+          "home": {
+            "lon": 114.09192539599108,
+            "lat": 22.5431,
+            "alt": 240
+          },
+          "speed": 14.0
+        }
+      ],
+      "obstacles": [],
+      "optimized": {
+        "method": "shortest",
+        "jobs": [
+          {
+            "drone_id": "配送机-02",
+            "start": 0.0,
+            "charge_start": 0.0,
+            "pickup_at": 84.92160431330164,
+            "depart_at": 114.92160431330164,
+            "delivered_at": 619.2638578266161,
+            "return_at": 1069.9145591229305,
+            "distance_m": 14138.803827721029,
+            "detour_m": 0,
+            "battery_before": 100.0,
+            "battery_at_charge": 100.0,
+            "battery_after": 78.79179425841846,
+            "charge_seconds": 0,
+            "timeline": [
+              {
+                "time": 0.0,
+                "lon": 114.09192539599108,
+                "lat": 22.5431,
+                "alt": 160
+              },
+              {
+                "time": 84.92160431330164,
+                "lon": 114.08916976099442,
+                "lat": 22.553526600118317,
+                "alt": 160
+              },
+              {
+                "time": 114.92160431330164,
+                "lon": 114.08916976099442,
+                "lat": 22.553526600118317,
+                "alt": 160
+              },
+              {
+                "time": 589.2638578266161,
+                "lon": 114.03627819540706,
+                "lat": 22.519140793233078,
+                "alt": 160
+              },
+              {
+                "time": 619.2638578266161,
+                "lon": 114.03627819540706,
+                "lat": 22.519140793233078,
+                "alt": 160
+              },
+              {
+                "time": 1069.9145591229305,
+                "lon": 114.09192539599108,
+                "lat": 22.5431,
+                "alt": 160
+              }
+            ],
+            "pickup": {
+              "lon": 114.08916976099442,
+              "lat": 22.553526600118317,
+              "alt": 160
+            },
+            "dropoff": {
+              "lon": 114.03627819540706,
+              "lat": 22.519140793233078,
+              "alt": 160
+            },
+            "id": "订单-001",
+            "created_at": 0.0,
+            "deadline_at": 1800.0,
+            "payload_kg": 0.7
+          },
+          {
+            "drone_id": "配送机-04",
+            "start": 0.0,
+            "charge_start": 0.0,
+            "pickup_at": 405.0759121867719,
+            "depart_at": 435.0759121867719,
+            "delivered_at": 904.8597582139305,
+            "return_at": 1124.2291237594334,
+            "distance_m": 14899.207732632069,
+            "detour_m": 0,
+            "battery_before": 100.0,
+            "battery_at_charge": 100.0,
+            "battery_after": 77.6511884010519,
+            "charge_seconds": 0,
+            "timeline": [
+              {
+                "time": 0.0,
+                "lon": 114.09192539599108,
+                "lat": 22.5431,
+                "alt": 240
+              },
+              {
+                "time": 405.0759121867719,
+                "lon": 114.0368211605988,
+                "lat": 22.541490402535448,
+                "alt": 240
+              },
+              {
+                "time": 435.0759121867719,
+                "lon": 114.0368211605988,
+                "lat": 22.541490402535448,
+                "alt": 240
+              },
+              {
+                "time": 874.8597582139305,
+                "lon": 114.0897018513557,
+                "lat": 22.51544326701698,
+                "alt": 240
+              },
+              {
+                "time": 904.8597582139305,
+                "lon": 114.0897018513557,
+                "lat": 22.51544326701698,
+                "alt": 240
+              },
+              {
+                "time": 1124.2291237594334,
+                "lon": 114.09192539599108,
+                "lat": 22.5431,
+                "alt": 240
+              }
+            ],
+            "pickup": {
+              "lon": 114.0368211605988,
+              "lat": 22.541490402535448,
+              "alt": 240
+            },
+            "dropoff": {
+              "lon": 114.0897018513557,
+              "lat": 22.51544326701698,
+              "alt": 240
+            },
+            "id": "订单-002",
+            "created_at": 0.0,
+            "deadline_at": 1800.0,
+            "payload_kg": 1.3
+          },
+          {
+            "drone_id": "配送机-01",
+            "start": 0.0,
+            "charge_start": 0.0,
+            "pickup_at": 345.899209720816,
+            "depart_at": 375.899209720816,
+            "delivered_at": 707.484474850777,
+            "return_at": 882.7926172110841,
+            "distance_m": 11519.096640955177,
+            "detour_m": 0,
+            "battery_before": 100.0,
+            "battery_at_charge": 100.0,
+            "battery_after": 82.72135503856724,
+            "charge_seconds": 0,
+            "timeline": [
+              {
+                "time": 0.0,
+                "lon": 114.02387460400892,
+                "lat": 22.5431,
+                "alt": 120
+              },
+              {
+                "time": 345.899209720816,
+                "lon": 114.06987402795998,
+                "lat": 22.533795329961247,
+                "alt": 120
+              },
+              {
+                "time": 375.899209720816,
+                "lon": 114.06987402795998,
+                "lat": 22.533795329961247,
+                "alt": 120
+              },
+              {
+                "time": 677.484474850777,
+                "lon": 114.0397235437813,
+                "lat": 22.559667208968406,
+                "alt": 120
+              },
+              {
+                "time": 707.484474850777,
+                "lon": 114.0397235437813,
+                "lat": 22.559667208968406,
+                "alt": 120
+              },
+              {
+                "time": 882.7926172110841,
+                "lon": 114.02387460400892,
+                "lat": 22.5431,
+                "alt": 120
+              }
+            ],
+            "pickup": {
+              "lon": 114.06987402795998,
+              "lat": 22.533795329961247,
+              "alt": 120
+            },
+            "dropoff": {
+              "lon": 114.0397235437813,
+              "lat": 22.559667208968406,
+              "alt": 120
+            },
+            "id": "订单-003",
+            "created_at": 0.0,
+            "deadline_at": 1800.0,
+            "payload_kg": 1.4
+          },
+          {
+            "drone_id": "配送机-03",
+            "start": 0.0,
+            "charge_start": 0.0,
+            "pickup_at": 462.9832441069466,
+            "depart_at": 492.9832441069466,
+            "delivered_at": 984.9870580130867,
+            "return_at": 1090.8303674253737,
+            "distance_m": 14431.62514395523,
+            "detour_m": 4.547473508864641e-13,
+            "battery_before": 100.0,
+            "battery_at_charge": 100.0,
+            "battery_after": 78.35256228406715,
+            "charge_seconds": 0,
+            "timeline": [
+              {
+                "time": 0.0,
+                "lon": 114.02387460400892,
+                "lat": 22.5431,
+                "alt": 200
+              },
+              {
+                "time": 462.9832441069466,
+                "lon": 114.08491886756073,
+                "lat": 22.557615989970692,
+                "alt": 200
+              },
+              {
+                "time": 492.9832441069466,
+                "lon": 114.08491886756073,
+                "lat": 22.557615989970692,
+                "alt": 200
+              },
+              {
+                "time": 954.9870580130867,
+                "lon": 114.02205363619318,
+                "lat": 22.556373890207865,
+                "alt": 200
+              },
+              {
+                "time": 984.9870580130867,
+                "lon": 114.02205363619318,
+                "lat": 22.556373890207865,
+                "alt": 200
+              },
+              {
+                "time": 1090.8303674253737,
+                "lon": 114.02387460400892,
+                "lat": 22.5431,
+                "alt": 200
+              }
+            ],
+            "pickup": {
+              "lon": 114.08491886756073,
+              "lat": 22.557615989970692,
+              "alt": 200
+            },
+            "dropoff": {
+              "lon": 114.02205363619318,
+              "lat": 22.556373890207865,
+              "alt": 200
+            },
+            "id": "订单-004",
+            "created_at": 0.0,
+            "deadline_at": 1800.0,
+            "payload_kg": 2.5
+          },
+          {
+            "drone_id": "配送机-02",
+            "start": 1069.9145591229305,
+            "charge_start": 1069.9145591229305,
+            "pickup_at": 1314.7221583841153,
+            "depart_at": 1344.7221583841153,
+            "delivered_at": 1715.6696102149465,
+            "return_at": 1895.7284919483147,
+            "distance_m": 10721.395059555376,
+            "detour_m": 0,
+            "battery_before": 78.79179425841846,
+            "battery_at_charge": 78.79179425841846,
+            "battery_after": 62.7097016690854,
+            "charge_seconds": 0,
+            "timeline": [
+              {
+                "time": 1069.9145591229305,
+                "lon": 114.09192539599108,
+                "lat": 22.5431,
+                "alt": 160
+              },
+              {
+                "time": 1314.7221583841153,
+                "lon": 114.0664710333386,
+                "lat": 22.523129462502883,
+                "alt": 160
+              },
+              {
+                "time": 1344.7221583841153,
+                "lon": 114.0664710333386,
+                "lat": 22.523129462502883,
+                "alt": 160
+              },
+              {
+                "time": 1685.6696102149465,
+                "lon": 114.08177845369602,
+                "lat": 22.56382091291653,
+                "alt": 160
+              },
+              {
+                "time": 1715.6696102149465,
+                "lon": 114.08177845369602,
+                "lat": 22.56382091291653,
+                "alt": 160
+              },
+              {
+                "time": 1895.7284919483147,
+                "lon": 114.09192539599108,
+                "lat": 22.5431,
+                "alt": 160
+              }
+            ],
+            "pickup": {
+              "lon": 114.0664710333386,
+              "lat": 22.523129462502883,
+              "alt": 160
+            },
+            "dropoff": {
+              "lon": 114.08177845369602,
+              "lat": 22.56382091291653,
+              "alt": 160
+            },
+            "id": "订单-005",
+            "created_at": 0.0,
+            "deadline_at": 1800.0,
+            "payload_kg": 1.5
+          },
+          {
+            "drone_id": "配送机-04",
+            "start": 1124.2291237594334,
+            "charge_start": 1124.2291237594334,
+            "pickup_at": 1286.7705686635986,
+            "depart_at": 1316.7705686635986,
+            "delivered_at": 1437.4766242223284,
+            "return_at": 1535.755625510708,
+            "distance_m": 4921.371024517843,
+            "detour_m": 0,
+            "battery_before": 77.6511884010519,
+            "battery_at_charge": 77.6511884010519,
+            "battery_after": 70.26913186427514,
+            "charge_seconds": 0,
+            "timeline": [
+              {
+                "time": 1124.2291237594334,
+                "lon": 114.09192539599108,
+                "lat": 22.5431,
+                "alt": 240
+              },
+              {
+                "time": 1286.7705686635986,
+                "lon": 114.0698767209021,
+                "lat": 22.544773405380496,
+                "alt": 240
+              },
+              {
+                "time": 1316.7705686635986,
+                "lon": 114.0698767209021,
+                "lat": 22.544773405380496,
+                "alt": 240
+              },
+              {
+                "time": 1407.4766242223284,
+                "lon": 114.08083757262153,
+                "lat": 22.550049745527033,
+                "alt": 240
+              },
+              {
+                "time": 1437.4766242223284,
+                "lon": 114.08083757262153,
+                "lat": 22.550049745527033,
+                "alt": 240
+              },
+              {
+                "time": 1535.755625510708,
+                "lon": 114.09192539599108,
+                "lat": 22.5431,
+                "alt": 240
+              }
+            ],
+            "pickup": {
+              "lon": 114.0698767209021,
+              "lat": 22.544773405380496,
+              "alt": 240
+            },
+            "dropoff": {
+              "lon": 114.08083757262153,
+              "lat": 22.550049745527033,
+              "alt": 240
+            },
+            "id": "订单-006",
+            "created_at": 0.0,
+            "deadline_at": 1800.0,
+            "payload_kg": 1.7
+          },
+          {
+            "drone_id": "配送机-01",
+            "start": 882.7926172110841,
+            "charge_start": 882.7926172110841,
+            "pickup_at": 1269.4441462512125,
+            "depart_at": 1299.4441462512125,
+            "delivered_at": 1482.5863497652258,
+            "return_at": 1725.1544157050864,
+            "distance_m": 10953.065178916033,
+            "detour_m": 4.547473508864641e-13,
+            "battery_before": 82.72135503856724,
+            "battery_at_charge": 82.72135503856724,
+            "battery_after": 66.29175727019319,
+            "charge_seconds": 0,
+            "timeline": [
+              {
+                "time": 882.7926172110841,
+                "lon": 114.02387460400892,
+                "lat": 22.5431,
+                "alt": 120
+              },
+              {
+                "time": 1269.4441462512125,
+                "lon": 114.07147595551363,
+                "lat": 22.522258956867454,
+                "alt": 120
+              },
+              {
+                "time": 1299.4441462512125,
+                "lon": 114.07147595551363,
+                "lat": 22.522258956867454,
+                "alt": 120
+              },
+              {
+                "time": 1452.5863497652258,
+                "lon": 114.05568522931232,
+                "lat": 22.534896084891162,
+                "alt": 120
+              },
+              {
+                "time": 1482.5863497652258,
+                "lon": 114.05568522931232,
+                "lat": 22.534896084891162,
+                "alt": 120
+              },
+              {
+                "time": 1725.1544157050864,
+                "lon": 114.02387460400892,
+                "lat": 22.5431,
+                "alt": 120
+              }
+            ],
+            "pickup": {
+              "lon": 114.07147595551363,
+              "lat": 22.522258956867454,
+              "alt": 120
+            },
+            "dropoff": {
+              "lon": 114.05568522931232,
+              "lat": 22.534896084891162,
+              "alt": 120
+            },
+            "id": "订单-008",
+            "created_at": 0.0,
+            "deadline_at": 1800.0,
+            "payload_kg": 0.7
+          },
+          {
+            "drone_id": "配送机-03",
+            "start": 1090.8303674253737,
+            "charge_start": 1090.8303674253737,
+            "pickup_at": 1253.8972459982188,
+            "depart_at": 1283.8972459982188,
+            "delivered_at": 1504.0521162374328,
+            "return_at": 1572.7859763490362,
+            "distance_m": 5907.378524931274,
+            "detour_m": 3.410605131648481e-13,
+            "battery_before": 78.35256228406715,
+            "battery_at_charge": 78.35256228406715,
+            "battery_after": 69.49149449667024,
+            "charge_seconds": 0,
+            "timeline": [
+              {
+                "time": 1090.8303674253737,
+                "lon": 114.02387460400892,
+                "lat": 22.5431,
+                "alt": 200
+              },
+              {
+                "time": 1253.8972459982188,
+                "lon": 114.04363862691692,
+                "lat": 22.552478771580972,
+                "alt": 200
+              },
+              {
+                "time": 1283.8972459982188,
+                "lon": 114.04363862691692,
+                "lat": 22.552478771580972,
+                "alt": 200
+              },
+              {
+                "time": 1474.0521162374328,
+                "lon": 114.02622978086417,
+                "lat": 22.534690228869998,
+                "alt": 200
+              },
+              {
+                "time": 1504.0521162374328,
+                "lon": 114.02622978086417,
+                "lat": 22.534690228869998,
+                "alt": 200
+              },
+              {
+                "time": 1572.7859763490362,
+                "lon": 114.02387460400892,
+                "lat": 22.5431,
+                "alt": 200
+              }
+            ],
+            "pickup": {
+              "lon": 114.04363862691692,
+              "lat": 22.552478771580972,
+              "alt": 200
+            },
+            "dropoff": {
+              "lon": 114.02622978086417,
+              "lat": 22.534690228869998,
+              "alt": 200
+            },
+            "id": "订单-009",
+            "created_at": 0.0,
+            "deadline_at": 1800.0,
+            "payload_kg": 1.7
+          }
+        ],
+        "rejected": [
+          {
+            "id": "订单-007",
+            "reason": "未派出：排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "id": "订单-010",
+            "reason": "未派出：排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "id": "订单-011",
+            "reason": "未派出：排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "id": "订单-012",
+            "reason": "未派出：排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "id": "订单-013",
+            "reason": "未派出：排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "id": "订单-014",
+            "reason": "未派出：排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "id": "订单-015",
+            "reason": "未派出：排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "id": "订单-016",
+            "reason": "未派出：排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "id": "订单-017",
+            "reason": "未派出：排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "id": "订单-018",
+            "reason": "未派出：排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "id": "订单-019",
+            "reason": "未派出：排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "id": "订单-020",
+            "reason": "未派出：排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "id": "订单-021",
+            "reason": "未派出：排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "id": "订单-022",
+            "reason": "未派出：排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "id": "订单-023",
+            "reason": "未派出：排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "id": "订单-024",
+            "reason": "未派出：排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "id": "订单-025",
+            "reason": "未派出：排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "id": "订单-026",
+            "reason": "未派出：排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "id": "订单-027",
+            "reason": "未派出：排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "id": "订单-028",
+            "reason": "未派出：排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "id": "订单-029",
+            "reason": "未派出：排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "id": "订单-030",
+            "reason": "未派出：排队、充电和飞行后将超过送达时限"
+          }
+        ],
+        "total_distance_m": 87491.94313318403,
+        "average_delivery_seconds": 1169.547481168043,
+        "makespan_seconds": 1895.7284919483147,
+        "completed_count": 8,
+        "detour_m": 1.2505552149377763e-12
+      },
+      "baseline": {
+        "method": "shortest",
+        "jobs": [
+          {
+            "drone_id": "配送机-02",
+            "start": 0.0,
+            "charge_start": 0.0,
+            "pickup_at": 84.92160431330164,
+            "depart_at": 114.92160431330164,
+            "delivered_at": 619.2638578266161,
+            "return_at": 1069.9145591229305,
+            "distance_m": 14138.803827721029,
+            "detour_m": 0,
+            "battery_before": 100.0,
+            "battery_at_charge": 100.0,
+            "battery_after": 78.79179425841846,
+            "charge_seconds": 0,
+            "timeline": [
+              {
+                "time": 0.0,
+                "lon": 114.09192539599108,
+                "lat": 22.5431,
+                "alt": 160
+              },
+              {
+                "time": 84.92160431330164,
+                "lon": 114.08916976099442,
+                "lat": 22.553526600118317,
+                "alt": 160
+              },
+              {
+                "time": 114.92160431330164,
+                "lon": 114.08916976099442,
+                "lat": 22.553526600118317,
+                "alt": 160
+              },
+              {
+                "time": 589.2638578266161,
+                "lon": 114.03627819540706,
+                "lat": 22.519140793233078,
+                "alt": 160
+              },
+              {
+                "time": 619.2638578266161,
+                "lon": 114.03627819540706,
+                "lat": 22.519140793233078,
+                "alt": 160
+              },
+              {
+                "time": 1069.9145591229305,
+                "lon": 114.09192539599108,
+                "lat": 22.5431,
+                "alt": 160
+              }
+            ],
+            "pickup": {
+              "lon": 114.08916976099442,
+              "lat": 22.553526600118317,
+              "alt": 160
+            },
+            "dropoff": {
+              "lon": 114.03627819540706,
+              "lat": 22.519140793233078,
+              "alt": 160
+            },
+            "id": "订单-001",
+            "created_at": 0.0,
+            "deadline_at": 1800.0,
+            "payload_kg": 0.7
+          },
+          {
+            "drone_id": "配送机-04",
+            "start": 0.0,
+            "charge_start": 0.0,
+            "pickup_at": 405.0759121867719,
+            "depart_at": 435.0759121867719,
+            "delivered_at": 904.8597582139305,
+            "return_at": 1124.2291237594334,
+            "distance_m": 14899.207732632069,
+            "detour_m": 0,
+            "battery_before": 100.0,
+            "battery_at_charge": 100.0,
+            "battery_after": 77.6511884010519,
+            "charge_seconds": 0,
+            "timeline": [
+              {
+                "time": 0.0,
+                "lon": 114.09192539599108,
+                "lat": 22.5431,
+                "alt": 240
+              },
+              {
+                "time": 405.0759121867719,
+                "lon": 114.0368211605988,
+                "lat": 22.541490402535448,
+                "alt": 240
+              },
+              {
+                "time": 435.0759121867719,
+                "lon": 114.0368211605988,
+                "lat": 22.541490402535448,
+                "alt": 240
+              },
+              {
+                "time": 874.8597582139305,
+                "lon": 114.0897018513557,
+                "lat": 22.51544326701698,
+                "alt": 240
+              },
+              {
+                "time": 904.8597582139305,
+                "lon": 114.0897018513557,
+                "lat": 22.51544326701698,
+                "alt": 240
+              },
+              {
+                "time": 1124.2291237594334,
+                "lon": 114.09192539599108,
+                "lat": 22.5431,
+                "alt": 240
+              }
+            ],
+            "pickup": {
+              "lon": 114.0368211605988,
+              "lat": 22.541490402535448,
+              "alt": 240
+            },
+            "dropoff": {
+              "lon": 114.0897018513557,
+              "lat": 22.51544326701698,
+              "alt": 240
+            },
+            "id": "订单-002",
+            "created_at": 0.0,
+            "deadline_at": 1800.0,
+            "payload_kg": 1.3
+          },
+          {
+            "drone_id": "配送机-01",
+            "start": 0.0,
+            "charge_start": 0.0,
+            "pickup_at": 345.899209720816,
+            "depart_at": 375.899209720816,
+            "delivered_at": 707.484474850777,
+            "return_at": 882.7926172110841,
+            "distance_m": 11519.096640955177,
+            "detour_m": 0,
+            "battery_before": 100.0,
+            "battery_at_charge": 100.0,
+            "battery_after": 82.72135503856724,
+            "charge_seconds": 0,
+            "timeline": [
+              {
+                "time": 0.0,
+                "lon": 114.02387460400892,
+                "lat": 22.5431,
+                "alt": 120
+              },
+              {
+                "time": 345.899209720816,
+                "lon": 114.06987402795998,
+                "lat": 22.533795329961247,
+                "alt": 120
+              },
+              {
+                "time": 375.899209720816,
+                "lon": 114.06987402795998,
+                "lat": 22.533795329961247,
+                "alt": 120
+              },
+              {
+                "time": 677.484474850777,
+                "lon": 114.0397235437813,
+                "lat": 22.559667208968406,
+                "alt": 120
+              },
+              {
+                "time": 707.484474850777,
+                "lon": 114.0397235437813,
+                "lat": 22.559667208968406,
+                "alt": 120
+              },
+              {
+                "time": 882.7926172110841,
+                "lon": 114.02387460400892,
+                "lat": 22.5431,
+                "alt": 120
+              }
+            ],
+            "pickup": {
+              "lon": 114.06987402795998,
+              "lat": 22.533795329961247,
+              "alt": 120
+            },
+            "dropoff": {
+              "lon": 114.0397235437813,
+              "lat": 22.559667208968406,
+              "alt": 120
+            },
+            "id": "订单-003",
+            "created_at": 0.0,
+            "deadline_at": 1800.0,
+            "payload_kg": 1.4
+          },
+          {
+            "drone_id": "配送机-03",
+            "start": 0.0,
+            "charge_start": 0.0,
+            "pickup_at": 462.9832441069466,
+            "depart_at": 492.9832441069466,
+            "delivered_at": 984.9870580130867,
+            "return_at": 1090.8303674253737,
+            "distance_m": 14431.62514395523,
+            "detour_m": 4.547473508864641e-13,
+            "battery_before": 100.0,
+            "battery_at_charge": 100.0,
+            "battery_after": 78.35256228406715,
+            "charge_seconds": 0,
+            "timeline": [
+              {
+                "time": 0.0,
+                "lon": 114.02387460400892,
+                "lat": 22.5431,
+                "alt": 200
+              },
+              {
+                "time": 462.9832441069466,
+                "lon": 114.08491886756073,
+                "lat": 22.557615989970692,
+                "alt": 200
+              },
+              {
+                "time": 492.9832441069466,
+                "lon": 114.08491886756073,
+                "lat": 22.557615989970692,
+                "alt": 200
+              },
+              {
+                "time": 954.9870580130867,
+                "lon": 114.02205363619318,
+                "lat": 22.556373890207865,
+                "alt": 200
+              },
+              {
+                "time": 984.9870580130867,
+                "lon": 114.02205363619318,
+                "lat": 22.556373890207865,
+                "alt": 200
+              },
+              {
+                "time": 1090.8303674253737,
+                "lon": 114.02387460400892,
+                "lat": 22.5431,
+                "alt": 200
+              }
+            ],
+            "pickup": {
+              "lon": 114.08491886756073,
+              "lat": 22.557615989970692,
+              "alt": 200
+            },
+            "dropoff": {
+              "lon": 114.02205363619318,
+              "lat": 22.556373890207865,
+              "alt": 200
+            },
+            "id": "订单-004",
+            "created_at": 0.0,
+            "deadline_at": 1800.0,
+            "payload_kg": 2.5
+          },
+          {
+            "drone_id": "配送机-02",
+            "start": 1069.9145591229305,
+            "charge_start": 1069.9145591229305,
+            "pickup_at": 1314.7221583841153,
+            "depart_at": 1344.7221583841153,
+            "delivered_at": 1715.6696102149465,
+            "return_at": 1895.7284919483147,
+            "distance_m": 10721.395059555376,
+            "detour_m": 0,
+            "battery_before": 78.79179425841846,
+            "battery_at_charge": 78.79179425841846,
+            "battery_after": 62.7097016690854,
+            "charge_seconds": 0,
+            "timeline": [
+              {
+                "time": 1069.9145591229305,
+                "lon": 114.09192539599108,
+                "lat": 22.5431,
+                "alt": 160
+              },
+              {
+                "time": 1314.7221583841153,
+                "lon": 114.0664710333386,
+                "lat": 22.523129462502883,
+                "alt": 160
+              },
+              {
+                "time": 1344.7221583841153,
+                "lon": 114.0664710333386,
+                "lat": 22.523129462502883,
+                "alt": 160
+              },
+              {
+                "time": 1685.6696102149465,
+                "lon": 114.08177845369602,
+                "lat": 22.56382091291653,
+                "alt": 160
+              },
+              {
+                "time": 1715.6696102149465,
+                "lon": 114.08177845369602,
+                "lat": 22.56382091291653,
+                "alt": 160
+              },
+              {
+                "time": 1895.7284919483147,
+                "lon": 114.09192539599108,
+                "lat": 22.5431,
+                "alt": 160
+              }
+            ],
+            "pickup": {
+              "lon": 114.0664710333386,
+              "lat": 22.523129462502883,
+              "alt": 160
+            },
+            "dropoff": {
+              "lon": 114.08177845369602,
+              "lat": 22.56382091291653,
+              "alt": 160
+            },
+            "id": "订单-005",
+            "created_at": 0.0,
+            "deadline_at": 1800.0,
+            "payload_kg": 1.5
+          },
+          {
+            "drone_id": "配送机-04",
+            "start": 1124.2291237594334,
+            "charge_start": 1124.2291237594334,
+            "pickup_at": 1286.7705686635986,
+            "depart_at": 1316.7705686635986,
+            "delivered_at": 1437.4766242223284,
+            "return_at": 1535.755625510708,
+            "distance_m": 4921.371024517843,
+            "detour_m": 0,
+            "battery_before": 77.6511884010519,
+            "battery_at_charge": 77.6511884010519,
+            "battery_after": 70.26913186427514,
+            "charge_seconds": 0,
+            "timeline": [
+              {
+                "time": 1124.2291237594334,
+                "lon": 114.09192539599108,
+                "lat": 22.5431,
+                "alt": 240
+              },
+              {
+                "time": 1286.7705686635986,
+                "lon": 114.0698767209021,
+                "lat": 22.544773405380496,
+                "alt": 240
+              },
+              {
+                "time": 1316.7705686635986,
+                "lon": 114.0698767209021,
+                "lat": 22.544773405380496,
+                "alt": 240
+              },
+              {
+                "time": 1407.4766242223284,
+                "lon": 114.08083757262153,
+                "lat": 22.550049745527033,
+                "alt": 240
+              },
+              {
+                "time": 1437.4766242223284,
+                "lon": 114.08083757262153,
+                "lat": 22.550049745527033,
+                "alt": 240
+              },
+              {
+                "time": 1535.755625510708,
+                "lon": 114.09192539599108,
+                "lat": 22.5431,
+                "alt": 240
+              }
+            ],
+            "pickup": {
+              "lon": 114.0698767209021,
+              "lat": 22.544773405380496,
+              "alt": 240
+            },
+            "dropoff": {
+              "lon": 114.08083757262153,
+              "lat": 22.550049745527033,
+              "alt": 240
+            },
+            "id": "订单-006",
+            "created_at": 0.0,
+            "deadline_at": 1800.0,
+            "payload_kg": 1.7
+          },
+          {
+            "drone_id": "配送机-01",
+            "start": 882.7926172110841,
+            "charge_start": 882.7926172110841,
+            "pickup_at": 1269.4441462512125,
+            "depart_at": 1299.4441462512125,
+            "delivered_at": 1482.5863497652258,
+            "return_at": 1725.1544157050864,
+            "distance_m": 10953.065178916033,
+            "detour_m": 4.547473508864641e-13,
+            "battery_before": 82.72135503856724,
+            "battery_at_charge": 82.72135503856724,
+            "battery_after": 66.29175727019319,
+            "charge_seconds": 0,
+            "timeline": [
+              {
+                "time": 882.7926172110841,
+                "lon": 114.02387460400892,
+                "lat": 22.5431,
+                "alt": 120
+              },
+              {
+                "time": 1269.4441462512125,
+                "lon": 114.07147595551363,
+                "lat": 22.522258956867454,
+                "alt": 120
+              },
+              {
+                "time": 1299.4441462512125,
+                "lon": 114.07147595551363,
+                "lat": 22.522258956867454,
+                "alt": 120
+              },
+              {
+                "time": 1452.5863497652258,
+                "lon": 114.05568522931232,
+                "lat": 22.534896084891162,
+                "alt": 120
+              },
+              {
+                "time": 1482.5863497652258,
+                "lon": 114.05568522931232,
+                "lat": 22.534896084891162,
+                "alt": 120
+              },
+              {
+                "time": 1725.1544157050864,
+                "lon": 114.02387460400892,
+                "lat": 22.5431,
+                "alt": 120
+              }
+            ],
+            "pickup": {
+              "lon": 114.07147595551363,
+              "lat": 22.522258956867454,
+              "alt": 120
+            },
+            "dropoff": {
+              "lon": 114.05568522931232,
+              "lat": 22.534896084891162,
+              "alt": 120
+            },
+            "id": "订单-008",
+            "created_at": 0.0,
+            "deadline_at": 1800.0,
+            "payload_kg": 0.7
+          },
+          {
+            "drone_id": "配送机-03",
+            "start": 1090.8303674253737,
+            "charge_start": 1090.8303674253737,
+            "pickup_at": 1253.8972459982188,
+            "depart_at": 1283.8972459982188,
+            "delivered_at": 1504.0521162374328,
+            "return_at": 1572.7859763490362,
+            "distance_m": 5907.378524931274,
+            "detour_m": 3.410605131648481e-13,
+            "battery_before": 78.35256228406715,
+            "battery_at_charge": 78.35256228406715,
+            "battery_after": 69.49149449667024,
+            "charge_seconds": 0,
+            "timeline": [
+              {
+                "time": 1090.8303674253737,
+                "lon": 114.02387460400892,
+                "lat": 22.5431,
+                "alt": 200
+              },
+              {
+                "time": 1253.8972459982188,
+                "lon": 114.04363862691692,
+                "lat": 22.552478771580972,
+                "alt": 200
+              },
+              {
+                "time": 1283.8972459982188,
+                "lon": 114.04363862691692,
+                "lat": 22.552478771580972,
+                "alt": 200
+              },
+              {
+                "time": 1474.0521162374328,
+                "lon": 114.02622978086417,
+                "lat": 22.534690228869998,
+                "alt": 200
+              },
+              {
+                "time": 1504.0521162374328,
+                "lon": 114.02622978086417,
+                "lat": 22.534690228869998,
+                "alt": 200
+              },
+              {
+                "time": 1572.7859763490362,
+                "lon": 114.02387460400892,
+                "lat": 22.5431,
+                "alt": 200
+              }
+            ],
+            "pickup": {
+              "lon": 114.04363862691692,
+              "lat": 22.552478771580972,
+              "alt": 200
+            },
+            "dropoff": {
+              "lon": 114.02622978086417,
+              "lat": 22.534690228869998,
+              "alt": 200
+            },
+            "id": "订单-009",
+            "created_at": 0.0,
+            "deadline_at": 1800.0,
+            "payload_kg": 1.7
+          }
+        ],
+        "rejected": [
+          {
+            "id": "订单-007",
+            "reason": "未派出：排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "id": "订单-010",
+            "reason": "未派出：排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "id": "订单-011",
+            "reason": "未派出：排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "id": "订单-012",
+            "reason": "未派出：排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "id": "订单-013",
+            "reason": "未派出：排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "id": "订单-014",
+            "reason": "未派出：排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "id": "订单-015",
+            "reason": "未派出：排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "id": "订单-016",
+            "reason": "未派出：排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "id": "订单-017",
+            "reason": "未派出：排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "id": "订单-018",
+            "reason": "未派出：排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "id": "订单-019",
+            "reason": "未派出：排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "id": "订单-020",
+            "reason": "未派出：排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "id": "订单-021",
+            "reason": "未派出：排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "id": "订单-022",
+            "reason": "未派出：排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "id": "订单-023",
+            "reason": "未派出：排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "id": "订单-024",
+            "reason": "未派出：排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "id": "订单-025",
+            "reason": "未派出：排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "id": "订单-026",
+            "reason": "未派出：排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "id": "订单-027",
+            "reason": "未派出：排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "id": "订单-028",
+            "reason": "未派出：排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "id": "订单-029",
+            "reason": "未派出：排队、充电和飞行后将超过送达时限"
+          },
+          {
+            "id": "订单-030",
+            "reason": "未派出：排队、充电和飞行后将超过送达时限"
+          }
+        ],
+        "total_distance_m": 87491.94313318403,
+        "average_delivery_seconds": 1169.547481168043,
+        "makespan_seconds": 1895.7284919483147,
+        "completed_count": 8,
+        "detour_m": 1.2505552149377763e-12
+      }
+    }
+  },
+  "deterministic_sha256": "78add8c2af86218a8d8ada9d5f6d0e3b56363e26100478794339f8a80465ee6a",
+  "evaluation_wall_seconds": 0.010101799998665228
+}

@@ -19,12 +19,11 @@ export function FeedbackControls() {
         {settings.sound ? <Volume2 size={14} /> : <VolumeX size={14} />}
         <span>声音{settings.sound ? '开' : '关'}</span>
       </button>
-      <button className="mode-toggle" type="button" aria-pressed={vibrationAvailable && settings.vibration}
-        disabled={!vibrationAvailable}
-        aria-label="操作震动" title={vibrationAvailable ? '操作震动（需设备支持）' : '当前浏览器不支持震动'}
+      {vibrationAvailable && <button className="mode-toggle" type="button" aria-pressed={settings.vibration}
+        aria-label="操作震动" title={settings.vibration ? '关闭操作震动' : '开启操作震动'}
         onClick={() => toggle('vibration')}>
-        <Vibrate size={14} /><span>{vibrationAvailable ? `震动${settings.vibration ? '开' : '关'}` : '震动不可用'}</span>
-      </button>
+        <Vibrate size={14} /><span>震动{settings.vibration ? '开' : '关'}</span>
+      </button>}
     </div>
   )
 }

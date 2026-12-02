@@ -1,0 +1,83 @@
+.scenario-workbench { height: 100dvh; display: flex; flex-direction: column; background: #0b1622; color: #e6edf3; overflow: hidden; }
+.scenario-workbench .wb-toolbar { display: flex; align-items: center; justify-content: space-between; flex: 0 0 auto; gap: 16px; padding: 18px 24px; }
+.scenario-workbench h1 { font-size: 20px; margin: 0 0 6px; }
+.scenario-workbench p { color: #9bafbf; font-size: 12px; line-height: 1.7; margin: 8px 0; }
+.scenario-workbench .wb-toolbar p { margin: 0; }
+.wb-tabs { display: flex; gap: 5px; }
+.scenario-workbench button[aria-pressed=true] { color: #65cde0; border-color: #65cde0; background: #193b49; }
+.wb-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 16px; padding: 0 24px 18px; }
+.wb-stage { min-height: 0; min-width: 0; position: relative; overflow: hidden; border: 1px solid #2a404e; border-radius: 10px; background: #112330; }
+.wb-map-holder, .wb-map { position: absolute; inset: 0; }
+.wb-map-holder.is-hidden { visibility: hidden; pointer-events: none; }
+.wb-map-caption { pointer-events: none; position: absolute; top: 12px; left: 12px; right: 12px; padding: 8px 12px; background: #0b1622df; border-radius: 6px; color: #c3d8e5; font-size: 11px; line-height: 1.6; }
+.wb-sidebar { min-height: 0; min-width: 0; overflow: auto; overscroll-behavior: contain; padding: 20px; border: 1px solid #2a404e; border-radius: 10px; background: #112330; scrollbar-width: thin; scrollbar-color: #49657c transparent; }
+.wb-sidebar section, .wb-details { border-bottom: 1px solid #2a404e; padding-bottom: 16px; margin-bottom: 16px; }
+.scenario-workbench h2 { font-size: 16px; margin: 0 0 12px; }
+.scenario-workbench h3 { font-size: 13px; margin: 16px 0 8px; }
+.wb-version h2 { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.wb-version h2 span { font-size: 10px; font-weight: 400; color: #65cde0; }
+.wb-sidebar label { display: grid; gap: 6px; font-size: 12px; color: #b1c5d2; margin: 12px 0; }
+.wb-sidebar input:not([type=range]), .wb-sidebar select { min-width: 0; width: 100%; min-height: 35px; border: 1px solid #36546a; border-radius: 6px; padding: 6px 8px; color: #e6edf3; background: #102332; font: inherit; }
+.wb-sidebar input[type=range] { width: 100%; accent-color: #65cde0; }
+.wb-sidebar .wb-policy-toggle { display: flex; align-items: center; gap: 8px; }
+.wb-sidebar .wb-policy-toggle input[type=checkbox] { width: 16px; min-height: 16px; accent-color: #65cde0; }
+.wb-actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin: 10px 0; }
+.wb-actions > button { flex: 1 1 auto; }
+.scenario-workbench .wb-actions .delivery-primary { width: auto; }
+.wb-sidebar fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+.wb-inspector > .wb-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.wb-object-list { display: flex; flex-wrap: wrap; gap: 5px; max-height: 150px; overflow: auto; margin: 14px 0; scrollbar-width: thin; }
+.wb-object-list button { font-size: 11px; padding: 6px 8px; min-height: 30px; }
+.wb-object-fields { margin-top: 16px; }
+.wb-details > summary { color: #b1c5d2; cursor: pointer; font-size: 12px; padding: 6px 0; }
+.wb-history { display: grid; gap: 6px; max-height: 210px; overflow: auto; margin-bottom: 12px; scrollbar-width: thin; }
+.wb-history button { display: grid; text-align: left; justify-content: stretch; gap: 6px; }
+.wb-history strong { font-size: 12px; overflow-wrap: anywhere; }
+.wb-history span { font-size: 10px; color: #9bafbf; }
+.wb-message { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin: 0 24px 12px; padding: 9px 12px; color: #9de5cf; border: 1px solid #355f56; border-radius: 7px; background: #12312d; font-size: 12px; overflow-wrap: anywhere; }
+.wb-message.is-error { color: #f5b3b9; background: #38222d; border-color: #79424d; }
+
+/* MOZI 场景安全风险预警 */
+.wb-message.is-warning {
+  display: block;
+  color: #f2c778;
+  background: #3b3020;
+  border: 1px solid #96723b;
+  border-radius: 8px;
+  padding: 14px 16px;
+  line-height: 1.7;
+}
+
+/* 风险详细说明 */
+.wb-message.is-warning p {
+  margin: 8px 0 0;
+  color: #ffe0a3;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+
+.wb-stale { padding: 10px; color: #f2c778 !important; background: #3b3020; border-radius: 6px; font-size: 12px; }
+.wb-results { position: absolute; inset: 0; overflow: auto; padding: 24px; scrollbar-width: thin; }
+.wb-results header { border-bottom: 1px solid #2a404e; padding-bottom: 12px; margin-bottom: 16px; }
+.wb-results .wb-provenance { font-size: 11px; }
+.wb-table { overflow: auto; margin: 16px 0; }
+.wb-table table { width: 100%; border-collapse: collapse; text-align: left; font-size: 12px; min-width: 500px; }
+.wb-table :is(th, td) { border-bottom: 1px solid #2a404e; padding: 13px 10px; vertical-align: top; line-height: 1.7; }
+.wb-table th { color: #c1d4df; }
+.wb-table td { min-width: 170px; }
+.wb-table caption { text-align: left; color: #9bafbf; font-size: 11px; padding-bottom: 12px; }
+.wb-table summary { cursor: pointer; color: #65cde0; }
+.wb-empty { display: grid; min-height: 100%; padding: 24px; place-content: center; color: #9bafbf; }
+.wb-phase { color: #65cde0 !important; }
+@media (max-width: 1100px) { .wb-body { grid-template-columns: minmax(0, 1fr) 330px; gap: 12px; padding-inline: 16px; } .wb-sidebar { padding: 16px; } }
+@media (max-width: 760px) {
+  .scenario-workbench .wb-toolbar { padding: 14px 12px; flex-wrap: wrap; gap: 12px; }
+  .scenario-workbench .wb-toolbar > .wb-tabs { width: 100%; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .wb-body { display: flex; flex-direction: column; overflow: auto; padding: 0 12px 12px; }
+  .wb-stage { flex: 0 0 42dvh; min-height: 280px; }
+  .wb-sidebar { flex: 0 0 auto; overflow: visible; }
+  .wb-stage:has(.wb-results) { flex: 0 0 auto; min-height: 350px; }
+  .wb-results { position: relative; inset: auto; overflow: visible; padding: 16px; }
+  .wb-message { margin-inline: 12px; }
+  .wb-map-caption { font-size: 10px; }
+}

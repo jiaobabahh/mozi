@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Download, Pause, Play, Radio, Upload } from 'lucide-react'
+import { Download, Pause, Play, Radio, Upload, X } from 'lucide-react'
 import { feedback } from '../services/interactionFeedback'
 import { telemetryStore, type PlaybackState } from '../services/telemetryStore'
 
@@ -8,6 +8,11 @@ export function TelemetryReplayControls() {
   const [state, setState] = useState<PlaybackState>(() => telemetryStore.getPlaybackState())
   const [error, setError] = useState<string | null>(null)
   const fileInput = useRef<HTMLInputElement>(null)
+  const dialogRef = useRef<HTMLDialogElement>(null)
+
+  useEffect(() => {
+    if (open && !dialogRef.current?.open) dialogRef.current?.showModal()
+  }, [open])
 
   useEffect(() => telemetryStore.subscribePlayback(setState), [])
 
@@ -53,11 +58,17 @@ export function TelemetryReplayControls() {
         {state.mode === 'recording' ? '录制中' : state.mode === 'replay' ? '正在回放' : '录制与回放'}
       </button>
       {open && (
-        <div className="telemetry-replay-controls" id="telemetry-workbench-panel" aria-label="遥测录制与回放">
+        <dialog ref={dialogRef} className="telemetry-replay-controls" id="telemetry-workbench-panel" aria-label="遥测录制与回放"
+          onClose={() => setOpen(false)} onCancel={() => setOpen(false)}
+          onClick={(event) => { if (event.target === event.currentTarget) {
+            const rect = event.currentTarget.getBoundingClientRect()
+            if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) setOpen(false)
+          } }}>
           <div className="telemetry-replay-heading">
             <strong>{state.mode === 'replay' ? '历史遥测回放' : '遥测工作台'}</strong>
             <span>{state.mode === 'recording' ? `${state.count} 帧已录制`
               : state.mode === 'replay' ? `${state.position + 1} / ${state.count} 帧` : '录制当前机队状态'}</span>
+            <button type="button" className="telemetry-replay-close" aria-label="关闭遥测工作台" onClick={() => setOpen(false)}><X size={16} /></button>
           </div>
           <div className="telemetry-replay-actions">
             {state.mode === 'recording' ? (
@@ -87,7 +98,7 @@ export function TelemetryReplayControls() {
           )}
           <p>录制文件仅包含遥测与事件，用于复盘演示。</p>
           {error && <span className="telemetry-replay-error" role="alert">{error}</span>}
-        </div>
+        </dialog>
       )}
       <input ref={fileInput} type="file" accept=".json,application/json" hidden
         onChange={(event) => void importFile(event.target.files?.[0])} />

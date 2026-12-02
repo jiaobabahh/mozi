@@ -33,6 +33,7 @@ known_hosts
 # ==== 日志 ====
 logs/
 *.log
+data/
 
 # ==== 编辑器 / 操作系统 ====
 .vscode/
@@ -49,3 +50,18 @@ desktop.ini
 
 # ==== 前端测试临时目录（测试运行时创建，随后自动清理） ====
 frontend/.*-test-*/
+
+# Temporary chart workspaces generated during presentation processing
+.chart-data-*/
+
+# Generated experiment databases and large performance captures
+/experiments/*_results/**/*.sqlite3
+/experiments/*_results/**/*.sqlite3-shm
+/experiments/*_results/**/*.sqlite3-wal
+/experiments/performance_results/**/business.json
+/experiments/performance_results/**/*.pstats
+/experiments/performance_optimization_results/**/business.json
+/experiments/performance_optimization_results/**/export.json
+/experiments/performance_optimization_results/**/export.zip
+/experiments/performance_optimization_results/**/*.jsonl
+/experiments/performance_optimization_results/**/*.pstats

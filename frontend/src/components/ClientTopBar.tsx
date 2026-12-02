@@ -45,18 +45,20 @@ export function ClientTopBar({
       <div className="client-topbar-actions">
         <FeedbackControls />
         {mode === 'client' && (
-          <button className="fleet-toggle" type="button" onClick={onOpenFleet}>
-            <Plane size={14} /> 机队
+          <button className="fleet-toggle" type="button" onClick={onOpenFleet} aria-label="机队"
+            title={`查看机队：在空 ${aircraftCount} 架，地面接驳 ${groundVehicleCount} 辆`}>
+            <Plane size={14} /><span className="fleet-label">机队</span><small className="fleet-summary">{aircraftCount} 架 · {groundVehicleCount} 辆</small>
           </button>
         )}
         <button
-          className="mode-toggle"
+          className="mode-toggle mode-switch"
           type="button"
           onClick={onToggleMode}
           aria-label={mode === 'client' ? '切换到专家模式' : '切换到客户模式'}
+          title={mode === 'client' ? '切换到专家模式' : '切换到客户模式'}
         >
           <Activity size={14} />
-          {mode === 'client' ? '专家模式' : '客户模式'}
+          <span>{mode === 'client' ? '专家模式' : '客户模式'}</span>
         </button>
         <button
           className="guide-button"

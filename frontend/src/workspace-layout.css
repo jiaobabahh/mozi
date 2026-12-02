@@ -1,0 +1,274 @@
+/* Shared visual hierarchy; layout rules below remain responsible for placement. */
+.command-center .topbar {
+  background: #0b1622; box-shadow: none; border-bottom-color: var(--border-color);
+}
+.command-center .brand-mark {
+  border: 0; border-radius: 9px; background: #162d3b; box-shadow: none;
+}
+.command-center .brand-name { letter-spacing: -.2px; }
+.command-center .brand-name > span { color: #9bafbf; font-weight: 400; }
+.command-center .brand-caption { color: #8b9fae; letter-spacing: .2px; }
+.command-center .client-kpi {
+  padding: 7px 10px; background: transparent; border: 0; border-radius: 0; box-shadow: none;
+  color: #9bafbf; font-variant-numeric: tabular-nums;
+}
+.command-center .client-kpi strong { color: #e6edf3; }
+.command-center .client-kpi.safety.is-safe { background: transparent; color: #71d6af; }
+.command-center .client-kpi.safety.is-safe strong { color: #71d6af; }
+.command-center .client-kpis { gap: 4px; }
+.command-center .topbar :is(.mode-toggle, .guide-button, .fleet-toggle) {
+  background: transparent; border-color: #263847; border-radius: 7px; box-shadow: none;
+}
+.command-center .topbar :is(.mode-toggle, .guide-button, .fleet-toggle):hover {
+  background: #1a3040; border-color: #496474;
+}
+.command-center .topbar .delivery-sim-launch { background: #163342; border-color: #315665; color: #a7e6ef; }
+.command-center .feedback-controls .mode-toggle { border-color: transparent; color: #90a8b9; }
+.command-center .feedback-controls .mode-toggle[aria-pressed="true"] { color: #a7e6ef; background: #142a38; }
+.command-center :is(.map-tools, .sector-switcher) {
+  border-color: #314654; background: #0d1b27f5; border-radius: 9px;
+  box-shadow: 0 4px 16px #0003; backdrop-filter: blur(10px);
+}
+.command-center .map-camera-tools { border-left: 0; padding-left: 0; }
+.command-center .map-camera-tools button {
+  background: transparent; border-color: transparent; border-radius: 5px; color: #c7d6e0;
+}
+.command-center .map-camera-tools button:hover { background: #203847; color: #edfaff; }
+.command-center .map-camera-tools button[aria-pressed="true"] { background: #1c4252; border-color: #477b89; }
+.command-center .connection-dock-trigger { background: #142734; border-color: #314654; border-radius: 6px; }
+.command-center .connection-dock-dot { box-shadow: none; }
+.command-center .sector-switcher button { border-radius: 5px; box-shadow: none; }
+.command-center .sector-switcher button:not(.selected) { border-color: transparent; }
+.command-center .sector-switcher button.selected { border-color: #477b89; background: #1c4252; color: #b6eef5; }
+.command-center .glass-panel { background: var(--bg-panel); border-color: var(--border-color); box-shadow: 0 6px 24px #0003; }
+.command-center .panel-heading { border-color: var(--border-color); }
+.command-center .panel-heading > svg { background: transparent; border-color: transparent; }
+.command-center .task-item { background: #132431; border-color: #2a3d4b; box-shadow: none; border-radius: 7px; }
+.command-center .task-item:hover { background: #1a3040; border-color: #466171; }
+.command-center .task-item.selected { background: #173541; border-color: #65cde0; }
+.command-center .mission-stages > span { font-variant-numeric: tabular-nums; }
+.command-center .scenario-card { border-radius: 7px; box-shadow: none; }
+.command-center :is(.metrics-bar, .status-footer) { background: #0b1622; border-color: var(--border-color); }
+.command-center button { transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease; }
+.command-center button:focus-visible, .home-entry button:focus-visible {
+  outline: 2px solid #a7e6ef; outline-offset: 3px;
+}
+.home-entry-panel { background: #0d1b27; border-color: #314654; box-shadow: 0 24px 80px #0008; }
+.home-entry-card { background: transparent; border-color: #263847; border-radius: 9px; }
+.home-entry-card:first-child { background: #163342; border-color: #315665; }
+.home-entry-card:hover { background: #203847; border-color: #65cde0; }
+.home-entry-card > svg { color: #8dd7e2; }
+@media (min-width: 761px) {
+  .command-center .topbar .delivery-sim-launch > span { display: inline; }
+  .command-center .topbar .delivery-sim-launch { width: auto; min-width: 0; padding-inline: 10px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .command-center button { transition: none; }
+}
+
+/* Expert workspace: one detail panel at a time, with a clear map area. */
+.expert-mode.command-center { min-height: 0; }
+.expert-mode .workspace {
+  --detail-width: clamp(300px, 27vw, 360px);
+  --detail-top: 126px;
+  --detail-gap: 16px;
+}
+.expert-mode .topbar-center { display: none; }
+.expert-mode .topbar-actions { min-width: 0; gap: 10px; }
+.expert-mode .expert-actions-toggle {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 36px;
+  padding: 0 12px; border: 1px solid var(--border-color); border-radius: 9px;
+  background: #142b3c; color: #e4f4fb; font-size: 11px; cursor: pointer;
+}
+.expert-mode .expert-controls {
+  position: fixed; inset: auto; margin: 0; z-index: auto;
+  display: none; width: min(320px, calc(100vw - 24px)); padding: 12px;
+  overflow: auto; overscroll-behavior: contain;
+  scrollbar-width: thin; scrollbar-color: #49657c transparent;
+  border: 1px solid var(--border-color); border-radius: 14px;
+  background: #0c1b2c; box-shadow: 0 18px 45px #0006;
+}
+.expert-mode .expert-controls:popover-open { display: grid; gap: 8px; }
+.expert-mode .expert-controls button {
+  display: flex; align-items: center; justify-content: flex-start; gap: 8px;
+  width: 100%; max-width: none; min-height: 38px; padding: 0 12px;
+  overflow: visible; font-size: 11px; white-space: normal; text-align: left;
+}
+.expert-mode .expert-controls .operator { display: none; }
+.expert-mode .expert-controls .ai-command-launch::after { content: 'AI 意图派单'; }
+.expert-mode .map-location, .expert-mode .map-status { display: none; }
+.expert-mode .map-toolbar { top: 16px; right: 16px; left: 16px; gap: 10px; flex-wrap: wrap; z-index: 11; }
+.expert-mode .sector-switcher { position: static; transform: none; margin: 0; }
+.expert-mode .map-tools { margin-left: auto; }
+.expert-mode .map-layer { width: auto; right: calc(var(--detail-width) + 2 * var(--detail-gap)); }
+.expert-mode.expert-tab-map .map-layer { right: 0; }
+.expert-mode .expert-mobile-tabs {
+  position: absolute; z-index: 10; top: 72px; right: var(--detail-gap); left: auto;
+  display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 3px;
+  width: var(--detail-width); padding: 5px;
+  border: 1px solid var(--border-color); border-radius: 11px; background: #0c1b2cf5;
+}
+.expert-mode .expert-mobile-tabs button {
+  min-width: 0; min-height: 32px; padding: 0; border: 0; border-radius: 7px;
+  color: #a9c0ce; background: transparent; font-size: 11px; cursor: pointer;
+}
+.expert-mode .expert-mobile-tabs button.is-active { color: #eaf9ff; background: #183e54; font-weight: 700; }
+.expert-mode .left-rail, .expert-mode .task-dock, .expert-mode .conflict-radar-dock,
+.expert-mode .focused-inspector-dock, .expert-mode .air-ground-dock,
+.expert-mode .map-legend, .expert-mode .expert-mobile-ground { display: none; }
+.expert-mode.expert-tab-fleet .left-rail,
+.expert-mode.expert-tab-tasks .task-dock,
+.expert-mode.expert-tab-conflicts .conflict-radar-dock,
+.expert-mode.expert-tab-aircraft .focused-inspector-dock,
+.expert-mode.expert-tab-ground .expert-mobile-ground {
+  position: absolute; z-index: 9; display: block;
+  top: var(--detail-top) !important; right: var(--detail-gap) !important;
+  bottom: var(--detail-gap) !important; left: auto !important;
+  width: var(--detail-width) !important; height: auto !important; max-height: none !important;
+  margin: 0; padding: 0; overflow: auto; overscroll-behavior: contain;
+  border: 1px solid var(--border-color); border-radius: 14px;
+  background: #0b1929f5; box-shadow: 0 12px 32px #0003;
+}
+.expert-mode.expert-tab-fleet .left-rail { display: flex; gap: 12px; padding: 12px; }
+.expert-mode.expert-tab-fleet .left-rail > * { flex-shrink: 0; }
+.expert-mode.expert-tab-ground .expert-mobile-ground { padding: 12px; }
+.expert-mode .focused-inspector-dock > .glass-panel,
+.expert-mode .conflict-radar-dock > .glass-panel,
+.expert-mode .task-dock > .glass-panel {
+  border: 0; border-radius: 0; background: transparent; box-shadow: none; backdrop-filter: none;
+}
+.expert-mode.expert-tab-tasks .task-panel,
+.expert-mode.expert-tab-tasks .task-panel-body { height: auto; max-height: none !important; overflow: visible; }
+.expert-mode.expert-tab-tasks .task-list { display: grid; grid-template-columns: minmax(0, 1fr); max-height: none; overflow: visible; }
+.expert-mode .task-item { display: block; min-width: 0; }
+.expert-mode .mission-stages > span { white-space: nowrap; }
+.expert-mode .floating-panel-resize-edge { display: none; }
+.expert-mode .mobile-inspector-empty { display: grid; gap: 12px; padding: 22px; }
+.expert-mode .mobile-inspector-empty p { color: #afc4d1; font-size: 12px; line-height: 1.6; }
+.expert-mode .mobile-inspector-empty button { min-height: 35px; border: 1px solid var(--border-color); border-radius: 8px; color: #e4f8ff; background: #183e54; cursor: pointer; }
+.expert-mode .expert-ground-progress { margin-top: 12px; padding: 14px; }
+.expert-mode .expert-ground-progress p { color: #afc4d1; font-size: 12px; line-height: 1.6; }
+
+/* Use the browser top layer for recording controls, independent of map panels. */
+dialog.telemetry-replay-controls {
+  position: fixed; inset: 0; margin: auto; transform: none;
+  width: 360px; max-width: calc(100vw - 32px); max-height: calc(100dvh - 48px);
+  overflow: auto; border: 1px solid var(--border-color); padding: 20px;
+  scrollbar-width: thin; scrollbar-color: #49657c transparent;
+}
+dialog.telemetry-replay-controls::backdrop { background: #020a13a6; backdrop-filter: blur(3px); }
+.telemetry-replay-heading { flex-wrap: wrap; }
+.telemetry-replay-heading strong { flex: 1; }
+.telemetry-replay-controls .telemetry-replay-close { display: grid; place-items: center; min-height: 28px; padding: 4px; margin-left: auto; }
+
+@media (max-width: 900px) and (min-width: 761px) {
+  .expert-mode .map-camera-tools button span, .expert-mode .connection-dock-trigger span { display: none; }
+}
+@media (max-width: 760px) {
+  .expert-mode .workspace { --detail-width: calc(100% - 24px); --detail-top: 166px; --detail-gap: 12px; }
+  .expert-mode .map-layer { right: 0; }
+  .expert-mode .map-toolbar { top: 10px; left: 12px; right: 12px; }
+  .expert-mode .expert-mobile-tabs { top: 110px; }
+  .expert-mode .map-camera-tools button span, .expert-mode .connection-dock-trigger span { display: none; }
+  .expert-mode .brand-caption { display: none; }
+}
+@media (max-width: 420px) {
+  .expert-mode .mode-toggle { width: 34px; padding: 0; font-size: 0; }
+  .expert-mode .brand-name > span, .expert-mode .brand-mark { display: none; }
+  .expert-mode .topbar { padding-inline: 10px; gap: 8px; }
+  .expert-mode .topbar-actions, .expert-mode .client-topbar-actions { gap: 5px; }
+  .expert-mode .expert-actions-toggle { padding-inline: 8px; }
+}
+
+/* Client workspace: compact controls at the top, content-sized tasks below. */
+.client-mode.command-center { min-height: 0; }
+.client-mode .topbar { height: 64px; flex-basis: 64px; gap: 16px; padding-inline: 18px; }
+.client-mode .brand { min-width: 0; flex: 0 0 auto; }
+.client-mode .brand-name, .client-mode .brand-caption { white-space: nowrap; }
+.client-mode .brand-name { font-size: 15px; letter-spacing: .2px; }
+.client-mode .topbar-actions, .client-mode .client-topbar-content, .client-mode .client-topbar-actions { gap: 8px; flex-shrink: 0; }
+.client-mode .topbar button { white-space: nowrap; flex-shrink: 0; }
+.client-mode .status-footer { display: none; }
+.client-mode .metrics-bar { height: 36px; min-height: 36px; flex-basis: 36px; padding-inline: 18px; }
+.client-mode .fleet-toggle { gap: 6px; }
+.fleet-summary { color: #a6c2d1; font-size: 10px; font-weight: 400; white-space: nowrap; }
+.client-mode .map-location, .client-mode .map-status { display: none; }
+.client-mode .map-toolbar { top: 14px; left: 16px; right: 16px; gap: 10px; flex-wrap: wrap; }
+.client-mode .sector-switcher { position: static; transform: none; margin: 0; }
+.client-mode .map-tools { margin-left: auto; }
+.client-mode .task-dock, .client-mode.task-list-expanded .task-dock {
+  top: auto !important; left: auto !important; right: 16px !important; bottom: 16px !important;
+  width: min(420px, calc(100% - 32px)) !important; height: auto !important; max-height: calc(100% - 136px);
+  overflow: auto; border-radius: 14px;
+}
+.client-mode .task-panel { min-height: 0; height: auto; padding: 12px; }
+.client-mode .task-panel.collapsed { padding-bottom: 12px; }
+.client-mode .task-panel .panel-heading { min-height: 32px; padding-bottom: 0; gap: 8px; }
+.client-mode .task-panel .panel-count { display: none; }
+.client-mode .task-panel-toggle { margin-left: auto; }
+.client-mode .task-panel-body.is-expanded { margin-top: 10px; max-height: min(260px, calc(100dvh - 290px)); overflow: auto; }
+.client-mode .task-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; overflow: visible; max-height: none; }
+.client-mode .task-item { min-width: 0; min-height: 0; width: 100%; padding: 12px; }
+.client-mode .task-item .task-name { font-size: 12px; white-space: normal; line-height: 1.6; }
+.client-mode .mission-progress-detail { font-size: 11px; line-height: 1.65; }
+.client-mode .task-item .task-detail { margin-top: 6px; }
+.client-mode .task-progress-summary { margin-top: 10px; padding: 10px 0 0; border-top: 1px solid var(--border-color); gap: 5px; }
+.client-mode .task-progress-summary strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; }
+.client-mode .task-progress-summary > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.client-mode .air-ground-dock { top: 76px; right: 16px; width: min(330px, calc(100% - 32px)); max-height: calc(100% - 236px); overflow: auto; border-radius: 14px; }
+.client-mode.task-list-expanded .air-ground-dock,
+.client-mode .workspace:has(.scenario-dock:not(.is-collapsed)) .air-ground-dock,
+.client-mode .workspace:has(.task-recovery) .air-ground-dock { display: none; }
+.client-mode .workspace:has(.scenario-dock:not(.is-collapsed)) .task-dock { display: none; }
+.client-mode .scenario-dock.is-collapsed, .client-mode.task-list-expanded .scenario-dock.is-collapsed {
+  top: auto; right: auto; bottom: 16px; left: 16px;
+}
+.client-mode .scenario-dock:not(.is-collapsed) {
+  top: 76px; right: auto; bottom: auto; left: 16px; transform: none;
+  display: grid; grid-template-columns: minmax(0, 1fr); width: 300px; max-width: calc(100% - 32px);
+  max-height: calc(100% - 92px); padding: 10px; overflow: auto;
+}
+.client-mode .scenario-dock:not(.is-collapsed) .scenario-dock-label { grid-column: 1; }
+.client-mode .scenario-dock:not(.is-collapsed) .scenario-dock-toggle { grid-column: 1; }
+.client-mode .scenario-dock:not(.is-collapsed) .scenario-card { width: 100%; min-width: 0; min-height: 50px; flex-direction: row; justify-content: flex-start; text-align: left; }
+.client-mode .scenario-feedback {
+  top: 76px; right: auto; bottom: auto; left: 50%; transform: translateX(-50%);
+  display: flex; align-items: flex-start; gap: 10px; width: max-content;
+  max-width: min(440px, calc(100% - 32px)); font-size: 11px;
+}
+.client-mode .scenario-feedback button { display: grid; place-items: center; flex-shrink: 0; padding: 2px; border: 0; color: inherit; background: transparent; cursor: pointer; }
+
+@media (max-width: 1439px) {
+  .client-mode .client-kpis .client-kpi:not(.safety) { display: none; }
+}
+@media (min-width: 1440px) {
+  .client-mode .fleet-summary { display: none; }
+}
+@media (max-width: 1100px) {
+  .client-mode .brand-caption { display: none; }
+  .client-mode .topbar-actions, .client-mode .client-topbar-content, .client-mode .client-topbar-actions { gap: 6px; }
+  .client-mode .map-camera-tools button span, .client-mode .connection-dock-trigger span { display: none; }
+  .client-mode .map-camera-tools button, .client-mode .connection-dock-trigger { padding-inline: 9px; }
+}
+@media (max-width: 760px) {
+  .client-mode .topbar { height: 58px; flex-basis: 58px; padding-inline: 12px; gap: 8px; }
+  .client-mode .client-kpis { display: none; }
+  .client-mode .map-toolbar { top: 10px; left: 12px; right: 12px; }
+  .client-mode .task-dock, .client-mode.task-list-expanded .task-dock {
+    right: 12px !important; bottom: 12px !important; width: min(420px, calc(100% - 24px)) !important;
+  }
+  .client-mode .scenario-dock.is-collapsed, .client-mode.task-list-expanded .scenario-dock.is-collapsed { bottom: auto; top: 114px; left: 12px; }
+  .client-mode .scenario-dock:not(.is-collapsed) { top: 114px; left: 12px; max-width: calc(100% - 24px); max-height: calc(100% - 130px); }
+  .client-mode .scenario-feedback { top: 114px; }
+  .client-mode .air-ground-dock { top: 114px; right: 12px; max-height: calc(100% - 274px); }
+}
+@media (max-width: 600px) {
+  .client-mode .brand-name > span, .client-mode .fleet-label, .client-mode .fleet-summary, .client-mode .mode-switch > span { display: none; }
+  .client-mode .mode-switch, .client-mode .fleet-toggle { min-width: 34px; width: 34px; padding: 0; }
+  .client-mode .brand-name { font-size: 13px; }
+}
+@media (max-width: 420px) {
+  .client-mode .brand-mark { display: none; }
+  .client-mode .topbar { padding-inline: 10px; }
+  .client-mode .topbar-actions, .client-mode .client-topbar-content, .client-mode .client-topbar-actions { gap: 5px; }
+}

@@ -1,0 +1,5028 @@
+{
+  "format": "mozi-resource-truth-fixtures-v1",
+  "truth_origin": "Separate hand-authored arithmetic and time tables, not checker-generated expected outputs",
+  "cases": [
+    {
+      "id": "A",
+      "document": {
+        "format": "mozi-resource-research-v1",
+        "source": {
+          "kind": "SYNTHETIC_MODEL_ASSUMPTION",
+          "trust": "DECLARED_FOR_TEST_ONLY",
+          "reference": "hand-authored-task26-A"
+        },
+        "window": {
+          "start": 0,
+          "end": 150,
+          "unit": "simulation_seconds"
+        },
+        "inventory_complete": true,
+        "reservations_complete": true,
+        "cross_station_rule": "explicitly_independent",
+        "same_drone_rule": "exclusive_all_occupations",
+        "stations": [
+          {
+            "id": "S",
+            "pools": {
+              "T": 1,
+              "L": 1,
+              "W": 2,
+              "C": 2,
+              "PAD": 1
+            },
+            "action_claims": {
+              "takeoff": [
+                {
+                  "pool_id": "T",
+                  "units": 1
+                },
+                {
+                  "pool_id": "PAD",
+                  "units": 1
+                }
+              ],
+              "landing": [
+                {
+                  "pool_id": "L",
+                  "units": 1
+                },
+                {
+                  "pool_id": "PAD",
+                  "units": 1
+                }
+              ],
+              "waiting": [
+                {
+                  "pool_id": "W",
+                  "units": 1
+                }
+              ],
+              "charging": [
+                {
+                  "pool_id": "C",
+                  "units": 1
+                }
+              ]
+            },
+            "action_relationships": [
+              {
+                "a": "takeoff",
+                "b": "landing",
+                "mode": "shared",
+                "shared_pool_ids": [
+                  "PAD"
+                ]
+              },
+              {
+                "a": "takeoff",
+                "b": "waiting",
+                "mode": "independent",
+                "shared_pool_ids": []
+              },
+              {
+                "a": "takeoff",
+                "b": "charging",
+                "mode": "independent",
+                "shared_pool_ids": []
+              },
+              {
+                "a": "landing",
+                "b": "waiting",
+                "mode": "independent",
+                "shared_pool_ids": []
+              },
+              {
+                "a": "landing",
+                "b": "charging",
+                "mode": "independent",
+                "shared_pool_ids": []
+              },
+              {
+                "a": "waiting",
+                "b": "charging",
+                "mode": "independent",
+                "shared_pool_ids": []
+              }
+            ]
+          }
+        ],
+        "required_activities": [
+          {
+            "id": "WA",
+            "drone_id": "A",
+            "task_id": "task-A",
+            "station_id": "S",
+            "action": "waiting",
+            "start": 0,
+            "end": 2
+          },
+          {
+            "id": "TA",
+            "drone_id": "A",
+            "task_id": "task-A",
+            "station_id": "S",
+            "action": "takeoff",
+            "start": 2,
+            "end": 3
+          },
+          {
+            "id": "LA",
+            "drone_id": "A",
+            "task_id": "task-A",
+            "station_id": "S",
+            "action": "landing",
+            "start": 10,
+            "end": 11
+          },
+          {
+            "id": "WB",
+            "drone_id": "B",
+            "task_id": "task-B",
+            "station_id": "S",
+            "action": "waiting",
+            "start": 0,
+            "end": 3
+          },
+          {
+            "id": "TB",
+            "drone_id": "B",
+            "task_id": "task-B",
+            "station_id": "S",
+            "action": "takeoff",
+            "start": 3,
+            "end": 4
+          },
+          {
+            "id": "LB",
+            "drone_id": "B",
+            "task_id": "task-B",
+            "station_id": "S",
+            "action": "landing",
+            "start": 11,
+            "end": 12
+          }
+        ],
+        "reservations": [
+          {
+            "id": "WA",
+            "drone_id": "A",
+            "task_id": "task-A",
+            "station_id": "S",
+            "action": "waiting",
+            "start": 0,
+            "end": 2
+          },
+          {
+            "id": "TA",
+            "drone_id": "A",
+            "task_id": "task-A",
+            "station_id": "S",
+            "action": "takeoff",
+            "start": 2,
+            "end": 3
+          },
+          {
+            "id": "LA",
+            "drone_id": "A",
+            "task_id": "task-A",
+            "station_id": "S",
+            "action": "landing",
+            "start": 10,
+            "end": 11
+          },
+          {
+            "id": "WB",
+            "drone_id": "B",
+            "task_id": "task-B",
+            "station_id": "S",
+            "action": "waiting",
+            "start": 0,
+            "end": 3
+          },
+          {
+            "id": "TB",
+            "drone_id": "B",
+            "task_id": "task-B",
+            "station_id": "S",
+            "action": "takeoff",
+            "start": 3,
+            "end": 4
+          },
+          {
+            "id": "LB",
+            "drone_id": "B",
+            "task_id": "task-B",
+            "station_id": "S",
+            "action": "landing",
+            "start": 11,
+            "end": 12
+          }
+        ]
+      },
+      "expected_status": "PASS",
+      "manual_reason": "W peak 2 <= 2; PAD windows [2,3),[3,4),[10,11),[11,12) do not overlap.",
+      "expected_capacity_witness": null
+    },
+    {
+      "id": "B",
+      "document": {
+        "format": "mozi-resource-research-v1",
+        "source": {
+          "kind": "SYNTHETIC_MODEL_ASSUMPTION",
+          "trust": "DECLARED_FOR_TEST_ONLY",
+          "reference": "hand-authored-task26-B"
+        },
+        "window": {
+          "start": 0,
+          "end": 150,
+          "unit": "simulation_seconds"
+        },
+        "inventory_complete": true,
+        "reservations_complete": true,
+        "cross_station_rule": "explicitly_independent",
+        "same_drone_rule": "exclusive_all_occupations",
+        "stations": [
+          {
+            "id": "S",
+            "pools": {
+              "T": 1,
+              "L": 1,
+              "W": 2,
+              "C": 2
+            },
+            "action_claims": {
+              "takeoff": [
+                {
+                  "pool_id": "T",
+                  "units": 1
+                }
+              ],
+              "landing": [
+                {
+                  "pool_id": "L",
+                  "units": 1
+                }
+              ],
+              "waiting": [
+                {
+                  "pool_id": "W",
+                  "units": 1
+                }
+              ],
+              "charging": [
+                {
+                  "pool_id": "C",
+                  "units": 1
+                }
+              ]
+            },
+            "action_relationships": [
+              {
+                "a": "takeoff",
+                "b": "landing",
+                "mode": "independent",
+                "shared_pool_ids": []
+              },
+              {
+                "a": "takeoff",
+                "b": "waiting",
+                "mode": "independent",
+                "shared_pool_ids": []
+              },
+              {
+                "a": "takeoff",
+                "b": "charging",
+                "mode": "independent",
+                "shared_pool_ids": []
+              },
+              {
+                "a": "landing",
+                "b": "waiting",
+                "mode": "independent",
+                "shared_pool_ids": []
+              },
+              {
+                "a": "landing",
+                "b": "charging",
+                "mode": "independent",
+                "shared_pool_ids": []
+              },
+              {
+                "a": "waiting",
+                "b": "charging",
+                "mode": "independent",
+                "shared_pool_ids": []
+              }
+            ]
+          }
+        ],
+        "required_activities": [
+          {
+            "id": "TA",
+            "drone_id": "A",
+            "task_id": "task-A",
+            "station_id": "S",
+            "action": "takeoff",
+            "start": 10,
+            "end": 12
+          },
+          {
+            "id": "TB",
+            "drone_id": "B",
+            "task_id": "task-B",
+            "station_id": "S",
+            "action": "takeoff",
+            "start": 10,
+            "end": 12
+          }
+        ],
+        "reservations": [
+          {
+            "id": "TA",
+            "drone_id": "A",
+            "task_id": "task-A",
+            "station_id": "S",
+            "action": "takeoff",
+            "start": 10,
+            "end": 12
+          },
+          {
+            "id": "TB",
+            "drone_id": "B",
+            "task_id": "task-B",
+            "station_id": "S",
+            "action": "takeoff",
+            "start": 10,
+            "end": 12
+          }
+        ]
+      },
+      "expected_status": "FAIL",
+      "manual_reason": "T has two simultaneous units, capacity one.",
+      "expected_capacity_witness": {
+        "station_id": "S",
+        "pool_id": "T",
+        "start": 10,
+        "end": 12,
+        "occupied_units": 2,
+        "capacity_units": 1
+      }
+    },
+    {
+      "id": "C",
+      "document": {
+        "format": "mozi-resource-research-v1",
+        "source": {
+          "kind": "SYNTHETIC_MODEL_ASSUMPTION",
+          "trust": "DECLARED_FOR_TEST_ONLY",
+          "reference": "hand-authored-task26-C"
+        },
+        "window": {
+          "start": 0,
+          "end": 150,
+          "unit": "simulation_seconds"
+        },
+        "inventory_complete": true,
+        "reservations_complete": true,
+        "cross_station_rule": "explicitly_independent",
+        "same_drone_rule": "exclusive_all_occupations",
+        "stations": [
+          {
+            "id": "S",
+            "pools": {
+              "T": 1,
+              "L": 1,
+              "W": 2,
+              "C": 2,
+              "PAD": 1
+            },
+            "action_claims": {
+              "takeoff": [
+                {
+                  "pool_id": "T",
+                  "units": 1
+                },
+                {
+                  "pool_id": "PAD",
+                  "units": 1
+                }
+              ],
+              "landing": [
+                {
+                  "pool_id": "L",
+                  "units": 1
+                },
+                {
+                  "pool_id": "PAD",
+                  "units": 1
+                }
+              ],
+              "waiting": [
+                {
+                  "pool_id": "W",
+                  "units": 1
+                }
+              ],
+              "charging": [
+                {
+                  "pool_id": "C",
+                  "units": 1
+                }
+              ]
+            },
+            "action_relationships": [
+              {
+                "a": "takeoff",
+                "b": "landing",
+                "mode": "shared",
+                "shared_pool_ids": [
+                  "PAD"
+                ]
+              },
+              {
+                "a": "takeoff",
+                "b": "waiting",
+                "mode": "independent",
+                "shared_pool_ids": []
+              },
+              {
+                "a": "takeoff",
+                "b": "charging",
+                "mode": "independent",
+                "shared_pool_ids": []
+              },
+              {
+                "a": "landing",
+                "b": "waiting",
+                "mode": "independent",
+                "shared_pool_ids": []
+              },
+              {
+                "a": "landing",
+                "b": "charging",
+                "mode": "independent",
+                "shared_pool_ids": []
+              },
+              {
+                "a": "waiting",
+                "b": "charging",
+                "mode": "independent",
+                "shared_pool_ids": []
+              }
+            ]
+          }
+        ],
+        "required_activities": [
+          {
+            "id": "LA",
+            "drone_id": "A",
+            "task_id": "task-A",
+            "station_id": "S",
+            "action": "landing",
+            "start": 10,
+            "end": 12
+          },
+          {
+            "id": "TB",
+            "drone_id": "B",
+            "task_id": "task-B",
+            "station_id": "S",
+            "action": "takeoff",
+            "start": 11,
+            "end": 13
+          }
+        ],
+        "reservations": [
+          {
+            "id": "LA",
+            "drone_id": "A",
+            "task_id": "task-A",
+            "station_id": "S",
+            "action": "landing",
+            "start": 10,
+            "end": 12
+          },
+          {
+            "id": "TB",
+            "drone_id": "B",
+            "task_id": "task-B",
+            "station_id": "S",
+            "action": "takeoff",
+            "start": 11,
+            "end": 13
+          }
+        ]
+      },
+      "expected_status": "FAIL",
+      "manual_reason": "Shared PAD peak 2 on [11,12).",
+      "expected_capacity_witness": {
+        "station_id": "S",
+        "pool_id": "PAD",
+        "start": 11,
+        "end": 12,
+        "occupied_units": 2,
+        "capacity_units": 1
+      }
+    },
+    {
+      "id": "D",
+      "document": {
+        "format": "mozi-resource-research-v1",
+        "source": {
+          "kind": "SYNTHETIC_MODEL_ASSUMPTION",
+          "trust": "DECLARED_FOR_TEST_ONLY",
+          "reference": "hand-authored-task26-D"
+        },
+        "window": {
+          "start": 0,
+          "end": 150,
+          "unit": "simulation_seconds"
+        },
+        "inventory_complete": true,
+        "reservations_complete": true,
+        "cross_station_rule": "explicitly_independent",
+        "same_drone_rule": "exclusive_all_occupations",
+        "stations": [
+          {
+            "id": "S",
+            "pools": {
+              "T": 1,
+              "L": 1,
+              "W": 2,
+              "C": 2
+            },
+            "action_claims": {
+              "takeoff": [
+                {
+                  "pool_id": "T",
+                  "units": 1
+                }
+              ],
+              "landing": [
+                {
+                  "pool_id": "L",
+                  "units": 1
+                }
+              ],
+              "waiting": [
+                {
+                  "pool_id": "W",
+                  "units": 1
+                }
+              ],
+              "charging": [
+                {
+                  "pool_id": "C",
+                  "units": 1
+                }
+              ]
+            },
+            "action_relationships": [
+              {
+                "a": "takeoff",
+                "b": "landing",
+                "mode": "independent",
+                "shared_pool_ids": []
+              },
+              {
+                "a": "takeoff",
+                "b": "waiting",
+                "mode": "independent",
+                "shared_pool_ids": []
+              },
+              {
+                "a": "takeoff",
+                "b": "charging",
+                "mode": "independent",
+                "shared_pool_ids": []
+              },
+              {
+                "a": "landing",
+                "b": "waiting",
+                "mode": "independent",
+                "shared_pool_ids": []
+              },
+              {
+                "a": "landing",
+                "b": "charging",
+                "mode": "independent",
+                "shared_pool_ids": []
+              },
+              {
+                "a": "waiting",
+                "b": "charging",
+                "mode": "independent",
+                "shared_pool_ids": []
+              }
+            ]
+          }
+        ],
+        "required_activities": [
+          {
+            "id": "LA",
+            "drone_id": "A",
+            "task_id": "task-A",
+            "station_id": "S",
+            "action": "landing",
+            "start": 10,
+            "end": 12
+          },
+          {
+            "id": "TB",
+            "drone_id": "B",
+            "task_id": "task-B",
+            "station_id": "S",
+            "action": "takeoff",
+            "start": 11,
+            "end": 13
+          }
+        ],
+        "reservations": [
+          {
+            "id": "LA",
+            "drone_id": "A",
+            "task_id": "task-A",
+            "station_id": "S",
+            "action": "landing",
+            "start": 10,
+            "end": 12
+          },
+          {
+            "id": "TB",
+            "drone_id": "B",
+            "task_id": "task-B",
+            "station_id": "S",
+            "action": "takeoff",
+            "start": 11,
+            "end": 13
+          }
+        ]
+      },
+      "expected_status": "PASS",
+      "manual_reason": "T and L explicitly independent, each peak 1.",
+      "expected_capacity_witness": null
+    },
+    {
+      "id": "E",
+      "document": {
+        "format": "mozi-resource-research-v1",
+        "source": {
+          "kind": "SYNTHETIC_MODEL_ASSUMPTION",
+          "trust": "DECLARED_FOR_TEST_ONLY",
+          "reference": "hand-authored-task26-E"
+        },
+        "window": {
+          "start": 0,
+          "end": 150,
+          "unit": "simulation_seconds"
+        },
+        "inventory_complete": true,
+        "reservations_complete": true,
+        "cross_station_rule": "explicitly_independent",
+        "same_drone_rule": "exclusive_all_occupations",
+        "stations": [
+          {
+            "id": "S",
+            "pools": {
+              "T": 1,
+              "L": 1,
+              "W": 1,
+              "C": 2
+            },
+            "action_claims": {
+              "takeoff": [
+                {
+                  "pool_id": "T",
+                  "units": 1
+                }
+              ],
+              "landing": [
+                {
+                  "pool_id": "L",
+                  "units": 1
+                }
+              ],
+              "waiting": [
+                {
+                  "pool_id": "W",
+                  "units": 1
+                }
+              ],
+              "charging": [
+                {
+                  "pool_id": "C",
+                  "units": 1
+                }
+              ]
+            },
+            "action_relationships": [
+              {
+                "a": "takeoff",
+                "b": "landing",
+                "mode": "independent",
+                "shared_pool_ids": []
+              },
+              {
+                "a": "takeoff",
+                "b": "waiting",
+                "mode": "independent",
+                "shared_pool_ids": []
+              },
+              {
+                "a": "takeoff",
+                "b": "charging",
+                "mode": "independent",
+                "shared_pool_ids": []
+              },
+              {
+                "a": "landing",
+                "b": "waiting",
+                "mode": "independent",
+                "shared_pool_ids": []
+              },
+              {
+                "a": "landing",
+                "b": "charging",
+                "mode": "independent",
+                "shared_pool_ids": []
+              },
+              {
+                "a": "waiting",
+                "b": "charging",
+                "mode": "independent",
+                "shared_pool_ids": []
+              }
+            ]
+          }
+        ],
+        "required_activities": [
+          {
+            "id": "WA",
+            "drone_id": "A",
+            "task_id": "task-A",
+            "station_id": "S",
+            "action": "waiting",
+            "start": 0,
+            "end": 4
+          },
+          {
+            "id": "WB",
+            "drone_id": "B",
+            "task_id": "task-B",
+            "station_id": "S",
+            "action": "waiting",
+            "start": 1,
+            "end": 3
+          }
+        ],
+        "reservations": [
+          {
+            "id": "WA",
+            "drone_id": "A",
+            "task_id": "task-A",
+            "station_id": "S",
+            "action": "waiting",
+            "start": 0,
+            "end": 4
+          },
+          {
+            "id": "WB",
+            "drone_id": "B",
+            "task_id": "task-B",
+            "station_id": "S",
+            "action": "waiting",
+            "start": 1,
+            "end": 3
+          }
+        ]
+      },
+      "expected_status": "FAIL",
+      "manual_reason": "Extended wait blocks the second drone on [1,3).",
+      "expected_capacity_witness": {
+        "station_id": "S",
+        "pool_id": "W",
+        "start": 1,
+        "end": 3,
+        "occupied_units": 2,
+        "capacity_units": 1
+      }
+    },
+    {
+      "id": "F",
+      "document": {
+        "format": "mozi-resource-research-v1",
+        "source": {
+          "kind": "SYNTHETIC_MODEL_ASSUMPTION",
+          "trust": "DECLARED_FOR_TEST_ONLY",
+          "reference": "hand-authored-task26-F"
+        },
+        "window": {
+          "start": 0,
+          "end": 150,
+          "unit": "simulation_seconds"
+        },
+        "inventory_complete": true,
+        "reservations_complete": true,
+        "cross_station_rule": "explicitly_independent",
+        "same_drone_rule": "exclusive_all_occupations",
+        "stations": [
+          {
+            "id": "S",
+            "pools": {
+              "T": 1,
+              "L": 1,
+              "W": 2,
+              "C": 4
+            },
+            "action_claims": {
+              "takeoff": [
+                {
+                  "pool_id": "T",
+                  "units": 1
+                }
+              ],
+              "landing": [
+                {
+                  "pool_id": "L",
+                  "units": 1
+                }
+              ],
+              "waiting": [
+                {
+                  "pool_id": "W",
+                  "units": 1
+                }
+              ],
+              "charging": [
+                {
+                  "pool_id": "C",
+                  "units": 1
+                }
+              ]
+            },
+            "action_relationships": [
+              {
+                "a": "takeoff",
+                "b": "landing",
+                "mode": "independent",
+                "shared_pool_ids": []
+              },
+              {
+                "a": "takeoff",
+                "b": "waiting",
+                "mode": "independent",
+                "shared_pool_ids": []
+              },
+              {
+                "a": "takeoff",
+                "b": "charging",
+                "mode": "independent",
+                "shared_pool_ids": []
+              },
+              {
+                "a": "landing",
+                "b": "waiting",
+                "mode": "independent",
+                "shared_pool_ids": []
+              },
+              {
+                "a": "landing",
+                "b": "charging",
+                "mode": "independent",
+                "shared_pool_ids": []
+              },
+              {
+                "a": "waiting",
+                "b": "charging",
+                "mode": "independent",
+                "shared_pool_ids": []
+              }
+            ]
+          }
+        ],
+        "required_activities": [
+          {
+            "id": "CA",
+            "drone_id": "A",
+            "task_id": "task-A",
+            "station_id": "S",
+            "action": "charging",
+            "start": 0,
+            "end": 5
+          },
+          {
+            "id": "TA",
+            "drone_id": "A",
+            "task_id": "task-A",
+            "station_id": "S",
+            "action": "takeoff",
+            "start": 10,
+            "end": 12
+          },
+          {
+            "id": "CB",
+            "drone_id": "B",
+            "task_id": "task-B",
+            "station_id": "S",
+            "action": "charging",
+            "start": 0,
+            "end": 5
+          },
+          {
+            "id": "TB",
+            "drone_id": "B",
+            "task_id": "task-B",
+            "station_id": "S",
+            "action": "takeoff",
+            "start": 10,
+            "end": 12
+          }
+        ],
+        "reservations": [
+          {
+            "id": "CA",
+            "drone_id": "A",
+            "task_id": "task-A",
+            "station_id": "S",
+            "action": "charging",
+            "start": 0,
+            "end": 5
+          },
+          {
+            "id": "TA",
+            "drone_id": "A",
+            "task_id": "task-A",
+            "station_id": "S",
+            "action": "takeoff",
+            "start": 10,
+            "end": 12
+          },
+          {
+            "id": "CB",
+            "drone_id": "B",
+            "task_id": "task-B",
+            "station_id": "S",
+            "action": "charging",
+            "start": 0,
+            "end": 5
+          },
+          {
+            "id": "TB",
+            "drone_id": "B",
+            "task_id": "task-B",
+            "station_id": "S",
+            "action": "takeoff",
+            "start": 10,
+            "end": 12
+          }
+        ]
+      },
+      "expected_status": "FAIL",
+      "manual_reason": "C peak 2 <= 4, but T peak 2 > 1.",
+      "expected_capacity_witness": {
+        "station_id": "S",
+        "pool_id": "T",
+        "start": 10,
+        "end": 12,
+        "occupied_units": 2,
+        "capacity_units": 1
+      }
+    },
+    {
+      "id": "G",
+      "document": {
+        "format": "mozi-resource-research-v1",
+        "source": {
+          "kind": "SYNTHETIC_MODEL_ASSUMPTION",
+          "trust": "DECLARED_FOR_TEST_ONLY",
+          "reference": "hand-authored-task26-G"
+        },
+        "window": {
+          "start": 0,
+          "end": 150,
+          "unit": "simulation_seconds"
+        },
+        "inventory_complete": true,
+        "reservations_complete": true,
+        "cross_station_rule": "explicitly_independent",
+        "same_drone_rule": "exclusive_all_occupations",
+        "stations": [
+          {
+            "id": "S",
+            "pools": {
+              "T": 1,
+              "L": 1,
+              "W": 2,
+              "C": 2
+            },
+            "action_claims": {
+              "takeoff": [
+                {
+                  "pool_id": "T",
+                  "units": 1
+                }
+              ],
+              "landing": [
+                {
+                  "pool_id": "L",
+                  "units": 1
+                }
+              ],
+              "waiting": [
+                {
+                  "pool_id": "W",
+                  "units": 1
+                }
+              ],
+              "charging": [
+                {
+                  "pool_id": "C",
+                  "units": 1
+                }
+              ]
+            },
+            "action_relationships": [
+              {
+                "a": "takeoff",
+                "b": "landing",
+                "mode": "independent",
+                "shared_pool_ids": []
+              },
+              {
+                "a": "takeoff",
+                "b": "waiting",
+                "mode": "independent",
+                "shared_pool_ids": []
+              },
+              {
+                "a": "takeoff",
+                "b": "charging",
+                "mode": "independent",
+                "shared_pool_ids": []
+              },
+              {
+                "a": "landing",
+                "b": "waiting",
+                "mode": "independent",
+                "shared_pool_ids": []
+              },
+              {
+                "a": "landing",
+                "b": "charging",
+                "mode": "independent",
+                "shared_pool_ids": []
+              },
+              {
+                "a": "waiting",
+                "b": "charging",
+                "mode": "independent",
+                "shared_pool_ids": []
+              }
+            ]
+          }
+        ],
+        "required_activities": [
+          {
+            "id": "TA",
+            "drone_id": "A",
+            "task_id": "task-A",
+            "station_id": "S",
+            "action": "takeoff",
+            "start": 0,
+            "end": 1
+          },
+          {
+            "id": "TB",
+            "drone_id": "B",
+            "task_id": "task-B",
+            "station_id": "S",
+            "action": "takeoff",
+            "start": 1,
+            "end": 2
+          }
+        ],
+        "reservations": [
+          {
+            "id": "TA",
+            "drone_id": "A",
+            "task_id": "task-A",
+            "station_id": "S",
+            "action": "takeoff",
+            "start": 0,
+            "end": 1
+          },
+          {
+            "id": "TB",
+            "drone_id": "B",
+            "task_id": "task-B",
+            "station_id": "S",
+            "action": "takeoff",
+            "start": 1,
+            "end": 2
+          }
+        ]
+      },
+      "expected_status": "PASS",
+      "manual_reason": "Release at t=1 happens before acquire; peak is 1.",
+      "expected_capacity_witness": null
+    },
+    {
+      "id": "H",
+      "document": {
+        "format": "mozi-resource-research-v1",
+        "source": {
+          "kind": "SYNTHETIC_MODEL_ASSUMPTION",
+          "trust": "DECLARED_FOR_TEST_ONLY",
+          "reference": "hand-authored-task26-H"
+        },
+        "window": {
+          "start": 0,
+          "end": 150,
+          "unit": "simulation_seconds"
+        },
+        "inventory_complete": true,
+        "reservations_complete": true,
+        "cross_station_rule": "explicitly_independent",
+        "same_drone_rule": "exclusive_all_occupations",
+        "stations": [
+          {
+            "id": "S",
+            "pools": {
+              "T": null,
+              "L": 1,
+              "W": 2,
+              "C": 2
+            },
+            "action_claims": {
+              "takeoff": [
+                {
+                  "pool_id": "T",
+                  "units": 1
+                }
+              ],
+              "landing": [
+                {
+                  "pool_id": "L",
+                  "units": 1
+                }
+              ],
+              "waiting": [
+                {
+                  "pool_id": "W",
+                  "units": 1
+                }
+              ],
+              "charging": [
+                {
+                  "pool_id": "C",
+                  "units": 1
+                }
+              ]
+            },
+            "action_relationships": [
+              {
+                "a": "takeoff",
+                "b": "landing",
+                "mode": "independent",
+                "shared_pool_ids": []
+              },
+              {
+                "a": "takeoff",
+                "b": "waiting",
+                "mode": "independent",
+                "shared_pool_ids": []
+              },
+              {
+                "a": "takeoff",
+                "b": "charging",
+                "mode": "independent",
+                "shared_pool_ids": []
+              },
+              {
+                "a": "landing",
+                "b": "waiting",
+                "mode": "independent",
+                "shared_pool_ids": []
+              },
+              {
+                "a": "landing",
+                "b": "charging",
+                "mode": "independent",
+                "shared_pool_ids": []
+              },
+              {
+                "a": "waiting",
+                "b": "charging",
+                "mode": "independent",
+                "shared_pool_ids": []
+              }
+            ]
+          }
+        ],
+        "required_activities": [
+          {
+            "id": "TA",
+            "drone_id": "A",
+            "task_id": "task-A",
+            "station_id": "S",
+            "action": "takeoff",
+            "start": 0,
+            "end": 1
+          }
+        ],
+        "reservations": [
+          {
+            "id": "TA",
+            "drone_id": "A",
+            "task_id": "task-A",
+            "station_id": "S",
+            "action": "takeoff",
+            "start": 0,
+            "end": 1
+          }
+        ]
+      },
+      "expected_status": "UNVERIFIED",
+      "manual_reason": "Missing capacity is not infinity or a default charging capacity.",
+      "expected_capacity_witness": null
+    },
+    {
+      "id": "I",
+      "document": {
+        "format": "mozi-resource-research-v1",
+        "source": {
+          "kind": "SYNTHETIC_MODEL_ASSUMPTION",
+          "trust": "DECLARED_FOR_TEST_ONLY",
+          "reference": "hand-authored-task26-I"
+        },
+        "window": {
+          "start": 0,
+          "end": 150,
+          "unit": "simulation_seconds"
+        },
+        "inventory_complete": true,
+        "reservations_complete": true,
+        "cross_station_rule": "explicitly_independent",
+        "same_drone_rule": "exclusive_all_occupations",
+        "stations": [
+          {
+            "id": "S1",
+            "pools": {
+              "T": 1,
+              "L": 1,
+              "W": 2,
+              "C": 2
+            },
+            "action_claims": {
+              "takeoff": [
+                {
+                  "pool_id": "T",
+                  "units": 1
+                }
+              ],
+              "landing": [
+                {
+                  "pool_id": "L",
+                  "units": 1
+                }
+              ],
+              "waiting": [
+                {
+                  "pool_id": "W",
+                  "units": 1
+                }
+              ],
+              "charging": [
+                {
+                  "pool_id": "C",
+                  "units": 1
+                }
+              ]
+            },
+            "action_relationships": [
+              {
+                "a": "takeoff",
+                "b": "landing",
+                "mode": "independent",
+                "shared_pool_ids": []
+              },
+              {
+                "a": "takeoff",
+                "b": "waiting",
+                "mode": "independent",
+                "shared_pool_ids": []
+              },
+              {
+                "a": "takeoff",
+                "b": "charging",
+                "mode": "independent",
+                "shared_pool_ids": []
+              },
+              {
+                "a": "landing",
+                "b": "waiting",
+                "mode": "independent",
+                "shared_pool_ids": []
+              },
+              {
+                "a": "landing",
+                "b": "charging",
+                "mode": "independent",
+                "shared_pool_ids": []
+              },
+              {
+                "a": "waiting",
+                "b": "charging",
+                "mode": "independent",
+                "shared_pool_ids": []
+              }
+            ]
+          },
+          {
+            "id": "S2",
+            "pools": {
+              "T": 1,
+              "L": 1,
+              "W": 2,
+              "C": 2
+            },
+            "action_claims": {
+              "takeoff": [
+                {
+                  "pool_id": "T",
+                  "units": 1
+                }
+              ],
+              "landing": [
+                {
+                  "pool_id": "L",
+                  "units": 1
+                }
+              ],
+              "waiting": [
+                {
+                  "pool_id": "W",
+                  "units": 1
+                }
+              ],
+              "charging": [
+                {
+                  "pool_id": "C",
+                  "units": 1
+                }
+              ]
+            },
+            "action_relationships": [
+              {
+                "a": "takeoff",
+                "b": "landing",
+                "mode": "independent",
+                "shared_pool_ids": []
+              },
+              {
+                "a": "takeoff",
+                "b": "waiting",
+                "mode": "independent",
+                "shared_pool_ids": []
+              },
+              {
+                "a": "takeoff",
+                "b": "charging",
+                "mode": "independent",
+                "shared_pool_ids": []
+              },
+              {
+                "a": "landing",
+                "b": "waiting",
+                "mode": "independent",
+                "shared_pool_ids": []
+              },
+              {
+                "a": "landing",
+                "b": "charging",
+                "mode": "independent",
+                "shared_pool_ids": []
+              },
+              {
+                "a": "waiting",
+                "b": "charging",
+                "mode": "independent",
+                "shared_pool_ids": []
+              }
+            ]
+          }
+        ],
+        "required_activities": [
+          {
+            "id": "TA",
+            "drone_id": "A",
+            "task_id": "task-A",
+            "station_id": "S1",
+            "action": "takeoff",
+            "start": 10,
+            "end": 12
+          },
+          {
+            "id": "TB",
+            "drone_id": "B",
+            "task_id": "task-B",
+            "station_id": "S2",
+            "action": "takeoff",
+            "start": 10,
+            "end": 12
+          }
+        ],
+        "reservations": [
+          {
+            "id": "TA",
+            "drone_id": "A",
+            "task_id": "task-A",
+            "station_id": "S1",
+            "action": "takeoff",
+            "start": 10,
+            "end": 12
+          },
+          {
+            "id": "TB",
+            "drone_id": "B",
+            "task_id": "task-B",
+            "station_id": "S2",
+            "action": "takeoff",
+            "start": 10,
+            "end": 12
+          }
+        ]
+      },
+      "expected_status": "PASS",
+      "manual_reason": "Separate declared stations each have T peak 1, not combined peak 2.",
+      "expected_capacity_witness": null
+    },
+    {
+      "id": "J",
+      "document": {
+        "format": "mozi-resource-research-v1",
+        "source": {
+          "kind": "SYNTHETIC_MODEL_ASSUMPTION",
+          "trust": "DECLARED_FOR_TEST_ONLY",
+          "reference": "hand-authored-task26-J"
+        },
+        "window": {
+          "start": 0,
+          "end": 150,
+          "unit": "simulation_seconds"
+        },
+        "inventory_complete": true,
+        "reservations_complete": true,
+        "cross_station_rule": "explicitly_independent",
+        "same_drone_rule": "exclusive_all_occupations",
+        "stations": [
+          {
+            "id": "S1",
+            "pools": {
+              "T": 1,
+              "L": 1,
+              "W": 10,
+              "C": 2,
+              "PAD": 1
+            },
+            "action_claims": {
+              "takeoff": [
+                {
+                  "pool_id": "T",
+                  "units": 1
+                },
+                {
+                  "pool_id": "PAD",
+                  "units": 1
+                }
+              ],
+              "landing": [
+                {
+                  "pool_id": "L",
+                  "units": 1
+                },
+                {
+                  "pool_id": "PAD",
+                  "units": 1
+                }
+              ],
+              "waiting": [
+                {
+                  "pool_id": "W",
+                  "units": 1
+                }
+              ],
+              "charging": [
+                {
+                  "pool_id": "C",
+                  "units": 1
+                }
+              ]
+            },
+            "action_relationships": [
+              {
+                "a": "takeoff",
+                "b": "landing",
+                "mode": "shared",
+                "shared_pool_ids": [
+                  "PAD"
+                ]
+              },
+              {
+                "a": "takeoff",
+                "b": "waiting",
+                "mode": "independent",
+                "shared_pool_ids": []
+              },
+              {
+                "a": "takeoff",
+                "b": "charging",
+                "mode": "independent",
+                "shared_pool_ids": []
+              },
+              {
+                "a": "landing",
+                "b": "waiting",
+                "mode": "independent",
+                "shared_pool_ids": []
+              },
+              {
+                "a": "landing",
+                "b": "charging",
+                "mode": "independent",
+                "shared_pool_ids": []
+              },
+              {
+                "a": "waiting",
+                "b": "charging",
+                "mode": "independent",
+                "shared_pool_ids": []
+              }
+            ]
+          },
+          {
+            "id": "S2",
+            "pools": {
+              "T": 1,
+              "L": 1,
+              "W": 10,
+              "C": 2,
+              "PAD": 1
+            },
+            "action_claims": {
+              "takeoff": [
+                {
+                  "pool_id": "T",
+                  "units": 1
+                },
+                {
+                  "pool_id": "PAD",
+                  "units": 1
+                }
+              ],
+              "landing": [
+                {
+                  "pool_id": "L",
+                  "units": 1
+                },
+                {
+                  "pool_id": "PAD",
+                  "units": 1
+                }
+              ],
+              "waiting": [
+                {
+                  "pool_id": "W",
+                  "units": 1
+                }
+              ],
+              "charging": [
+                {
+                  "pool_id": "C",
+                  "units": 1
+                }
+              ]
+            },
+            "action_relationships": [
+              {
+                "a": "takeoff",
+                "b": "landing",
+                "mode": "shared",
+                "shared_pool_ids": [
+                  "PAD"
+                ]
+              },
+              {
+                "a": "takeoff",
+                "b": "waiting",
+                "mode": "independent",
+                "shared_pool_ids": []
+              },
+              {
+                "a": "takeoff",
+                "b": "charging",
+                "mode": "independent",
+                "shared_pool_ids": []
+              },
+              {
+                "a": "landing",
+                "b": "waiting",
+                "mode": "independent",
+                "shared_pool_ids": []
+              },
+              {
+                "a": "landing",
+                "b": "charging",
+                "mode": "independent",
+                "shared_pool_ids": []
+              },
+              {
+                "a": "waiting",
+                "b": "charging",
+                "mode": "independent",
+                "shared_pool_ids": []
+              }
+            ]
+          }
+        ],
+        "required_activities": [
+          {
+            "id": "D01-cycle-0-W",
+            "drone_id": "D01",
+            "task_id": "D01-cycle-0",
+            "station_id": "S1",
+            "action": "waiting",
+            "start": 0,
+            "end": 1
+          },
+          {
+            "id": "D01-cycle-0-T",
+            "drone_id": "D01",
+            "task_id": "D01-cycle-0",
+            "station_id": "S1",
+            "action": "takeoff",
+            "start": 1,
+            "end": 2
+          },
+          {
+            "id": "D01-cycle-0-L",
+            "drone_id": "D01",
+            "task_id": "D01-cycle-0",
+            "station_id": "S1",
+            "action": "landing",
+            "start": 2,
+            "end": 3
+          },
+          {
+            "id": "D01-cycle-60-W",
+            "drone_id": "D01",
+            "task_id": "D01-cycle-60",
+            "station_id": "S1",
+            "action": "waiting",
+            "start": 60,
+            "end": 61
+          },
+          {
+            "id": "D01-cycle-60-T",
+            "drone_id": "D01",
+            "task_id": "D01-cycle-60",
+            "station_id": "S1",
+            "action": "takeoff",
+            "start": 61,
+            "end": 62
+          },
+          {
+            "id": "D01-cycle-60-L",
+            "drone_id": "D01",
+            "task_id": "D01-cycle-60",
+            "station_id": "S1",
+            "action": "landing",
+            "start": 62,
+            "end": 63
+          },
+          {
+            "id": "D02-cycle-0-W",
+            "drone_id": "D02",
+            "task_id": "D02-cycle-0",
+            "station_id": "S1",
+            "action": "waiting",
+            "start": 0,
+            "end": 4
+          },
+          {
+            "id": "D02-cycle-0-T",
+            "drone_id": "D02",
+            "task_id": "D02-cycle-0",
+            "station_id": "S1",
+            "action": "takeoff",
+            "start": 4,
+            "end": 5
+          },
+          {
+            "id": "D02-cycle-0-L",
+            "drone_id": "D02",
+            "task_id": "D02-cycle-0",
+            "station_id": "S1",
+            "action": "landing",
+            "start": 5,
+            "end": 6
+          },
+          {
+            "id": "D02-cycle-60-W",
+            "drone_id": "D02",
+            "task_id": "D02-cycle-60",
+            "station_id": "S1",
+            "action": "waiting",
+            "start": 60,
+            "end": 64
+          },
+          {
+            "id": "D02-cycle-60-T",
+            "drone_id": "D02",
+            "task_id": "D02-cycle-60",
+            "station_id": "S1",
+            "action": "takeoff",
+            "start": 64,
+            "end": 65
+          },
+          {
+            "id": "D02-cycle-60-L",
+            "drone_id": "D02",
+            "task_id": "D02-cycle-60",
+            "station_id": "S1",
+            "action": "landing",
+            "start": 65,
+            "end": 66
+          },
+          {
+            "id": "D03-cycle-0-W",
+            "drone_id": "D03",
+            "task_id": "D03-cycle-0",
+            "station_id": "S1",
+            "action": "waiting",
+            "start": 0,
+            "end": 7
+          },
+          {
+            "id": "D03-cycle-0-T",
+            "drone_id": "D03",
+            "task_id": "D03-cycle-0",
+            "station_id": "S1",
+            "action": "takeoff",
+            "start": 7,
+            "end": 8
+          },
+          {
+            "id": "D03-cycle-0-L",
+            "drone_id": "D03",
+            "task_id": "D03-cycle-0",
+            "station_id": "S1",
+            "action": "landing",
+            "start": 8,
+            "end": 9
+          },
+          {
+            "id": "D03-cycle-60-W",
+            "drone_id": "D03",
+            "task_id": "D03-cycle-60",
+            "station_id": "S1",
+            "action": "waiting",
+            "start": 60,
+            "end": 67
+          },
+          {
+            "id": "D03-cycle-60-T",
+            "drone_id": "D03",
+            "task_id": "D03-cycle-60",
+            "station_id": "S1",
+            "action": "takeoff",
+            "start": 67,
+            "end": 68
+          },
+          {
+            "id": "D03-cycle-60-L",
+            "drone_id": "D03",
+            "task_id": "D03-cycle-60",
+            "station_id": "S1",
+            "action": "landing",
+            "start": 68,
+            "end": 69
+          },
+          {
+            "id": "D04-cycle-0-W",
+            "drone_id": "D04",
+            "task_id": "D04-cycle-0",
+            "station_id": "S1",
+            "action": "waiting",
+            "start": 0,
+            "end": 10
+          },
+          {
+            "id": "D04-cycle-0-T",
+            "drone_id": "D04",
+            "task_id": "D04-cycle-0",
+            "station_id": "S1",
+            "action": "takeoff",
+            "start": 10,
+            "end": 11
+          },
+          {
+            "id": "D04-cycle-0-L",
+            "drone_id": "D04",
+            "task_id": "D04-cycle-0",
+            "station_id": "S1",
+            "action": "landing",
+            "start": 11,
+            "end": 12
+          },
+          {
+            "id": "D04-cycle-60-W",
+            "drone_id": "D04",
+            "task_id": "D04-cycle-60",
+            "station_id": "S1",
+            "action": "waiting",
+            "start": 60,
+            "end": 70
+          },
+          {
+            "id": "D04-cycle-60-T",
+            "drone_id": "D04",
+            "task_id": "D04-cycle-60",
+            "station_id": "S1",
+            "action": "takeoff",
+            "start": 70,
+            "end": 71
+          },
+          {
+            "id": "D04-cycle-60-L",
+            "drone_id": "D04",
+            "task_id": "D04-cycle-60",
+            "station_id": "S1",
+            "action": "landing",
+            "start": 71,
+            "end": 72
+          },
+          {
+            "id": "D05-cycle-0-W",
+            "drone_id": "D05",
+            "task_id": "D05-cycle-0",
+            "station_id": "S1",
+            "action": "waiting",
+            "start": 0,
+            "end": 13
+          },
+          {
+            "id": "D05-cycle-0-T",
+            "drone_id": "D05",
+            "task_id": "D05-cycle-0",
+            "station_id": "S1",
+            "action": "takeoff",
+            "start": 13,
+            "end": 14
+          },
+          {
+            "id": "D05-cycle-0-L",
+            "drone_id": "D05",
+            "task_id": "D05-cycle-0",
+            "station_id": "S1",
+            "action": "landing",
+            "start": 14,
+            "end": 15
+          },
+          {
+            "id": "D05-cycle-60-W",
+            "drone_id": "D05",
+            "task_id": "D05-cycle-60",
+            "station_id": "S1",
+            "action": "waiting",
+            "start": 60,
+            "end": 73
+          },
+          {
+            "id": "D05-cycle-60-T",
+            "drone_id": "D05",
+            "task_id": "D05-cycle-60",
+            "station_id": "S1",
+            "action": "takeoff",
+            "start": 73,
+            "end": 74
+          },
+          {
+            "id": "D05-cycle-60-L",
+            "drone_id": "D05",
+            "task_id": "D05-cycle-60",
+            "station_id": "S1",
+            "action": "landing",
+            "start": 74,
+            "end": 75
+          },
+          {
+            "id": "D06-cycle-0-W",
+            "drone_id": "D06",
+            "task_id": "D06-cycle-0",
+            "station_id": "S1",
+            "action": "waiting",
+            "start": 0,
+            "end": 16
+          },
+          {
+            "id": "D06-cycle-0-T",
+            "drone_id": "D06",
+            "task_id": "D06-cycle-0",
+            "station_id": "S1",
+            "action": "takeoff",
+            "start": 16,
+            "end": 17
+          },
+          {
+            "id": "D06-cycle-0-L",
+            "drone_id": "D06",
+            "task_id": "D06-cycle-0",
+            "station_id": "S1",
+            "action": "landing",
+            "start": 17,
+            "end": 18
+          },
+          {
+            "id": "D06-cycle-60-W",
+            "drone_id": "D06",
+            "task_id": "D06-cycle-60",
+            "station_id": "S1",
+            "action": "waiting",
+            "start": 60,
+            "end": 76
+          },
+          {
+            "id": "D06-cycle-60-T",
+            "drone_id": "D06",
+            "task_id": "D06-cycle-60",
+            "station_id": "S1",
+            "action": "takeoff",
+            "start": 76,
+            "end": 77
+          },
+          {
+            "id": "D06-cycle-60-L",
+            "drone_id": "D06",
+            "task_id": "D06-cycle-60",
+            "station_id": "S1",
+            "action": "landing",
+            "start": 77,
+            "end": 78
+          },
+          {
+            "id": "D07-cycle-0-W",
+            "drone_id": "D07",
+            "task_id": "D07-cycle-0",
+            "station_id": "S1",
+            "action": "waiting",
+            "start": 0,
+            "end": 19
+          },
+          {
+            "id": "D07-cycle-0-T",
+            "drone_id": "D07",
+            "task_id": "D07-cycle-0",
+            "station_id": "S1",
+            "action": "takeoff",
+            "start": 19,
+            "end": 20
+          },
+          {
+            "id": "D07-cycle-0-L",
+            "drone_id": "D07",
+            "task_id": "D07-cycle-0",
+            "station_id": "S1",
+            "action": "landing",
+            "start": 20,
+            "end": 21
+          },
+          {
+            "id": "D07-cycle-60-W",
+            "drone_id": "D07",
+            "task_id": "D07-cycle-60",
+            "station_id": "S1",
+            "action": "waiting",
+            "start": 60,
+            "end": 79
+          },
+          {
+            "id": "D07-cycle-60-T",
+            "drone_id": "D07",
+            "task_id": "D07-cycle-60",
+            "station_id": "S1",
+            "action": "takeoff",
+            "start": 79,
+            "end": 80
+          },
+          {
+            "id": "D07-cycle-60-L",
+            "drone_id": "D07",
+            "task_id": "D07-cycle-60",
+            "station_id": "S1",
+            "action": "landing",
+            "start": 80,
+            "end": 81
+          },
+          {
+            "id": "D08-cycle-0-W",
+            "drone_id": "D08",
+            "task_id": "D08-cycle-0",
+            "station_id": "S1",
+            "action": "waiting",
+            "start": 0,
+            "end": 22
+          },
+          {
+            "id": "D08-cycle-0-T",
+            "drone_id": "D08",
+            "task_id": "D08-cycle-0",
+            "station_id": "S1",
+            "action": "takeoff",
+            "start": 22,
+            "end": 23
+          },
+          {
+            "id": "D08-cycle-0-L",
+            "drone_id": "D08",
+            "task_id": "D08-cycle-0",
+            "station_id": "S1",
+            "action": "landing",
+            "start": 23,
+            "end": 24
+          },
+          {
+            "id": "D08-cycle-60-W",
+            "drone_id": "D08",
+            "task_id": "D08-cycle-60",
+            "station_id": "S1",
+            "action": "waiting",
+            "start": 60,
+            "end": 82
+          },
+          {
+            "id": "D08-cycle-60-T",
+            "drone_id": "D08",
+            "task_id": "D08-cycle-60",
+            "station_id": "S1",
+            "action": "takeoff",
+            "start": 82,
+            "end": 83
+          },
+          {
+            "id": "D08-cycle-60-L",
+            "drone_id": "D08",
+            "task_id": "D08-cycle-60",
+            "station_id": "S1",
+            "action": "landing",
+            "start": 83,
+            "end": 84
+          },
+          {
+            "id": "D09-cycle-0-W",
+            "drone_id": "D09",
+            "task_id": "D09-cycle-0",
+            "station_id": "S1",
+            "action": "waiting",
+            "start": 0,
+            "end": 25
+          },
+          {
+            "id": "D09-cycle-0-T",
+            "drone_id": "D09",
+            "task_id": "D09-cycle-0",
+            "station_id": "S1",
+            "action": "takeoff",
+            "start": 25,
+            "end": 26
+          },
+          {
+            "id": "D09-cycle-0-L",
+            "drone_id": "D09",
+            "task_id": "D09-cycle-0",
+            "station_id": "S1",
+            "action": "landing",
+            "start": 26,
+            "end": 27
+          },
+          {
+            "id": "D09-cycle-60-W",
+            "drone_id": "D09",
+            "task_id": "D09-cycle-60",
+            "station_id": "S1",
+            "action": "waiting",
+            "start": 60,
+            "end": 85
+          },
+          {
+            "id": "D09-cycle-60-T",
+            "drone_id": "D09",
+            "task_id": "D09-cycle-60",
+            "station_id": "S1",
+            "action": "takeoff",
+            "start": 85,
+            "end": 86
+          },
+          {
+            "id": "D09-cycle-60-L",
+            "drone_id": "D09",
+            "task_id": "D09-cycle-60",
+            "station_id": "S1",
+            "action": "landing",
+            "start": 86,
+            "end": 87
+          },
+          {
+            "id": "D10-cycle-0-W",
+            "drone_id": "D10",
+            "task_id": "D10-cycle-0",
+            "station_id": "S1",
+            "action": "waiting",
+            "start": 0,
+            "end": 28
+          },
+          {
+            "id": "D10-cycle-0-T",
+            "drone_id": "D10",
+            "task_id": "D10-cycle-0",
+            "station_id": "S1",
+            "action": "takeoff",
+            "start": 28,
+            "end": 29
+          },
+          {
+            "id": "D10-cycle-0-L",
+            "drone_id": "D10",
+            "task_id": "D10-cycle-0",
+            "station_id": "S1",
+            "action": "landing",
+            "start": 29,
+            "end": 30
+          },
+          {
+            "id": "D10-cycle-60-W",
+            "drone_id": "D10",
+            "task_id": "D10-cycle-60",
+            "station_id": "S1",
+            "action": "waiting",
+            "start": 60,
+            "end": 88
+          },
+          {
+            "id": "D10-cycle-60-T",
+            "drone_id": "D10",
+            "task_id": "D10-cycle-60",
+            "station_id": "S1",
+            "action": "takeoff",
+            "start": 88,
+            "end": 89
+          },
+          {
+            "id": "D10-cycle-60-L",
+            "drone_id": "D10",
+            "task_id": "D10-cycle-60",
+            "station_id": "S1",
+            "action": "landing",
+            "start": 89,
+            "end": 90
+          },
+          {
+            "id": "D11-cycle-0-W",
+            "drone_id": "D11",
+            "task_id": "D11-cycle-0",
+            "station_id": "S2",
+            "action": "waiting",
+            "start": 0,
+            "end": 1
+          },
+          {
+            "id": "D11-cycle-0-T",
+            "drone_id": "D11",
+            "task_id": "D11-cycle-0",
+            "station_id": "S2",
+            "action": "takeoff",
+            "start": 1,
+            "end": 2
+          },
+          {
+            "id": "D11-cycle-0-L",
+            "drone_id": "D11",
+            "task_id": "D11-cycle-0",
+            "station_id": "S2",
+            "action": "landing",
+            "start": 2,
+            "end": 3
+          },
+          {
+            "id": "D11-cycle-60-W",
+            "drone_id": "D11",
+            "task_id": "D11-cycle-60",
+            "station_id": "S2",
+            "action": "waiting",
+            "start": 60,
+            "end": 61
+          },
+          {
+            "id": "D11-cycle-60-T",
+            "drone_id": "D11",
+            "task_id": "D11-cycle-60",
+            "station_id": "S2",
+            "action": "takeoff",
+            "start": 61,
+            "end": 62
+          },
+          {
+            "id": "D11-cycle-60-L",
+            "drone_id": "D11",
+            "task_id": "D11-cycle-60",
+            "station_id": "S2",
+            "action": "landing",
+            "start": 62,
+            "end": 63
+          },
+          {
+            "id": "D12-cycle-0-W",
+            "drone_id": "D12",
+            "task_id": "D12-cycle-0",
+            "station_id": "S2",
+            "action": "waiting",
+            "start": 0,
+            "end": 4
+          },
+          {
+            "id": "D12-cycle-0-T",
+            "drone_id": "D12",
+            "task_id": "D12-cycle-0",
+            "station_id": "S2",
+            "action": "takeoff",
+            "start": 4,
+            "end": 5
+          },
+          {
+            "id": "D12-cycle-0-L",
+            "drone_id": "D12",
+            "task_id": "D12-cycle-0",
+            "station_id": "S2",
+            "action": "landing",
+            "start": 5,
+            "end": 6
+          },
+          {
+            "id": "D12-cycle-60-W",
+            "drone_id": "D12",
+            "task_id": "D12-cycle-60",
+            "station_id": "S2",
+            "action": "waiting",
+            "start": 60,
+            "end": 64
+          },
+          {
+            "id": "D12-cycle-60-T",
+            "drone_id": "D12",
+            "task_id": "D12-cycle-60",
+            "station_id": "S2",
+            "action": "takeoff",
+            "start": 64,
+            "end": 65
+          },
+          {
+            "id": "D12-cycle-60-L",
+            "drone_id": "D12",
+            "task_id": "D12-cycle-60",
+            "station_id": "S2",
+            "action": "landing",
+            "start": 65,
+            "end": 66
+          },
+          {
+            "id": "D13-cycle-0-W",
+            "drone_id": "D13",
+            "task_id": "D13-cycle-0",
+            "station_id": "S2",
+            "action": "waiting",
+            "start": 0,
+            "end": 7
+          },
+          {
+            "id": "D13-cycle-0-T",
+            "drone_id": "D13",
+            "task_id": "D13-cycle-0",
+            "station_id": "S2",
+            "action": "takeoff",
+            "start": 7,
+            "end": 8
+          },
+          {
+            "id": "D13-cycle-0-L",
+            "drone_id": "D13",
+            "task_id": "D13-cycle-0",
+            "station_id": "S2",
+            "action": "landing",
+            "start": 8,
+            "end": 9
+          },
+          {
+            "id": "D13-cycle-60-W",
+            "drone_id": "D13",
+            "task_id": "D13-cycle-60",
+            "station_id": "S2",
+            "action": "waiting",
+            "start": 60,
+            "end": 67
+          },
+          {
+            "id": "D13-cycle-60-T",
+            "drone_id": "D13",
+            "task_id": "D13-cycle-60",
+            "station_id": "S2",
+            "action": "takeoff",
+            "start": 67,
+            "end": 68
+          },
+          {
+            "id": "D13-cycle-60-L",
+            "drone_id": "D13",
+            "task_id": "D13-cycle-60",
+            "station_id": "S2",
+            "action": "landing",
+            "start": 68,
+            "end": 69
+          },
+          {
+            "id": "D14-cycle-0-W",
+            "drone_id": "D14",
+            "task_id": "D14-cycle-0",
+            "station_id": "S2",
+            "action": "waiting",
+            "start": 0,
+            "end": 10
+          },
+          {
+            "id": "D14-cycle-0-T",
+            "drone_id": "D14",
+            "task_id": "D14-cycle-0",
+            "station_id": "S2",
+            "action": "takeoff",
+            "start": 10,
+            "end": 11
+          },
+          {
+            "id": "D14-cycle-0-L",
+            "drone_id": "D14",
+            "task_id": "D14-cycle-0",
+            "station_id": "S2",
+            "action": "landing",
+            "start": 11,
+            "end": 12
+          },
+          {
+            "id": "D14-cycle-60-W",
+            "drone_id": "D14",
+            "task_id": "D14-cycle-60",
+            "station_id": "S2",
+            "action": "waiting",
+            "start": 60,
+            "end": 70
+          },
+          {
+            "id": "D14-cycle-60-T",
+            "drone_id": "D14",
+            "task_id": "D14-cycle-60",
+            "station_id": "S2",
+            "action": "takeoff",
+            "start": 70,
+            "end": 71
+          },
+          {
+            "id": "D14-cycle-60-L",
+            "drone_id": "D14",
+            "task_id": "D14-cycle-60",
+            "station_id": "S2",
+            "action": "landing",
+            "start": 71,
+            "end": 72
+          },
+          {
+            "id": "D15-cycle-0-W",
+            "drone_id": "D15",
+            "task_id": "D15-cycle-0",
+            "station_id": "S2",
+            "action": "waiting",
+            "start": 0,
+            "end": 13
+          },
+          {
+            "id": "D15-cycle-0-T",
+            "drone_id": "D15",
+            "task_id": "D15-cycle-0",
+            "station_id": "S2",
+            "action": "takeoff",
+            "start": 13,
+            "end": 14
+          },
+          {
+            "id": "D15-cycle-0-L",
+            "drone_id": "D15",
+            "task_id": "D15-cycle-0",
+            "station_id": "S2",
+            "action": "landing",
+            "start": 14,
+            "end": 15
+          },
+          {
+            "id": "D15-cycle-60-W",
+            "drone_id": "D15",
+            "task_id": "D15-cycle-60",
+            "station_id": "S2",
+            "action": "waiting",
+            "start": 60,
+            "end": 73
+          },
+          {
+            "id": "D15-cycle-60-T",
+            "drone_id": "D15",
+            "task_id": "D15-cycle-60",
+            "station_id": "S2",
+            "action": "takeoff",
+            "start": 73,
+            "end": 74
+          },
+          {
+            "id": "D15-cycle-60-L",
+            "drone_id": "D15",
+            "task_id": "D15-cycle-60",
+            "station_id": "S2",
+            "action": "landing",
+            "start": 74,
+            "end": 75
+          },
+          {
+            "id": "D16-cycle-0-W",
+            "drone_id": "D16",
+            "task_id": "D16-cycle-0",
+            "station_id": "S2",
+            "action": "waiting",
+            "start": 0,
+            "end": 16
+          },
+          {
+            "id": "D16-cycle-0-T",
+            "drone_id": "D16",
+            "task_id": "D16-cycle-0",
+            "station_id": "S2",
+            "action": "takeoff",
+            "start": 16,
+            "end": 17
+          },
+          {
+            "id": "D16-cycle-0-L",
+            "drone_id": "D16",
+            "task_id": "D16-cycle-0",
+            "station_id": "S2",
+            "action": "landing",
+            "start": 17,
+            "end": 18
+          },
+          {
+            "id": "D16-cycle-60-W",
+            "drone_id": "D16",
+            "task_id": "D16-cycle-60",
+            "station_id": "S2",
+            "action": "waiting",
+            "start": 60,
+            "end": 76
+          },
+          {
+            "id": "D16-cycle-60-T",
+            "drone_id": "D16",
+            "task_id": "D16-cycle-60",
+            "station_id": "S2",
+            "action": "takeoff",
+            "start": 76,
+            "end": 77
+          },
+          {
+            "id": "D16-cycle-60-L",
+            "drone_id": "D16",
+            "task_id": "D16-cycle-60",
+            "station_id": "S2",
+            "action": "landing",
+            "start": 77,
+            "end": 78
+          },
+          {
+            "id": "D17-cycle-0-W",
+            "drone_id": "D17",
+            "task_id": "D17-cycle-0",
+            "station_id": "S2",
+            "action": "waiting",
+            "start": 0,
+            "end": 19
+          },
+          {
+            "id": "D17-cycle-0-T",
+            "drone_id": "D17",
+            "task_id": "D17-cycle-0",
+            "station_id": "S2",
+            "action": "takeoff",
+            "start": 19,
+            "end": 20
+          },
+          {
+            "id": "D17-cycle-0-L",
+            "drone_id": "D17",
+            "task_id": "D17-cycle-0",
+            "station_id": "S2",
+            "action": "landing",
+            "start": 20,
+            "end": 21
+          },
+          {
+            "id": "D17-cycle-60-W",
+            "drone_id": "D17",
+            "task_id": "D17-cycle-60",
+            "station_id": "S2",
+            "action": "waiting",
+            "start": 60,
+            "end": 79
+          },
+          {
+            "id": "D17-cycle-60-T",
+            "drone_id": "D17",
+            "task_id": "D17-cycle-60",
+            "station_id": "S2",
+            "action": "takeoff",
+            "start": 79,
+            "end": 80
+          },
+          {
+            "id": "D17-cycle-60-L",
+            "drone_id": "D17",
+            "task_id": "D17-cycle-60",
+            "station_id": "S2",
+            "action": "landing",
+            "start": 80,
+            "end": 81
+          },
+          {
+            "id": "D18-cycle-0-W",
+            "drone_id": "D18",
+            "task_id": "D18-cycle-0",
+            "station_id": "S2",
+            "action": "waiting",
+            "start": 0,
+            "end": 22
+          },
+          {
+            "id": "D18-cycle-0-T",
+            "drone_id": "D18",
+            "task_id": "D18-cycle-0",
+            "station_id": "S2",
+            "action": "takeoff",
+            "start": 22,
+            "end": 23
+          },
+          {
+            "id": "D18-cycle-0-L",
+            "drone_id": "D18",
+            "task_id": "D18-cycle-0",
+            "station_id": "S2",
+            "action": "landing",
+            "start": 23,
+            "end": 24
+          },
+          {
+            "id": "D18-cycle-60-W",
+            "drone_id": "D18",
+            "task_id": "D18-cycle-60",
+            "station_id": "S2",
+            "action": "waiting",
+            "start": 60,
+            "end": 82
+          },
+          {
+            "id": "D18-cycle-60-T",
+            "drone_id": "D18",
+            "task_id": "D18-cycle-60",
+            "station_id": "S2",
+            "action": "takeoff",
+            "start": 82,
+            "end": 83
+          },
+          {
+            "id": "D18-cycle-60-L",
+            "drone_id": "D18",
+            "task_id": "D18-cycle-60",
+            "station_id": "S2",
+            "action": "landing",
+            "start": 83,
+            "end": 84
+          },
+          {
+            "id": "D19-cycle-0-W",
+            "drone_id": "D19",
+            "task_id": "D19-cycle-0",
+            "station_id": "S2",
+            "action": "waiting",
+            "start": 0,
+            "end": 25
+          },
+          {
+            "id": "D19-cycle-0-T",
+            "drone_id": "D19",
+            "task_id": "D19-cycle-0",
+            "station_id": "S2",
+            "action": "takeoff",
+            "start": 25,
+            "end": 26
+          },
+          {
+            "id": "D19-cycle-0-L",
+            "drone_id": "D19",
+            "task_id": "D19-cycle-0",
+            "station_id": "S2",
+            "action": "landing",
+            "start": 26,
+            "end": 27
+          },
+          {
+            "id": "D19-cycle-60-W",
+            "drone_id": "D19",
+            "task_id": "D19-cycle-60",
+            "station_id": "S2",
+            "action": "waiting",
+            "start": 60,
+            "end": 85
+          },
+          {
+            "id": "D19-cycle-60-T",
+            "drone_id": "D19",
+            "task_id": "D19-cycle-60",
+            "station_id": "S2",
+            "action": "takeoff",
+            "start": 85,
+            "end": 86
+          },
+          {
+            "id": "D19-cycle-60-L",
+            "drone_id": "D19",
+            "task_id": "D19-cycle-60",
+            "station_id": "S2",
+            "action": "landing",
+            "start": 86,
+            "end": 87
+          },
+          {
+            "id": "D20-cycle-0-W",
+            "drone_id": "D20",
+            "task_id": "D20-cycle-0",
+            "station_id": "S2",
+            "action": "waiting",
+            "start": 0,
+            "end": 28
+          },
+          {
+            "id": "D20-cycle-0-T",
+            "drone_id": "D20",
+            "task_id": "D20-cycle-0",
+            "station_id": "S2",
+            "action": "takeoff",
+            "start": 28,
+            "end": 29
+          },
+          {
+            "id": "D20-cycle-0-L",
+            "drone_id": "D20",
+            "task_id": "D20-cycle-0",
+            "station_id": "S2",
+            "action": "landing",
+            "start": 29,
+            "end": 30
+          },
+          {
+            "id": "D20-cycle-60-W",
+            "drone_id": "D20",
+            "task_id": "D20-cycle-60",
+            "station_id": "S2",
+            "action": "waiting",
+            "start": 60,
+            "end": 88
+          },
+          {
+            "id": "D20-cycle-60-T",
+            "drone_id": "D20",
+            "task_id": "D20-cycle-60",
+            "station_id": "S2",
+            "action": "takeoff",
+            "start": 88,
+            "end": 89
+          },
+          {
+            "id": "D20-cycle-60-L",
+            "drone_id": "D20",
+            "task_id": "D20-cycle-60",
+            "station_id": "S2",
+            "action": "landing",
+            "start": 89,
+            "end": 90
+          }
+        ],
+        "reservations": [
+          {
+            "id": "D01-cycle-0-W",
+            "drone_id": "D01",
+            "task_id": "D01-cycle-0",
+            "station_id": "S1",
+            "action": "waiting",
+            "start": 0,
+            "end": 1
+          },
+          {
+            "id": "D01-cycle-0-T",
+            "drone_id": "D01",
+            "task_id": "D01-cycle-0",
+            "station_id": "S1",
+            "action": "takeoff",
+            "start": 1,
+            "end": 2
+          },
+          {
+            "id": "D01-cycle-0-L",
+            "drone_id": "D01",
+            "task_id": "D01-cycle-0",
+            "station_id": "S1",
+            "action": "landing",
+            "start": 2,
+            "end": 3
+          },
+          {
+            "id": "D01-cycle-60-W",
+            "drone_id": "D01",
+            "task_id": "D01-cycle-60",
+            "station_id": "S1",
+            "action": "waiting",
+            "start": 60,
+            "end": 61
+          },
+          {
+            "id": "D01-cycle-60-T",
+            "drone_id": "D01",
+            "task_id": "D01-cycle-60",
+            "station_id": "S1",
+            "action": "takeoff",
+            "start": 61,
+            "end": 62
+          },
+          {
+            "id": "D01-cycle-60-L",
+            "drone_id": "D01",
+            "task_id": "D01-cycle-60",
+            "station_id": "S1",
+            "action": "landing",
+            "start": 62,
+            "end": 63
+          },
+          {
+            "id": "D02-cycle-0-W",
+            "drone_id": "D02",
+            "task_id": "D02-cycle-0",
+            "station_id": "S1",
+            "action": "waiting",
+            "start": 0,
+            "end": 4
+          },
+          {
+            "id": "D02-cycle-0-T",
+            "drone_id": "D02",
+            "task_id": "D02-cycle-0",
+            "station_id": "S1",
+            "action": "takeoff",
+            "start": 4,
+            "end": 5
+          },
+          {
+            "id": "D02-cycle-0-L",
+            "drone_id": "D02",
+            "task_id": "D02-cycle-0",
+            "station_id": "S1",
+            "action": "landing",
+            "start": 5,
+            "end": 6
+          },
+          {
+            "id": "D02-cycle-60-W",
+            "drone_id": "D02",
+            "task_id": "D02-cycle-60",
+            "station_id": "S1",
+            "action": "waiting",
+            "start": 60,
+            "end": 64
+          },
+          {
+            "id": "D02-cycle-60-T",
+            "drone_id": "D02",
+            "task_id": "D02-cycle-60",
+            "station_id": "S1",
+            "action": "takeoff",
+            "start": 64,
+            "end": 65
+          },
+          {
+            "id": "D02-cycle-60-L",
+            "drone_id": "D02",
+            "task_id": "D02-cycle-60",
+            "station_id": "S1",
+            "action": "landing",
+            "start": 65,
+            "end": 66
+          },
+          {
+            "id": "D03-cycle-0-W",
+            "drone_id": "D03",
+            "task_id": "D03-cycle-0",
+            "station_id": "S1",
+            "action": "waiting",
+            "start": 0,
+            "end": 7
+          },
+          {
+            "id": "D03-cycle-0-T",
+            "drone_id": "D03",
+            "task_id": "D03-cycle-0",
+            "station_id": "S1",
+            "action": "takeoff",
+            "start": 7,
+            "end": 8
+          },
+          {
+            "id": "D03-cycle-0-L",
+            "drone_id": "D03",
+            "task_id": "D03-cycle-0",
+            "station_id": "S1",
+            "action": "landing",
+            "start": 8,
+            "end": 9
+          },
+          {
+            "id": "D03-cycle-60-W",
+            "drone_id": "D03",
+            "task_id": "D03-cycle-60",
+            "station_id": "S1",
+            "action": "waiting",
+            "start": 60,
+            "end": 67
+          },
+          {
+            "id": "D03-cycle-60-T",
+            "drone_id": "D03",
+            "task_id": "D03-cycle-60",
+            "station_id": "S1",
+            "action": "takeoff",
+            "start": 67,
+            "end": 68
+          },
+          {
+            "id": "D03-cycle-60-L",
+            "drone_id": "D03",
+            "task_id": "D03-cycle-60",
+            "station_id": "S1",
+            "action": "landing",
+            "start": 68,
+            "end": 69
+          },
+          {
+            "id": "D04-cycle-0-W",
+            "drone_id": "D04",
+            "task_id": "D04-cycle-0",
+            "station_id": "S1",
+            "action": "waiting",
+            "start": 0,
+            "end": 10
+          },
+          {
+            "id": "D04-cycle-0-T",
+            "drone_id": "D04",
+            "task_id": "D04-cycle-0",
+            "station_id": "S1",
+            "action": "takeoff",
+            "start": 10,
+            "end": 11
+          },
+          {
+            "id": "D04-cycle-0-L",
+            "drone_id": "D04",
+            "task_id": "D04-cycle-0",
+            "station_id": "S1",
+            "action": "landing",
+            "start": 11,
+            "end": 12
+          },
+          {
+            "id": "D04-cycle-60-W",
+            "drone_id": "D04",
+            "task_id": "D04-cycle-60",
+            "station_id": "S1",
+            "action": "waiting",
+            "start": 60,
+            "end": 70
+          },
+          {
+            "id": "D04-cycle-60-T",
+            "drone_id": "D04",
+            "task_id": "D04-cycle-60",
+            "station_id": "S1",
+            "action": "takeoff",
+            "start": 70,
+            "end": 71
+          },
+          {
+            "id": "D04-cycle-60-L",
+            "drone_id": "D04",
+            "task_id": "D04-cycle-60",
+            "station_id": "S1",
+            "action": "landing",
+            "start": 71,
+            "end": 72
+          },
+          {
+            "id": "D05-cycle-0-W",
+            "drone_id": "D05",
+            "task_id": "D05-cycle-0",
+            "station_id": "S1",
+            "action": "waiting",
+            "start": 0,
+            "end": 13
+          },
+          {
+            "id": "D05-cycle-0-T",
+            "drone_id": "D05",
+            "task_id": "D05-cycle-0",
+            "station_id": "S1",
+            "action": "takeoff",
+            "start": 13,
+            "end": 14
+          },
+          {
+            "id": "D05-cycle-0-L",
+            "drone_id": "D05",
+            "task_id": "D05-cycle-0",
+            "station_id": "S1",
+            "action": "landing",
+            "start": 14,
+            "end": 15
+          },
+          {
+            "id": "D05-cycle-60-W",
+            "drone_id": "D05",
+            "task_id": "D05-cycle-60",
+            "station_id": "S1",
+            "action": "waiting",
+            "start": 60,
+            "end": 73
+          },
+          {
+            "id": "D05-cycle-60-T",
+            "drone_id": "D05",
+            "task_id": "D05-cycle-60",
+            "station_id": "S1",
+            "action": "takeoff",
+            "start": 73,
+            "end": 74
+          },
+          {
+            "id": "D05-cycle-60-L",
+            "drone_id": "D05",
+            "task_id": "D05-cycle-60",
+            "station_id": "S1",
+            "action": "landing",
+            "start": 74,
+            "end": 75
+          },
+          {
+            "id": "D06-cycle-0-W",
+            "drone_id": "D06",
+            "task_id": "D06-cycle-0",
+            "station_id": "S1",
+            "action": "waiting",
+            "start": 0,
+            "end": 16
+          },
+          {
+            "id": "D06-cycle-0-T",
+            "drone_id": "D06",
+            "task_id": "D06-cycle-0",
+            "station_id": "S1",
+            "action": "takeoff",
+            "start": 16,
+            "end": 17
+          },
+          {
+            "id": "D06-cycle-0-L",
+            "drone_id": "D06",
+            "task_id": "D06-cycle-0",
+            "station_id": "S1",
+            "action": "landing",
+            "start": 17,
+            "end": 18
+          },
+          {
+            "id": "D06-cycle-60-W",
+            "drone_id": "D06",
+            "task_id": "D06-cycle-60",
+            "station_id": "S1",
+            "action": "waiting",
+            "start": 60,
+            "end": 76
+          },
+          {
+            "id": "D06-cycle-60-T",
+            "drone_id": "D06",
+            "task_id": "D06-cycle-60",
+            "station_id": "S1",
+            "action": "takeoff",
+            "start": 76,
+            "end": 77
+          },
+          {
+            "id": "D06-cycle-60-L",
+            "drone_id": "D06",
+            "task_id": "D06-cycle-60",
+            "station_id": "S1",
+            "action": "landing",
+            "start": 77,
+            "end": 78
+          },
+          {
+            "id": "D07-cycle-0-W",
+            "drone_id": "D07",
+            "task_id": "D07-cycle-0",
+            "station_id": "S1",
+            "action": "waiting",
+            "start": 0,
+            "end": 19
+          },
+          {
+            "id": "D07-cycle-0-T",
+            "drone_id": "D07",
+            "task_id": "D07-cycle-0",
+            "station_id": "S1",
+            "action": "takeoff",
+            "start": 19,
+            "end": 20
+          },
+          {
+            "id": "D07-cycle-0-L",
+            "drone_id": "D07",
+            "task_id": "D07-cycle-0",
+            "station_id": "S1",
+            "action": "landing",
+            "start": 20,
+            "end": 21
+          },
+          {
+            "id": "D07-cycle-60-W",
+            "drone_id": "D07",
+            "task_id": "D07-cycle-60",
+            "station_id": "S1",
+            "action": "waiting",
+            "start": 60,
+            "end": 79
+          },
+          {
+            "id": "D07-cycle-60-T",
+            "drone_id": "D07",
+            "task_id": "D07-cycle-60",
+            "station_id": "S1",
+            "action": "takeoff",
+            "start": 79,
+            "end": 80
+          },
+          {
+            "id": "D07-cycle-60-L",
+            "drone_id": "D07",
+            "task_id": "D07-cycle-60",
+            "station_id": "S1",
+            "action": "landing",
+            "start": 80,
+            "end": 81
+          },
+          {
+            "id": "D08-cycle-0-W",
+            "drone_id": "D08",
+            "task_id": "D08-cycle-0",
+            "station_id": "S1",
+            "action": "waiting",
+            "start": 0,
+            "end": 22
+          },
+          {
+            "id": "D08-cycle-0-T",
+            "drone_id": "D08",
+            "task_id": "D08-cycle-0",
+            "station_id": "S1",
+            "action": "takeoff",
+            "start": 22,
+            "end": 23
+          },
+          {
+            "id": "D08-cycle-0-L",
+            "drone_id": "D08",
+            "task_id": "D08-cycle-0",
+            "station_id": "S1",
+            "action": "landing",
+            "start": 23,
+            "end": 24
+          },
+          {
+            "id": "D08-cycle-60-W",
+            "drone_id": "D08",
+            "task_id": "D08-cycle-60",
+            "station_id": "S1",
+            "action": "waiting",
+            "start": 60,
+            "end": 82
+          },
+          {
+            "id": "D08-cycle-60-T",
+            "drone_id": "D08",
+            "task_id": "D08-cycle-60",
+            "station_id": "S1",
+            "action": "takeoff",
+            "start": 82,
+            "end": 83
+          },
+          {
+            "id": "D08-cycle-60-L",
+            "drone_id": "D08",
+            "task_id": "D08-cycle-60",
+            "station_id": "S1",
+            "action": "landing",
+            "start": 83,
+            "end": 84
+          },
+          {
+            "id": "D09-cycle-0-W",
+            "drone_id": "D09",
+            "task_id": "D09-cycle-0",
+            "station_id": "S1",
+            "action": "waiting",
+            "start": 0,
+            "end": 25
+          },
+          {
+            "id": "D09-cycle-0-T",
+            "drone_id": "D09",
+            "task_id": "D09-cycle-0",
+            "station_id": "S1",
+            "action": "takeoff",
+            "start": 25,
+            "end": 26
+          },
+          {
+            "id": "D09-cycle-0-L",
+            "drone_id": "D09",
+            "task_id": "D09-cycle-0",
+            "station_id": "S1",
+            "action": "landing",
+            "start": 26,
+            "end": 27
+          },
+          {
+            "id": "D09-cycle-60-W",
+            "drone_id": "D09",
+            "task_id": "D09-cycle-60",
+            "station_id": "S1",
+            "action": "waiting",
+            "start": 60,
+            "end": 85
+          },
+          {
+            "id": "D09-cycle-60-T",
+            "drone_id": "D09",
+            "task_id": "D09-cycle-60",
+            "station_id": "S1",
+            "action": "takeoff",
+            "start": 85,
+            "end": 86
+          },
+          {
+            "id": "D09-cycle-60-L",
+            "drone_id": "D09",
+            "task_id": "D09-cycle-60",
+            "station_id": "S1",
+            "action": "landing",
+            "start": 86,
+            "end": 87
+          },
+          {
+            "id": "D10-cycle-0-W",
+            "drone_id": "D10",
+            "task_id": "D10-cycle-0",
+            "station_id": "S1",
+            "action": "waiting",
+            "start": 0,
+            "end": 28
+          },
+          {
+            "id": "D10-cycle-0-T",
+            "drone_id": "D10",
+            "task_id": "D10-cycle-0",
+            "station_id": "S1",
+            "action": "takeoff",
+            "start": 28,
+            "end": 29
+          },
+          {
+            "id": "D10-cycle-0-L",
+            "drone_id": "D10",
+            "task_id": "D10-cycle-0",
+            "station_id": "S1",
+            "action": "landing",
+            "start": 29,
+            "end": 30
+          },
+          {
+            "id": "D10-cycle-60-W",
+            "drone_id": "D10",
+            "task_id": "D10-cycle-60",
+            "station_id": "S1",
+            "action": "waiting",
+            "start": 60,
+            "end": 88
+          },
+          {
+            "id": "D10-cycle-60-T",
+            "drone_id": "D10",
+            "task_id": "D10-cycle-60",
+            "station_id": "S1",
+            "action": "takeoff",
+            "start": 88,
+            "end": 89
+          },
+          {
+            "id": "D10-cycle-60-L",
+            "drone_id": "D10",
+            "task_id": "D10-cycle-60",
+            "station_id": "S1",
+            "action": "landing",
+            "start": 89,
+            "end": 90
+          },
+          {
+            "id": "D11-cycle-0-W",
+            "drone_id": "D11",
+            "task_id": "D11-cycle-0",
+            "station_id": "S2",
+            "action": "waiting",
+            "start": 0,
+            "end": 1
+          },
+          {
+            "id": "D11-cycle-0-T",
+            "drone_id": "D11",
+            "task_id": "D11-cycle-0",
+            "station_id": "S2",
+            "action": "takeoff",
+            "start": 1,
+            "end": 2
+          },
+          {
+            "id": "D11-cycle-0-L",
+            "drone_id": "D11",
+            "task_id": "D11-cycle-0",
+            "station_id": "S2",
+            "action": "landing",
+            "start": 2,
+            "end": 3
+          },
+          {
+            "id": "D11-cycle-60-W",
+            "drone_id": "D11",
+            "task_id": "D11-cycle-60",
+            "station_id": "S2",
+            "action": "waiting",
+            "start": 60,
+            "end": 61
+          },
+          {
+            "id": "D11-cycle-60-T",
+            "drone_id": "D11",
+            "task_id": "D11-cycle-60",
+            "station_id": "S2",
+            "action": "takeoff",
+            "start": 61,
+            "end": 62
+          },
+          {
+            "id": "D11-cycle-60-L",
+            "drone_id": "D11",
+            "task_id": "D11-cycle-60",
+            "station_id": "S2",
+            "action": "landing",
+            "start": 62,
+            "end": 63
+          },
+          {
+            "id": "D12-cycle-0-W",
+            "drone_id": "D12",
+            "task_id": "D12-cycle-0",
+            "station_id": "S2",
+            "action": "waiting",
+            "start": 0,
+            "end": 4
+          },
+          {
+            "id": "D12-cycle-0-T",
+            "drone_id": "D12",
+            "task_id": "D12-cycle-0",
+            "station_id": "S2",
+            "action": "takeoff",
+            "start": 4,
+            "end": 5
+          },
+          {
+            "id": "D12-cycle-0-L",
+            "drone_id": "D12",
+            "task_id": "D12-cycle-0",
+            "station_id": "S2",
+            "action": "landing",
+            "start": 5,
+            "end": 6
+          },
+          {
+            "id": "D12-cycle-60-W",
+            "drone_id": "D12",
+            "task_id": "D12-cycle-60",
+            "station_id": "S2",
+            "action": "waiting",
+            "start": 60,
+            "end": 64
+          },
+          {
+            "id": "D12-cycle-60-T",
+            "drone_id": "D12",
+            "task_id": "D12-cycle-60",
+            "station_id": "S2",
+            "action": "takeoff",
+            "start": 64,
+            "end": 65
+          },
+          {
+            "id": "D12-cycle-60-L",
+            "drone_id": "D12",
+            "task_id": "D12-cycle-60",
+            "station_id": "S2",
+            "action": "landing",
+            "start": 65,
+            "end": 66
+          },
+          {
+            "id": "D13-cycle-0-W",
+            "drone_id": "D13",
+            "task_id": "D13-cycle-0",
+            "station_id": "S2",
+            "action": "waiting",
+            "start": 0,
+            "end": 7
+          },
+          {
+            "id": "D13-cycle-0-T",
+            "drone_id": "D13",
+            "task_id": "D13-cycle-0",
+            "station_id": "S2",
+            "action": "takeoff",
+            "start": 7,
+            "end": 8
+          },
+          {
+            "id": "D13-cycle-0-L",
+            "drone_id": "D13",
+            "task_id": "D13-cycle-0",
+            "station_id": "S2",
+            "action": "landing",
+            "start": 8,
+            "end": 9
+          },
+          {
+            "id": "D13-cycle-60-W",
+            "drone_id": "D13",
+            "task_id": "D13-cycle-60",
+            "station_id": "S2",
+            "action": "waiting",
+            "start": 60,
+            "end": 67
+          },
+          {
+            "id": "D13-cycle-60-T",
+            "drone_id": "D13",
+            "task_id": "D13-cycle-60",
+            "station_id": "S2",
+            "action": "takeoff",
+            "start": 67,
+            "end": 68
+          },
+          {
+            "id": "D13-cycle-60-L",
+            "drone_id": "D13",
+            "task_id": "D13-cycle-60",
+            "station_id": "S2",
+            "action": "landing",
+            "start": 68,
+            "end": 69
+          },
+          {
+            "id": "D14-cycle-0-W",
+            "drone_id": "D14",
+            "task_id": "D14-cycle-0",
+            "station_id": "S2",
+            "action": "waiting",
+            "start": 0,
+            "end": 10
+          },
+          {
+            "id": "D14-cycle-0-T",
+            "drone_id": "D14",
+            "task_id": "D14-cycle-0",
+            "station_id": "S2",
+            "action": "takeoff",
+            "start": 10,
+            "end": 11
+          },
+          {
+            "id": "D14-cycle-0-L",
+            "drone_id": "D14",
+            "task_id": "D14-cycle-0",
+            "station_id": "S2",
+            "action": "landing",
+            "start": 11,
+            "end": 12
+          },
+          {
+            "id": "D14-cycle-60-W",
+            "drone_id": "D14",
+            "task_id": "D14-cycle-60",
+            "station_id": "S2",
+            "action": "waiting",
+            "start": 60,
+            "end": 70
+          },
+          {
+            "id": "D14-cycle-60-T",
+            "drone_id": "D14",
+            "task_id": "D14-cycle-60",
+            "station_id": "S2",
+            "action": "takeoff",
+            "start": 70,
+            "end": 71
+          },
+          {
+            "id": "D14-cycle-60-L",
+            "drone_id": "D14",
+            "task_id": "D14-cycle-60",
+            "station_id": "S2",
+            "action": "landing",
+            "start": 71,
+            "end": 72
+          },
+          {
+            "id": "D15-cycle-0-W",
+            "drone_id": "D15",
+            "task_id": "D15-cycle-0",
+            "station_id": "S2",
+            "action": "waiting",
+            "start": 0,
+            "end": 13
+          },
+          {
+            "id": "D15-cycle-0-T",
+            "drone_id": "D15",
+            "task_id": "D15-cycle-0",
+            "station_id": "S2",
+            "action": "takeoff",
+            "start": 13,
+            "end": 14
+          },
+          {
+            "id": "D15-cycle-0-L",
+            "drone_id": "D15",
+            "task_id": "D15-cycle-0",
+            "station_id": "S2",
+            "action": "landing",
+            "start": 14,
+            "end": 15
+          },
+          {
+            "id": "D15-cycle-60-W",
+            "drone_id": "D15",
+            "task_id": "D15-cycle-60",
+            "station_id": "S2",
+            "action": "waiting",
+            "start": 60,
+            "end": 73
+          },
+          {
+            "id": "D15-cycle-60-T",
+            "drone_id": "D15",
+            "task_id": "D15-cycle-60",
+            "station_id": "S2",
+            "action": "takeoff",
+            "start": 73,
+            "end": 74
+          },
+          {
+            "id": "D15-cycle-60-L",
+            "drone_id": "D15",
+            "task_id": "D15-cycle-60",
+            "station_id": "S2",
+            "action": "landing",
+            "start": 74,
+            "end": 75
+          },
+          {
+            "id": "D16-cycle-0-W",
+            "drone_id": "D16",
+            "task_id": "D16-cycle-0",
+            "station_id": "S2",
+            "action": "waiting",
+            "start": 0,
+            "end": 16
+          },
+          {
+            "id": "D16-cycle-0-T",
+            "drone_id": "D16",
+            "task_id": "D16-cycle-0",
+            "station_id": "S2",
+            "action": "takeoff",
+            "start": 16,
+            "end": 17
+          },
+          {
+            "id": "D16-cycle-0-L",
+            "drone_id": "D16",
+            "task_id": "D16-cycle-0",
+            "station_id": "S2",
+            "action": "landing",
+            "start": 17,
+            "end": 18
+          },
+          {
+            "id": "D16-cycle-60-W",
+            "drone_id": "D16",
+            "task_id": "D16-cycle-60",
+            "station_id": "S2",
+            "action": "waiting",
+            "start": 60,
+            "end": 76
+          },
+          {
+            "id": "D16-cycle-60-T",
+            "drone_id": "D16",
+            "task_id": "D16-cycle-60",
+            "station_id": "S2",
+            "action": "takeoff",
+            "start": 76,
+            "end": 77
+          },
+          {
+            "id": "D16-cycle-60-L",
+            "drone_id": "D16",
+            "task_id": "D16-cycle-60",
+            "station_id": "S2",
+            "action": "landing",
+            "start": 77,
+            "end": 78
+          },
+          {
+            "id": "D17-cycle-0-W",
+            "drone_id": "D17",
+            "task_id": "D17-cycle-0",
+            "station_id": "S2",
+            "action": "waiting",
+            "start": 0,
+            "end": 19
+          },
+          {
+            "id": "D17-cycle-0-T",
+            "drone_id": "D17",
+            "task_id": "D17-cycle-0",
+            "station_id": "S2",
+            "action": "takeoff",
+            "start": 19,
+            "end": 20
+          },
+          {
+            "id": "D17-cycle-0-L",
+            "drone_id": "D17",
+            "task_id": "D17-cycle-0",
+            "station_id": "S2",
+            "action": "landing",
+            "start": 20,
+            "end": 21
+          },
+          {
+            "id": "D17-cycle-60-W",
+            "drone_id": "D17",
+            "task_id": "D17-cycle-60",
+            "station_id": "S2",
+            "action": "waiting",
+            "start": 60,
+            "end": 79
+          },
+          {
+            "id": "D17-cycle-60-T",
+            "drone_id": "D17",
+            "task_id": "D17-cycle-60",
+            "station_id": "S2",
+            "action": "takeoff",
+            "start": 79,
+            "end": 80
+          },
+          {
+            "id": "D17-cycle-60-L",
+            "drone_id": "D17",
+            "task_id": "D17-cycle-60",
+            "station_id": "S2",
+            "action": "landing",
+            "start": 80,
+            "end": 81
+          },
+          {
+            "id": "D18-cycle-0-W",
+            "drone_id": "D18",
+            "task_id": "D18-cycle-0",
+            "station_id": "S2",
+            "action": "waiting",
+            "start": 0,
+            "end": 22
+          },
+          {
+            "id": "D18-cycle-0-T",
+            "drone_id": "D18",
+            "task_id": "D18-cycle-0",
+            "station_id": "S2",
+            "action": "takeoff",
+            "start": 22,
+            "end": 23
+          },
+          {
+            "id": "D18-cycle-0-L",
+            "drone_id": "D18",
+            "task_id": "D18-cycle-0",
+            "station_id": "S2",
+            "action": "landing",
+            "start": 23,
+            "end": 24
+          },
+          {
+            "id": "D18-cycle-60-W",
+            "drone_id": "D18",
+            "task_id": "D18-cycle-60",
+            "station_id": "S2",
+            "action": "waiting",
+            "start": 60,
+            "end": 82
+          },
+          {
+            "id": "D18-cycle-60-T",
+            "drone_id": "D18",
+            "task_id": "D18-cycle-60",
+            "station_id": "S2",
+            "action": "takeoff",
+            "start": 82,
+            "end": 83
+          },
+          {
+            "id": "D18-cycle-60-L",
+            "drone_id": "D18",
+            "task_id": "D18-cycle-60",
+            "station_id": "S2",
+            "action": "landing",
+            "start": 83,
+            "end": 84
+          },
+          {
+            "id": "D19-cycle-0-W",
+            "drone_id": "D19",
+            "task_id": "D19-cycle-0",
+            "station_id": "S2",
+            "action": "waiting",
+            "start": 0,
+            "end": 25
+          },
+          {
+            "id": "D19-cycle-0-T",
+            "drone_id": "D19",
+            "task_id": "D19-cycle-0",
+            "station_id": "S2",
+            "action": "takeoff",
+            "start": 25,
+            "end": 26
+          },
+          {
+            "id": "D19-cycle-0-L",
+            "drone_id": "D19",
+            "task_id": "D19-cycle-0",
+            "station_id": "S2",
+            "action": "landing",
+            "start": 26,
+            "end": 27
+          },
+          {
+            "id": "D19-cycle-60-W",
+            "drone_id": "D19",
+            "task_id": "D19-cycle-60",
+            "station_id": "S2",
+            "action": "waiting",
+            "start": 60,
+            "end": 85
+          },
+          {
+            "id": "D19-cycle-60-T",
+            "drone_id": "D19",
+            "task_id": "D19-cycle-60",
+            "station_id": "S2",
+            "action": "takeoff",
+            "start": 85,
+            "end": 86
+          },
+          {
+            "id": "D19-cycle-60-L",
+            "drone_id": "D19",
+            "task_id": "D19-cycle-60",
+            "station_id": "S2",
+            "action": "landing",
+            "start": 86,
+            "end": 87
+          },
+          {
+            "id": "D20-cycle-0-W",
+            "drone_id": "D20",
+            "task_id": "D20-cycle-0",
+            "station_id": "S2",
+            "action": "waiting",
+            "start": 0,
+            "end": 28
+          },
+          {
+            "id": "D20-cycle-0-T",
+            "drone_id": "D20",
+            "task_id": "D20-cycle-0",
+            "station_id": "S2",
+            "action": "takeoff",
+            "start": 28,
+            "end": 29
+          },
+          {
+            "id": "D20-cycle-0-L",
+            "drone_id": "D20",
+            "task_id": "D20-cycle-0",
+            "station_id": "S2",
+            "action": "landing",
+            "start": 29,
+            "end": 30
+          },
+          {
+            "id": "D20-cycle-60-W",
+            "drone_id": "D20",
+            "task_id": "D20-cycle-60",
+            "station_id": "S2",
+            "action": "waiting",
+            "start": 60,
+            "end": 88
+          },
+          {
+            "id": "D20-cycle-60-T",
+            "drone_id": "D20",
+            "task_id": "D20-cycle-60",
+            "station_id": "S2",
+            "action": "takeoff",
+            "start": 88,
+            "end": 89
+          },
+          {
+            "id": "D20-cycle-60-L",
+            "drone_id": "D20",
+            "task_id": "D20-cycle-60",
+            "station_id": "S2",
+            "action": "landing",
+            "start": 89,
+            "end": 90
+          }
+        ]
+      },
+      "expected_status": "PASS",
+      "manual_reason": "20 drones / 40 tasks / 120 reservations. Each station W peak 10; shared PAD windows are disjoint.",
+      "expected_capacity_witness": null
+    },
+    {
+      "id": "K-before",
+      "document": {
+        "format": "mozi-resource-research-v1",
+        "source": {
+          "kind": "SYNTHETIC_MODEL_ASSUMPTION",
+          "trust": "DECLARED_FOR_TEST_ONLY",
+          "reference": "hand-authored-task26-K-before"
+        },
+        "window": {
+          "start": 0,
+          "end": 150,
+          "unit": "simulation_seconds"
+        },
+        "inventory_complete": true,
+        "reservations_complete": true,
+        "cross_station_rule": "explicitly_independent",
+        "same_drone_rule": "exclusive_all_occupations",
+        "stations": [
+          {
+            "id": "S",
+            "pools": {
+              "T": 1,
+              "L": 1,
+              "W": 2,
+              "C": 2,
+              "PAD": 1
+            },
+            "action_claims": {
+              "takeoff": [
+                {
+                  "pool_id": "T",
+                  "units": 1
+                },
+                {
+                  "pool_id": "PAD",
+                  "units": 1
+                }
+              ],
+              "landing": [
+                {
+                  "pool_id": "L",
+                  "units": 1
+                },
+                {
+                  "pool_id": "PAD",
+                  "units": 1
+                }
+              ],
+              "waiting": [
+                {
+                  "pool_id": "W",
+                  "units": 1
+                }
+              ],
+              "charging": [
+                {
+                  "pool_id": "C",
+                  "units": 1
+                }
+              ]
+            },
+            "action_relationships": [
+              {
+                "a": "takeoff",
+                "b": "landing",
+                "mode": "shared",
+                "shared_pool_ids": [
+                  "PAD"
+                ]
+              },
+              {
+                "a": "takeoff",
+                "b": "waiting",
+                "mode": "independent",
+                "shared_pool_ids": []
+              },
+              {
+                "a": "takeoff",
+                "b": "charging",
+                "mode": "independent",
+                "shared_pool_ids": []
+              },
+              {
+                "a": "landing",
+                "b": "waiting",
+                "mode": "independent",
+                "shared_pool_ids": []
+              },
+              {
+                "a": "landing",
+                "b": "charging",
+                "mode": "independent",
+                "shared_pool_ids": []
+              },
+              {
+                "a": "waiting",
+                "b": "charging",
+                "mode": "independent",
+                "shared_pool_ids": []
+              }
+            ]
+          }
+        ],
+        "required_activities": [
+          {
+            "id": "W1",
+            "drone_id": "A",
+            "task_id": "T1",
+            "station_id": "S",
+            "action": "waiting",
+            "start": 0,
+            "end": 10
+          },
+          {
+            "id": "T1",
+            "drone_id": "A",
+            "task_id": "T1",
+            "station_id": "S",
+            "action": "takeoff",
+            "start": 10,
+            "end": 11
+          },
+          {
+            "id": "L1",
+            "drone_id": "A",
+            "task_id": "T1",
+            "station_id": "S",
+            "action": "landing",
+            "start": 11,
+            "end": 12
+          },
+          {
+            "id": "W2",
+            "drone_id": "A",
+            "task_id": "T2",
+            "station_id": "S",
+            "action": "waiting",
+            "start": 12,
+            "end": 13
+          },
+          {
+            "id": "T2",
+            "drone_id": "A",
+            "task_id": "T2",
+            "station_id": "S",
+            "action": "takeoff",
+            "start": 13,
+            "end": 14
+          },
+          {
+            "id": "L2",
+            "drone_id": "A",
+            "task_id": "T2",
+            "station_id": "S",
+            "action": "landing",
+            "start": 14,
+            "end": 15
+          }
+        ],
+        "reservations": [
+          {
+            "id": "W1",
+            "drone_id": "A",
+            "task_id": "T1",
+            "station_id": "S",
+            "action": "waiting",
+            "start": 0,
+            "end": 10
+          },
+          {
+            "id": "T1",
+            "drone_id": "A",
+            "task_id": "T1",
+            "station_id": "S",
+            "action": "takeoff",
+            "start": 10,
+            "end": 11
+          },
+          {
+            "id": "L1",
+            "drone_id": "A",
+            "task_id": "T1",
+            "station_id": "S",
+            "action": "landing",
+            "start": 11,
+            "end": 12
+          },
+          {
+            "id": "W2",
+            "drone_id": "A",
+            "task_id": "T2",
+            "station_id": "S",
+            "action": "waiting",
+            "start": 12,
+            "end": 13
+          },
+          {
+            "id": "T2",
+            "drone_id": "A",
+            "task_id": "T2",
+            "station_id": "S",
+            "action": "takeoff",
+            "start": 13,
+            "end": 14
+          },
+          {
+            "id": "L2",
+            "drone_id": "A",
+            "task_id": "T2",
+            "station_id": "S",
+            "action": "landing",
+            "start": 14,
+            "end": 15
+          }
+        ]
+      },
+      "expected_status": "PASS",
+      "manual_reason": "A completes task-1 station occupations before task-2 occupations.",
+      "expected_capacity_witness": null
+    },
+    {
+      "id": "K-after",
+      "document": {
+        "format": "mozi-resource-research-v1",
+        "source": {
+          "kind": "SYNTHETIC_MODEL_ASSUMPTION",
+          "trust": "DECLARED_FOR_TEST_ONLY",
+          "reference": "hand-authored-task26-K-after"
+        },
+        "window": {
+          "start": 0,
+          "end": 150,
+          "unit": "simulation_seconds"
+        },
+        "inventory_complete": true,
+        "reservations_complete": true,
+        "cross_station_rule": "explicitly_independent",
+        "same_drone_rule": "exclusive_all_occupations",
+        "stations": [
+          {
+            "id": "S",
+            "pools": {
+              "T": 1,
+              "L": 1,
+              "W": 2,
+              "C": 2,
+              "PAD": 1
+            },
+            "action_claims": {
+              "takeoff": [
+                {
+                  "pool_id": "T",
+                  "units": 1
+                },
+                {
+                  "pool_id": "PAD",
+                  "units": 1
+                }
+              ],
+              "landing": [
+                {
+                  "pool_id": "L",
+                  "units": 1
+                },
+                {
+                  "pool_id": "PAD",
+                  "units": 1
+                }
+              ],
+              "waiting": [
+                {
+                  "pool_id": "W",
+                  "units": 1
+                }
+              ],
+              "charging": [
+                {
+                  "pool_id": "C",
+                  "units": 1
+                }
+              ]
+            },
+            "action_relationships": [
+              {
+                "a": "takeoff",
+                "b": "landing",
+                "mode": "shared",
+                "shared_pool_ids": [
+                  "PAD"
+                ]
+              },
+              {
+                "a": "takeoff",
+                "b": "waiting",
+                "mode": "independent",
+                "shared_pool_ids": []
+              },
+              {
+                "a": "takeoff",
+                "b": "charging",
+                "mode": "independent",
+                "shared_pool_ids": []
+              },
+              {
+                "a": "landing",
+                "b": "waiting",
+                "mode": "independent",
+                "shared_pool_ids": []
+              },
+              {
+                "a": "landing",
+                "b": "charging",
+                "mode": "independent",
+                "shared_pool_ids": []
+              },
+              {
+                "a": "waiting",
+                "b": "charging",
+                "mode": "independent",
+                "shared_pool_ids": []
+              }
+            ]
+          }
+        ],
+        "required_activities": [
+          {
+            "id": "W1",
+            "drone_id": "A",
+            "task_id": "T1",
+            "station_id": "S",
+            "action": "waiting",
+            "start": 0,
+            "end": 12
+          },
+          {
+            "id": "T1",
+            "drone_id": "A",
+            "task_id": "T1",
+            "station_id": "S",
+            "action": "takeoff",
+            "start": 12,
+            "end": 13
+          },
+          {
+            "id": "L1",
+            "drone_id": "A",
+            "task_id": "T1",
+            "station_id": "S",
+            "action": "landing",
+            "start": 13,
+            "end": 14
+          },
+          {
+            "id": "W2",
+            "drone_id": "A",
+            "task_id": "T2",
+            "station_id": "S",
+            "action": "waiting",
+            "start": 12,
+            "end": 13
+          },
+          {
+            "id": "T2",
+            "drone_id": "A",
+            "task_id": "T2",
+            "station_id": "S",
+            "action": "takeoff",
+            "start": 13,
+            "end": 14
+          },
+          {
+            "id": "L2",
+            "drone_id": "A",
+            "task_id": "T2",
+            "station_id": "S",
+            "action": "landing",
+            "start": 14,
+            "end": 15
+          }
+        ],
+        "reservations": [
+          {
+            "id": "W1",
+            "drone_id": "A",
+            "task_id": "T1",
+            "station_id": "S",
+            "action": "waiting",
+            "start": 0,
+            "end": 12
+          },
+          {
+            "id": "T1",
+            "drone_id": "A",
+            "task_id": "T1",
+            "station_id": "S",
+            "action": "takeoff",
+            "start": 12,
+            "end": 13
+          },
+          {
+            "id": "L1",
+            "drone_id": "A",
+            "task_id": "T1",
+            "station_id": "S",
+            "action": "landing",
+            "start": 13,
+            "end": 14
+          },
+          {
+            "id": "W2",
+            "drone_id": "A",
+            "task_id": "T2",
+            "station_id": "S",
+            "action": "waiting",
+            "start": 12,
+            "end": 13
+          },
+          {
+            "id": "T2",
+            "drone_id": "A",
+            "task_id": "T2",
+            "station_id": "S",
+            "action": "takeoff",
+            "start": 13,
+            "end": 14
+          },
+          {
+            "id": "L2",
+            "drone_id": "A",
+            "task_id": "T2",
+            "station_id": "S",
+            "action": "landing",
+            "start": 14,
+            "end": 15
+          }
+        ]
+      },
+      "expected_status": "FAIL",
+      "manual_reason": "First task shifts 2s; unchanged next takeoff competes with first landing on [13,14), and the drone is double-booked.",
+      "expected_capacity_witness": {
+        "station_id": "S",
+        "pool_id": "PAD",
+        "start": 13,
+        "end": 14,
+        "occupied_units": 2,
+        "capacity_units": 1
+      }
+    },
+    {
+      "id": "L",
+      "document": {
+        "format": "mozi-resource-research-v1",
+        "source": {
+          "kind": "SYNTHETIC_MODEL_ASSUMPTION",
+          "trust": "DECLARED_FOR_TEST_ONLY",
+          "reference": "hand-authored-task26-L"
+        },
+        "window": {
+          "start": 0,
+          "end": 150,
+          "unit": "simulation_seconds"
+        },
+        "inventory_complete": true,
+        "reservations_complete": true,
+        "cross_station_rule": "explicitly_independent",
+        "same_drone_rule": "exclusive_all_occupations",
+        "stations": [
+          {
+            "id": "S-A",
+            "pools": {
+              "T": 1,
+              "L": 1,
+              "W": 1,
+              "C": 2,
+              "PAD": 1
+            },
+            "action_claims": {
+              "takeoff": [
+                {
+                  "pool_id": "T",
+                  "units": 1
+                },
+                {
+                  "pool_id": "PAD",
+                  "units": 1
+                }
+              ],
+              "landing": [
+                {
+                  "pool_id": "L",
+                  "units": 1
+                },
+                {
+                  "pool_id": "PAD",
+                  "units": 1
+                }
+              ],
+              "waiting": [
+                {
+                  "pool_id": "W",
+                  "units": 1
+                }
+              ],
+              "charging": [
+                {
+                  "pool_id": "C",
+                  "units": 1
+                }
+              ]
+            },
+            "action_relationships": [
+              {
+                "a": "takeoff",
+                "b": "landing",
+                "mode": "shared",
+                "shared_pool_ids": [
+                  "PAD"
+                ]
+              },
+              {
+                "a": "takeoff",
+                "b": "waiting",
+                "mode": "independent",
+                "shared_pool_ids": []
+              },
+              {
+                "a": "takeoff",
+                "b": "charging",
+                "mode": "independent",
+                "shared_pool_ids": []
+              },
+              {
+                "a": "landing",
+                "b": "waiting",
+                "mode": "independent",
+                "shared_pool_ids": []
+              },
+              {
+                "a": "landing",
+                "b": "charging",
+                "mode": "independent",
+                "shared_pool_ids": []
+              },
+              {
+                "a": "waiting",
+                "b": "charging",
+                "mode": "independent",
+                "shared_pool_ids": []
+              }
+            ]
+          },
+          {
+            "id": "S-B",
+            "pools": {
+              "T": 1,
+              "L": 1,
+              "W": 1,
+              "C": 2,
+              "PAD": 1
+            },
+            "action_claims": {
+              "takeoff": [
+                {
+                  "pool_id": "T",
+                  "units": 1
+                },
+                {
+                  "pool_id": "PAD",
+                  "units": 1
+                }
+              ],
+              "landing": [
+                {
+                  "pool_id": "L",
+                  "units": 1
+                },
+                {
+                  "pool_id": "PAD",
+                  "units": 1
+                }
+              ],
+              "waiting": [
+                {
+                  "pool_id": "W",
+                  "units": 1
+                }
+              ],
+              "charging": [
+                {
+                  "pool_id": "C",
+                  "units": 1
+                }
+              ]
+            },
+            "action_relationships": [
+              {
+                "a": "takeoff",
+                "b": "landing",
+                "mode": "shared",
+                "shared_pool_ids": [
+                  "PAD"
+                ]
+              },
+              {
+                "a": "takeoff",
+                "b": "waiting",
+                "mode": "independent",
+                "shared_pool_ids": []
+              },
+              {
+                "a": "takeoff",
+                "b": "charging",
+                "mode": "independent",
+                "shared_pool_ids": []
+              },
+              {
+                "a": "landing",
+                "b": "waiting",
+                "mode": "independent",
+                "shared_pool_ids": []
+              },
+              {
+                "a": "landing",
+                "b": "charging",
+                "mode": "independent",
+                "shared_pool_ids": []
+              },
+              {
+                "a": "waiting",
+                "b": "charging",
+                "mode": "independent",
+                "shared_pool_ids": []
+              }
+            ]
+          }
+        ],
+        "required_activities": [
+          {
+            "id": "WA",
+            "drone_id": "A",
+            "task_id": "task-A",
+            "station_id": "S-A",
+            "action": "waiting",
+            "start": 0,
+            "end": 42
+          },
+          {
+            "id": "TA",
+            "drone_id": "A",
+            "task_id": "task-A",
+            "station_id": "S-A",
+            "action": "takeoff",
+            "start": 42,
+            "end": 43
+          },
+          {
+            "id": "LA",
+            "drone_id": "A",
+            "task_id": "task-A",
+            "station_id": "S-A",
+            "action": "landing",
+            "start": 112.0,
+            "end": 113.0
+          },
+          {
+            "id": "POST-WA",
+            "drone_id": "A",
+            "task_id": "task-A",
+            "station_id": "S-A",
+            "action": "waiting",
+            "start": 113.0,
+            "end": 150
+          },
+          {
+            "id": "WB",
+            "drone_id": "B",
+            "task_id": "task-B",
+            "station_id": "S-B",
+            "action": "waiting",
+            "start": 0,
+            "end": 40.0
+          },
+          {
+            "id": "TB",
+            "drone_id": "B",
+            "task_id": "task-B",
+            "station_id": "S-B",
+            "action": "takeoff",
+            "start": 40.0,
+            "end": 41.0
+          },
+          {
+            "id": "LB",
+            "drone_id": "B",
+            "task_id": "task-B",
+            "station_id": "S-B",
+            "action": "landing",
+            "start": 110.0,
+            "end": 111.0
+          },
+          {
+            "id": "POST-WB",
+            "drone_id": "B",
+            "task_id": "task-B",
+            "station_id": "S-B",
+            "action": "waiting",
+            "start": 111.0,
+            "end": 150
+          }
+        ],
+        "reservations": [
+          {
+            "id": "WA",
+            "drone_id": "A",
+            "task_id": "task-A",
+            "station_id": "S-A",
+            "action": "waiting",
+            "start": 0,
+            "end": 42
+          },
+          {
+            "id": "TA",
+            "drone_id": "A",
+            "task_id": "task-A",
+            "station_id": "S-A",
+            "action": "takeoff",
+            "start": 42,
+            "end": 43
+          },
+          {
+            "id": "LA",
+            "drone_id": "A",
+            "task_id": "task-A",
+            "station_id": "S-A",
+            "action": "landing",
+            "start": 112.0,
+            "end": 113.0
+          },
+          {
+            "id": "POST-WA",
+            "drone_id": "A",
+            "task_id": "task-A",
+            "station_id": "S-A",
+            "action": "waiting",
+            "start": 113.0,
+            "end": 150
+          },
+          {
+            "id": "WB",
+            "drone_id": "B",
+            "task_id": "task-B",
+            "station_id": "S-B",
+            "action": "waiting",
+            "start": 0,
+            "end": 40.0
+          },
+          {
+            "id": "TB",
+            "drone_id": "B",
+            "task_id": "task-B",
+            "station_id": "S-B",
+            "action": "takeoff",
+            "start": 40.0,
+            "end": 41.0
+          },
+          {
+            "id": "LB",
+            "drone_id": "B",
+            "task_id": "task-B",
+            "station_id": "S-B",
+            "action": "landing",
+            "start": 110.0,
+            "end": 111.0
+          },
+          {
+            "id": "POST-WB",
+            "drone_id": "B",
+            "task_id": "task-B",
+            "station_id": "S-B",
+            "action": "waiting",
+            "start": 111.0,
+            "end": 150
+          }
+        ],
+        "candidate_binding": {
+          "study_id": "9c9078ee13f4f199fb216d4c3614301d5e4dd1e110e5090a18468e17efa1de8c",
+          "source_kind": "PRIOR_SYNTHETIC_TEST_ONLY",
+          "source_file": "logs\\stage3-1-2-20261028-01\\validated-results\\on_time-input.json",
+          "source_file_sha256": "4e771dcd5d226997df0a645e757b5c97806c4f465466964d6987de6424f2952c"
+        }
+      },
+      "expected_status": "PASS",
+      "manual_reason": "Declared 1s occupations: A W[0,42),T[42,43),L[112,113),W[113,150); B W[0,40),T[40,41),L[110,111),W[111,150). This fixture first moves at 40; legacy job.start 10 is not a physical takeoff interval.",
+      "expected_capacity_witness": null
+    },
+    {
+      "id": "M",
+      "document": {
+        "format": "mozi-resource-research-v1",
+        "source": {
+          "kind": "SYNTHETIC_MODEL_ASSUMPTION",
+          "trust": "DECLARED_FOR_TEST_ONLY",
+          "reference": "hand-authored-task26-M"
+        },
+        "window": {
+          "start": 0,
+          "end": 150,
+          "unit": "simulation_seconds"
+        },
+        "inventory_complete": true,
+        "reservations_complete": true,
+        "cross_station_rule": "explicitly_independent",
+        "same_drone_rule": "exclusive_all_occupations",
+        "stations": [
+          {
+            "id": "S",
+            "pools": {
+              "T": 1,
+              "L": 1,
+              "W": 2,
+              "C": 2
+            },
+            "action_claims": {
+              "takeoff": [
+                {
+                  "pool_id": "T",
+                  "units": 1
+                }
+              ],
+              "landing": [
+                {
+                  "pool_id": "L",
+                  "units": 1
+                }
+              ],
+              "waiting": [
+                {
+                  "pool_id": "W",
+                  "units": 1
+                }
+              ],
+              "charging": [
+                {
+                  "pool_id": "C",
+                  "units": 1
+                }
+              ]
+            },
+            "action_relationships": [
+              {
+                "a": "takeoff",
+                "b": "landing",
+                "mode": "independent",
+                "shared_pool_ids": []
+              },
+              {
+                "a": "takeoff",
+                "b": "waiting",
+                "mode": "independent",
+                "shared_pool_ids": []
+              },
+              {
+                "a": "takeoff",
+                "b": "charging",
+                "mode": "independent",
+                "shared_pool_ids": []
+              },
+              {
+                "a": "landing",
+                "b": "waiting",
+                "mode": "independent",
+                "shared_pool_ids": []
+              },
+              {
+                "a": "landing",
+                "b": "charging",
+                "mode": "independent",
+                "shared_pool_ids": []
+              },
+              {
+                "a": "waiting",
+                "b": "charging",
+                "mode": "independent",
+                "shared_pool_ids": []
+              }
+            ]
+          }
+        ],
+        "required_activities": [
+          {
+            "id": "WA",
+            "drone_id": "A",
+            "task_id": "task-A",
+            "station_id": "S",
+            "action": "waiting",
+            "start": 0,
+            "end": 2
+          },
+          {
+            "id": "CA",
+            "drone_id": "A",
+            "task_id": "task-A",
+            "station_id": "S",
+            "action": "charging",
+            "start": 1,
+            "end": 3
+          }
+        ],
+        "reservations": [
+          {
+            "id": "WA",
+            "drone_id": "A",
+            "task_id": "task-A",
+            "station_id": "S",
+            "action": "waiting",
+            "start": 0,
+            "end": 2
+          },
+          {
+            "id": "CA",
+            "drone_id": "A",
+            "task_id": "task-A",
+            "station_id": "S",
+            "action": "charging",
+            "start": 1,
+            "end": 3
+          }
+        ]
+      },
+      "expected_status": "FAIL",
+      "manual_reason": "Pools each fit, but one drone cannot be in exclusive waiting and charging states on [1,2).",
+      "expected_capacity_witness": null
+    },
+    {
+      "id": "N",
+      "document": {
+        "format": "mozi-resource-research-v1",
+        "source": {
+          "kind": "REAL_HISTORY",
+          "trust": "DECLARED_FOR_TEST_ONLY",
+          "reference": "hand-authored-task26-N"
+        },
+        "window": {
+          "start": 0,
+          "end": 150,
+          "unit": "simulation_seconds"
+        },
+        "inventory_complete": true,
+        "reservations_complete": true,
+        "cross_station_rule": "explicitly_independent",
+        "same_drone_rule": "exclusive_all_occupations",
+        "stations": [
+          {
+            "id": "S",
+            "pools": {
+              "T": 1,
+              "L": 1,
+              "W": 2,
+              "C": 2
+            },
+            "action_claims": {
+              "takeoff": [
+                {
+                  "pool_id": "T",
+                  "units": 1
+                }
+              ],
+              "landing": [
+                {
+                  "pool_id": "L",
+                  "units": 1
+                }
+              ],
+              "waiting": [
+                {
+                  "pool_id": "W",
+                  "units": 1
+                }
+              ],
+              "charging": [
+                {
+                  "pool_id": "C",
+                  "units": 1
+                }
+              ]
+            },
+            "action_relationships": [
+              {
+                "a": "takeoff",
+                "b": "landing",
+                "mode": "independent",
+                "shared_pool_ids": []
+              },
+              {
+                "a": "takeoff",
+                "b": "waiting",
+                "mode": "independent",
+                "shared_pool_ids": []
+              },
+              {
+                "a": "takeoff",
+                "b": "charging",
+                "mode": "independent",
+                "shared_pool_ids": []
+              },
+              {
+                "a": "landing",
+                "b": "waiting",
+                "mode": "independent",
+                "shared_pool_ids": []
+              },
+              {
+                "a": "landing",
+                "b": "charging",
+                "mode": "independent",
+                "shared_pool_ids": []
+              },
+              {
+                "a": "waiting",
+                "b": "charging",
+                "mode": "independent",
+                "shared_pool_ids": []
+              }
+            ]
+          }
+        ],
+        "required_activities": [
+          {
+            "id": "TA",
+            "drone_id": "A",
+            "task_id": "task-A",
+            "station_id": "S",
+            "action": "takeoff",
+            "start": 0,
+            "end": 1
+          }
+        ],
+        "reservations": [
+          {
+            "id": "TA",
+            "drone_id": "A",
+            "task_id": "task-A",
+            "station_id": "S",
+            "action": "takeoff",
+            "start": 0,
+            "end": 1
+          }
+        ]
+      },
+      "expected_status": "UNVERIFIED",
+      "manual_reason": "Toy capacity declarations do not promote real history to a proven resource plan.",
+      "expected_capacity_witness": null
+    },
+    {
+      "id": "P",
+      "document": {
+        "format": "mozi-resource-research-v1",
+        "source": {
+          "kind": "SYNTHETIC_MODEL_ASSUMPTION",
+          "trust": "DECLARED_FOR_TEST_ONLY",
+          "reference": "hand-authored-task26-P"
+        },
+        "window": {
+          "start": 0,
+          "end": 150,
+          "unit": "simulation_seconds"
+        },
+        "inventory_complete": true,
+        "reservations_complete": true,
+        "cross_station_rule": "explicitly_independent",
+        "same_drone_rule": "exclusive_all_occupations",
+        "stations": [
+          {
+            "id": "S",
+            "pools": {
+              "T": 1,
+              "L": 1,
+              "W": 2,
+              "C": 2,
+              "GROUND": 1
+            },
+            "action_claims": {
+              "takeoff": [
+                {
+                  "pool_id": "T",
+                  "units": 1
+                }
+              ],
+              "landing": [
+                {
+                  "pool_id": "L",
+                  "units": 1
+                }
+              ],
+              "waiting": [
+                {
+                  "pool_id": "W",
+                  "units": 1
+                },
+                {
+                  "pool_id": "GROUND",
+                  "units": 1
+                }
+              ],
+              "charging": [
+                {
+                  "pool_id": "C",
+                  "units": 1
+                },
+                {
+                  "pool_id": "GROUND",
+                  "units": 1
+                }
+              ]
+            },
+            "action_relationships": [
+              {
+                "a": "takeoff",
+                "b": "landing",
+                "mode": "independent",
+                "shared_pool_ids": []
+              },
+              {
+                "a": "takeoff",
+                "b": "waiting",
+                "mode": "independent",
+                "shared_pool_ids": []
+              },
+              {
+                "a": "takeoff",
+                "b": "charging",
+                "mode": "independent",
+                "shared_pool_ids": []
+              },
+              {
+                "a": "landing",
+                "b": "waiting",
+                "mode": "independent",
+                "shared_pool_ids": []
+              },
+              {
+                "a": "landing",
+                "b": "charging",
+                "mode": "independent",
+                "shared_pool_ids": []
+              },
+              {
+                "a": "waiting",
+                "b": "charging",
+                "mode": "shared",
+                "shared_pool_ids": [
+                  "GROUND"
+                ]
+              }
+            ]
+          }
+        ],
+        "required_activities": [
+          {
+            "id": "WA",
+            "drone_id": "A",
+            "task_id": "task-A",
+            "station_id": "S",
+            "action": "waiting",
+            "start": 0,
+            "end": 2
+          },
+          {
+            "id": "CB",
+            "drone_id": "B",
+            "task_id": "task-B",
+            "station_id": "S",
+            "action": "charging",
+            "start": 1,
+            "end": 3
+          }
+        ],
+        "reservations": [
+          {
+            "id": "WA",
+            "drone_id": "A",
+            "task_id": "task-A",
+            "station_id": "S",
+            "action": "waiting",
+            "start": 0,
+            "end": 2
+          },
+          {
+            "id": "CB",
+            "drone_id": "B",
+            "task_id": "task-B",
+            "station_id": "S",
+            "action": "charging",
+            "start": 1,
+            "end": 3
+          }
+        ]
+      },
+      "expected_status": "FAIL",
+      "manual_reason": "Separate W/C capacities each suffice, but two drones share one ground-occupancy pool on [1,2).",
+      "expected_capacity_witness": {
+        "station_id": "S",
+        "pool_id": "GROUND",
+        "start": 1,
+        "end": 2,
+        "occupied_units": 2,
+        "capacity_units": 1
+      }
+    }
+  ]
+}

@@ -1,0 +1,483 @@
+{
+  "schema_version": 1,
+  "research_version": "algorithm-research-v1",
+  "status": "FINISHED",
+  "created_at_utc": "2026-10-25T07:38:58.317212+00:00",
+  "seeds": [
+    42,
+    43,
+    44,
+    45,
+    46,
+    47,
+    48,
+    49,
+    50,
+    51
+  ],
+  "expected_comparisons": 47,
+  "expected_raw_runs": 141,
+  "max_wall_seconds": 600,
+  "max_storage_mb": 384,
+  "runtime_version": {
+    "engine": "delivery-benchmark-v1",
+    "runtime_source_sha256": "f0cd30e5e47d27e1622cd6e10afeba4ae67267e41b78b1317009cbbcf3acb86a",
+    "source_files": {
+      "algorithms/__init__.py": "0c8a31e9e3c0240b2469c7747e32aa76f5361407e163948e5b48e06dfcc872d6",
+      "algorithms/a_star_3d.py": "9666840dc169b570b5e852736b2d810a3f462bf5e9a60272bc661ad4e8779204",
+      "algorithms/city_delivery.py": "db15a1ff3a2917ec2d5fb124e75b1e428ef242e777899e956ffb3631177e087d",
+      "algorithms/conflict_resolver.py": "9b48cca59ddce329f8598ebd056ba10f956c4b727b16dd2a77cff8e42afbe613",
+      "algorithms/task_scheduler.py": "769748f7ded2e3263f598629ce5aacd788dfc1f256a8a8a7032389ba177d7aba",
+      "backend/ai_decision_engine.py": "21a8754704263ea7d744048fe3e53fb509b5549687652fbcf68778082900ed52",
+      "backend/build_info.py": "f55fc392ad1b8b970cb47300e7c3b21cf7d44790ab849377d361e55e4acc2380",
+      "backend/calibrate_battery.py": "367844df2d05085a0dcd655fab041aad15d3f229485c28c0a1d81a194442f1d1",
+      "backend/charging_queue.py": "06dc16102f5373bfd2594fbaa056724bec9f70e735c9a1cd8fa9bfc14eb5ba1e",
+      "backend/compliance.py": "fe8166fbe06219d5e4e405e7dcb3a805eca0acb74ffb2299d5d4a5911b344e33",
+      "backend/delivery_api.py": "5365e5a6d0c6374471995f70b7305fe95bba50a99b6294002957128a6254de51",
+      "backend/delivery_benchmark.py": "7a838e1215d5efa3fac4c8c4be700d858058b003782769845e2efb63dc9f4e30",
+      "backend/delivery_benchmark_api.py": "b68d588b6f501ff236cdf06e197ce273ef25c1ecaf7defd15ac9e3a461a42a0f",
+      "backend/delivery_evaluation.py": "30ec25a8c37315e99a93ef6a6d5d6478183f850023a0bc5eb9124049bbf57c02",
+      "backend/delivery_policy.py": "f09786c8c5808cb4fc020f9683702e41c22f0a0400d8972a9e4c5166ca3c77a7",
+      "backend/delivery_recording.py": "c4db3ca82d77110bef42793faa266187e66f7f49398704487bb7d87929950814",
+      "backend/delivery_runtime.py": "8d9b57ef8bcf8bc52af9436876de5ac73fcfce16f28094f414502098a769ab17",
+      "backend/delivery_scenarios.py": "350a2f6a200de85cf223c82272ba480ea8092a6b9e18ee539d0e74abb6fa70c9",
+      "backend/delivery_store.py": "7a09c5c5f7780064e162491734dcd07e664c8cd09214fb3a53c163c2118851f8",
+      "backend/delivery_workbench.py": "0d1c953504e1ede0fdd1ae8936124ba0852a7ae0a07f71fbb4951fbcf222f96d",
+      "backend/experiment_export.py": "4fa72701e7ca8d852d35c2582dd840ce2eabfc5beaff3262759d7cad3a7f8419",
+      "backend/flight_model.py": "f1b8d9736349272d5dd4f4a51c237b1cbf2438d0b906afc26671ea5b6988eeec",
+      "backend/main.py": "75028c9297fe6732b067e3f07ee3bbe72529c11d300f6794cab7eccabcef32c6",
+      "backend/mavlink_bridge.py": "5d038bd3a62cac73b4e14a99ebdc89ce8e1837799730f1b932a3745076b2a9f2",
+      "backend/simulator.py": "7fd05953c9a80f3c900b13df813cdabbd070fff16619534d244ae04feefd5d39",
+      "backend/ugv_simulator.py": "3043ecee547acb5502bf6bffaef00a95a1185fa11fda401bc484af3765dc82f5",
+      "backend/requirements.txt": "1c6bc0e6c007350eb1a3d5f16f8320b09c52c81e44f793dc5d26d50f190bfcd0"
+    },
+    "python": "3.11.9",
+    "packages": {
+      "pydantic": "2.13.5",
+      "fastapi": "0.142.2"
+    }
+  },
+  "source_files": {
+    "algorithms/__init__.py": "0c8a31e9e3c0240b2469c7747e32aa76f5361407e163948e5b48e06dfcc872d6",
+    "algorithms/a_star_3d.py": "9666840dc169b570b5e852736b2d810a3f462bf5e9a60272bc661ad4e8779204",
+    "algorithms/city_delivery.py": "db15a1ff3a2917ec2d5fb124e75b1e428ef242e777899e956ffb3631177e087d",
+    "algorithms/conflict_resolver.py": "9b48cca59ddce329f8598ebd056ba10f956c4b727b16dd2a77cff8e42afbe613",
+    "algorithms/task_scheduler.py": "769748f7ded2e3263f598629ce5aacd788dfc1f256a8a8a7032389ba177d7aba",
+    "backend/ai_decision_engine.py": "21a8754704263ea7d744048fe3e53fb509b5549687652fbcf68778082900ed52",
+    "backend/build_info.py": "f55fc392ad1b8b970cb47300e7c3b21cf7d44790ab849377d361e55e4acc2380",
+    "backend/calibrate_battery.py": "367844df2d05085a0dcd655fab041aad15d3f229485c28c0a1d81a194442f1d1",
+    "backend/charging_queue.py": "06dc16102f5373bfd2594fbaa056724bec9f70e735c9a1cd8fa9bfc14eb5ba1e",
+    "backend/compliance.py": "fe8166fbe06219d5e4e405e7dcb3a805eca0acb74ffb2299d5d4a5911b344e33",
+    "backend/delivery_api.py": "5365e5a6d0c6374471995f70b7305fe95bba50a99b6294002957128a6254de51",
+    "backend/delivery_benchmark.py": "7a838e1215d5efa3fac4c8c4be700d858058b003782769845e2efb63dc9f4e30",
+    "backend/delivery_benchmark_api.py": "b68d588b6f501ff236cdf06e197ce273ef25c1ecaf7defd15ac9e3a461a42a0f",
+    "backend/delivery_evaluation.py": "30ec25a8c37315e99a93ef6a6d5d6478183f850023a0bc5eb9124049bbf57c02",
+    "backend/delivery_policy.py": "f09786c8c5808cb4fc020f9683702e41c22f0a0400d8972a9e4c5166ca3c77a7",
+    "backend/delivery_recording.py": "c4db3ca82d77110bef42793faa266187e66f7f49398704487bb7d87929950814",
+    "backend/delivery_runtime.py": "8d9b57ef8bcf8bc52af9436876de5ac73fcfce16f28094f414502098a769ab17",
+    "backend/delivery_scenarios.py": "350a2f6a200de85cf223c82272ba480ea8092a6b9e18ee539d0e74abb6fa70c9",
+    "backend/delivery_store.py": "7a09c5c5f7780064e162491734dcd07e664c8cd09214fb3a53c163c2118851f8",
+    "backend/delivery_workbench.py": "0d1c953504e1ede0fdd1ae8936124ba0852a7ae0a07f71fbb4951fbcf222f96d",
+    "backend/experiment_export.py": "4fa72701e7ca8d852d35c2582dd840ce2eabfc5beaff3262759d7cad3a7f8419",
+    "backend/flight_model.py": "f1b8d9736349272d5dd4f4a51c237b1cbf2438d0b906afc26671ea5b6988eeec",
+    "backend/main.py": "75028c9297fe6732b067e3f07ee3bbe72529c11d300f6794cab7eccabcef32c6",
+    "backend/mavlink_bridge.py": "5d038bd3a62cac73b4e14a99ebdc89ce8e1837799730f1b932a3745076b2a9f2",
+    "backend/requirements.txt": "1c6bc0e6c007350eb1a3d5f16f8320b09c52c81e44f793dc5d26d50f190bfcd0",
+    "backend/simulator.py": "7fd05953c9a80f3c900b13df813cdabbd070fff16619534d244ae04feefd5d39",
+    "backend/tests/test_algorithm_research.py": "2cf2c997b409e761051a6704701a3b717bb5abcfbb0fad748c42edcfe67389c6",
+    "backend/ugv_simulator.py": "3043ecee547acb5502bf6bffaef00a95a1185fa11fda401bc484af3765dc82f5",
+    "docs/distance_eta_tradeoff.json": "9604c86b105b7aca351b9d76fdb504f05a5587a26df1351c0795fe22bdf677d9",
+    "experiments/algorithm_research.py": "791940417757f40feed060fdcdc96fe39d12330a7388ee11c884d9a7296af90e",
+    "experiments/check_research_decisions.mjs": "8875846fdbc9455f77743f7a041a0a212b12eeb29b939aafdb746de3bc2d1598",
+    "experiments/graduation_analysis.py": "b27329af188f6ed715d777812546eb8bcc5c9098143bdab87b55cc1d2e0df563",
+    "experiments/graduation_scenarios.py": "edc6b6517d878279d9e80a83f3ee38a6a14e0c07ee0ea935f574a7d0bc86056e",
+    "experiments/research_report.py": "50e416de2eadc5b6db693a5219f9755b95448f793efa281e9f280948d40a1924",
+    "experiments/run_algorithm_research.py": "1444a0d9631159c1a693842248a71fbc7d4f044cc319a466f8b72999e5530543",
+    "experiments/run_benchmark.py": "da396997ae7d8973e586a4b96d4454b4b8cf8757497ef12ff7566a490d4d30ac",
+    "experiments/verify_algorithm_research.py": "007ed60aa830dd2022d70e91367c5b7b95776b1a6ac37d48e128ccdcdb529231",
+    "frontend/src/services/algorithmBenchmark.ts": "70ac0121db26a8d0975609e1aeca222cb906333d46f59a9b770e5d08b99773ea",
+    "frontend/src/services/api.ts": "c35893408a0928c201424476f71bc2dfa26c796664d660ed36b10cb0a8309f59"
+  },
+  "database": "research.sqlite3",
+  "errors": [],
+  "trials": [
+    {
+      "comparison_id": "ee26dc4ee9ca4679a15bc04174d60d2b",
+      "role": "main",
+      "family": "small",
+      "seed": 42,
+      "repetition": 0,
+      "status": "FINISHED"
+    },
+    {
+      "comparison_id": "187be17b0b0a4f3c899dd0a197cc0511",
+      "role": "main",
+      "family": "small",
+      "seed": 42,
+      "repetition": 1,
+      "status": "FINISHED"
+    },
+    {
+      "comparison_id": "ced476424c4d486d9194022f3a1e9bb7",
+      "role": "main",
+      "family": "medium",
+      "seed": 42,
+      "repetition": 0,
+      "status": "FINISHED"
+    },
+    {
+      "comparison_id": "601cb400ad2e48bb9ab2601a9fe7a07f",
+      "role": "main",
+      "family": "medium",
+      "seed": 42,
+      "repetition": 1,
+      "status": "FINISHED"
+    },
+    {
+      "comparison_id": "306f7ad50ec9457c839702c3546e14a1",
+      "role": "main",
+      "family": "complex",
+      "seed": 42,
+      "repetition": 0,
+      "status": "FINISHED"
+    },
+    {
+      "comparison_id": "02912e24646f46e5861ab09c2bc63974",
+      "role": "main",
+      "family": "complex",
+      "seed": 42,
+      "repetition": 1,
+      "status": "FINISHED"
+    },
+    {
+      "comparison_id": "a6fe19a61eab4881958a7f60dbfd9925",
+      "role": "control",
+      "family": "complex",
+      "seed": 42,
+      "repetition": 0,
+      "status": "FINISHED"
+    },
+    {
+      "comparison_id": "f1c163561fec49b182aad02c86f5c4b1",
+      "role": "control",
+      "family": "complex",
+      "seed": 42,
+      "repetition": 1,
+      "status": "FINISHED"
+    },
+    {
+      "comparison_id": "78eb89b4690243a18bfecc99dc73c831",
+      "role": "main",
+      "family": "small",
+      "seed": 43,
+      "repetition": 0,
+      "status": "FINISHED"
+    },
+    {
+      "comparison_id": "38ce0bdc30c7420d8cb7ea644ac7a2d6",
+      "role": "main",
+      "family": "medium",
+      "seed": 43,
+      "repetition": 0,
+      "status": "FINISHED"
+    },
+    {
+      "comparison_id": "92ae4b46dd7341798bd713666be2102f",
+      "role": "main",
+      "family": "complex",
+      "seed": 43,
+      "repetition": 0,
+      "status": "FINISHED"
+    },
+    {
+      "comparison_id": "4d4c799cc6884b068f57dcbe0bed6bd5",
+      "role": "control",
+      "family": "complex",
+      "seed": 43,
+      "repetition": 0,
+      "status": "FINISHED"
+    },
+    {
+      "comparison_id": "e7aee8656da040d795094af245f2f77e",
+      "role": "main",
+      "family": "small",
+      "seed": 44,
+      "repetition": 0,
+      "status": "FINISHED"
+    },
+    {
+      "comparison_id": "dd1d452aac084b819c26c033ea5c4701",
+      "role": "main",
+      "family": "medium",
+      "seed": 44,
+      "repetition": 0,
+      "status": "FINISHED"
+    },
+    {
+      "comparison_id": "fdaafe9466e94ebb903ed54e0a01fdde",
+      "role": "main",
+      "family": "complex",
+      "seed": 44,
+      "repetition": 0,
+      "status": "FINISHED"
+    },
+    {
+      "comparison_id": "dfe89cbc1ff84d43a1c736b60aa4a9c7",
+      "role": "control",
+      "family": "complex",
+      "seed": 44,
+      "repetition": 0,
+      "status": "FINISHED"
+    },
+    {
+      "comparison_id": "d4bb6d5c820b468ea8394870d3930b9b",
+      "role": "main",
+      "family": "small",
+      "seed": 45,
+      "repetition": 0,
+      "status": "FINISHED"
+    },
+    {
+      "comparison_id": "6e77762f736b4237a0c812bc66db6d29",
+      "role": "main",
+      "family": "medium",
+      "seed": 45,
+      "repetition": 0,
+      "status": "FINISHED"
+    },
+    {
+      "comparison_id": "61262000319641c1bbcf6b00d0cac493",
+      "role": "main",
+      "family": "complex",
+      "seed": 45,
+      "repetition": 0,
+      "status": "FINISHED"
+    },
+    {
+      "comparison_id": "f0843f94007a4889bc8ce127de27f40c",
+      "role": "control",
+      "family": "complex",
+      "seed": 45,
+      "repetition": 0,
+      "status": "FINISHED"
+    },
+    {
+      "comparison_id": "17b4a04dc54243afab44f36fc23c6c01",
+      "role": "main",
+      "family": "small",
+      "seed": 46,
+      "repetition": 0,
+      "status": "FINISHED"
+    },
+    {
+      "comparison_id": "4a98f7af5d89449f8d541db97305e1b8",
+      "role": "main",
+      "family": "medium",
+      "seed": 46,
+      "repetition": 0,
+      "status": "FINISHED"
+    },
+    {
+      "comparison_id": "a05fa2708a584bc8a4260d7be892918a",
+      "role": "main",
+      "family": "complex",
+      "seed": 46,
+      "repetition": 0,
+      "status": "FINISHED"
+    },
+    {
+      "comparison_id": "ec6476d622ea44e7aa75b42f2f63eec1",
+      "role": "control",
+      "family": "complex",
+      "seed": 46,
+      "repetition": 0,
+      "status": "FINISHED"
+    },
+    {
+      "comparison_id": "e629cc09d1474205a4396f2c96c87ff5",
+      "role": "main",
+      "family": "small",
+      "seed": 47,
+      "repetition": 0,
+      "status": "FINISHED"
+    },
+    {
+      "comparison_id": "5321dffa2a454492898b97b2a82cd94f",
+      "role": "main",
+      "family": "medium",
+      "seed": 47,
+      "repetition": 0,
+      "status": "FINISHED"
+    },
+    {
+      "comparison_id": "0f5e556fe2a54bd9a45a9d9917bfd6fb",
+      "role": "main",
+      "family": "complex",
+      "seed": 47,
+      "repetition": 0,
+      "status": "FINISHED"
+    },
+    {
+      "comparison_id": "9f05720cb6d443c7a2cec6d70c64b1f9",
+      "role": "control",
+      "family": "complex",
+      "seed": 47,
+      "repetition": 0,
+      "status": "FINISHED"
+    },
+    {
+      "comparison_id": "202258be11dd4c9c9de5ae83981aebf6",
+      "role": "main",
+      "family": "small",
+      "seed": 48,
+      "repetition": 0,
+      "status": "FINISHED"
+    },
+    {
+      "comparison_id": "02d23d616c0b4022b8bb971e3ce56fe1",
+      "role": "main",
+      "family": "medium",
+      "seed": 48,
+      "repetition": 0,
+      "status": "FINISHED"
+    },
+    {
+      "comparison_id": "f37e7ad2b6eb467f83f7d0add37a76b9",
+      "role": "main",
+      "family": "complex",
+      "seed": 48,
+      "repetition": 0,
+      "status": "FINISHED"
+    },
+    {
+      "comparison_id": "02df5de2a86e40f5b5822009d678350f",
+      "role": "control",
+      "family": "complex",
+      "seed": 48,
+      "repetition": 0,
+      "status": "FINISHED"
+    },
+    {
+      "comparison_id": "ae0b2a58b97046e9b8a9b7587789a917",
+      "role": "main",
+      "family": "small",
+      "seed": 49,
+      "repetition": 0,
+      "status": "FINISHED"
+    },
+    {
+      "comparison_id": "10d30c1ba8e04b8db0a2c83dc44dcd1c",
+      "role": "main",
+      "family": "medium",
+      "seed": 49,
+      "repetition": 0,
+      "status": "FINISHED"
+    },
+    {
+      "comparison_id": "249d68599a184a0fa03c13f8f114a4cf",
+      "role": "main",
+      "family": "complex",
+      "seed": 49,
+      "repetition": 0,
+      "status": "FINISHED"
+    },
+    {
+      "comparison_id": "31acdc10dd904c4e8a6aba9f519d43c1",
+      "role": "control",
+      "family": "complex",
+      "seed": 49,
+      "repetition": 0,
+      "status": "FINISHED"
+    },
+    {
+      "comparison_id": "8b5ea6dd1aa64af4991be678c7b83b25",
+      "role": "main",
+      "family": "small",
+      "seed": 50,
+      "repetition": 0,
+      "status": "FINISHED"
+    },
+    {
+      "comparison_id": "0088680d0b404e799b2a3f2bf85bdd6c",
+      "role": "main",
+      "family": "medium",
+      "seed": 50,
+      "repetition": 0,
+      "status": "FINISHED"
+    },
+    {
+      "comparison_id": "d8083847735b4b129b7144a51f3424f8",
+      "role": "main",
+      "family": "complex",
+      "seed": 50,
+      "repetition": 0,
+      "status": "FINISHED"
+    },
+    {
+      "comparison_id": "45f3034ecf0f4016a23914f4d30dc6b8",
+      "role": "control",
+      "family": "complex",
+      "seed": 50,
+      "repetition": 0,
+      "status": "FINISHED"
+    },
+    {
+      "comparison_id": "97619f59622e4aba82eaa81efc158dce",
+      "role": "main",
+      "family": "small",
+      "seed": 51,
+      "repetition": 0,
+      "status": "FINISHED"
+    },
+    {
+      "comparison_id": "986c3dfbb01b46cb9de5fb7696d2e5ed",
+      "role": "main",
+      "family": "medium",
+      "seed": 51,
+      "repetition": 0,
+      "status": "FINISHED"
+    },
+    {
+      "comparison_id": "e0289c68c7f646249dbb6f8be46ad940",
+      "role": "main",
+      "family": "complex",
+      "seed": 51,
+      "repetition": 0,
+      "status": "FINISHED"
+    },
+    {
+      "comparison_id": "ee9fa0e78764477499c9b9f8922a9786",
+      "role": "control",
+      "family": "complex",
+      "seed": 51,
+      "repetition": 0,
+      "status": "FINISHED"
+    },
+    {
+      "comparison_id": "be803f6f73ab4af4964e18ba5f56cdc3",
+      "role": "target",
+      "family": "tradeoff-eps0.05",
+      "seed": 42,
+      "repetition": 0,
+      "status": "FINISHED"
+    },
+    {
+      "comparison_id": "7ccb3bf03e674b33864095a20186d0b8",
+      "role": "target",
+      "family": "tradeoff-eps0.05",
+      "seed": 42,
+      "repetition": 1,
+      "status": "FINISHED"
+    },
+    {
+      "comparison_id": "638be78871d04e1f82c237ee4251672f",
+      "role": "target",
+      "family": "tradeoff-eps0.03",
+      "seed": 42,
+      "repetition": 0,
+      "status": "FINISHED"
+    }
+  ],
+  "wall_seconds": 158.51600000000326,
+  "storage_bytes": 124868290
+}

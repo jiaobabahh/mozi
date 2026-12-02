@@ -1,13 +1,13 @@
 /* Final layout layer: readable controls and consistent map overlays. */
 :root {
   font-family: Inter, "Segoe UI", "Microsoft YaHei", sans-serif;
-  --bg-primary: #08111d;
-  --bg-secondary: #0e1b2b;
-  --bg-panel: rgba(12, 25, 41, .94);
-  --border-color: rgba(137, 183, 207, .2);
-  --accent-cyan: #6dd7f6;
-  --text-main: #edf6fb;
-  --text-muted: #a4b7c6;
+  --bg-primary: #0b1622;
+  --bg-secondary: #101f2c;
+  --bg-panel: rgba(13, 27, 39, .97);
+  --border-color: #263847;
+  --accent-cyan: #65cde0;
+  --text-main: #e6edf3;
+  --text-muted: #9bafbf;
 }
 
 .command-center { min-height: 560px; background: #08111d; }
@@ -37,6 +37,28 @@
 .fleet-toggle:hover { background: rgba(56, 189, 248, .15); }
 .workspace { background: #08111d; }
 .map-vignette { pointer-events: none; }
+/* Match floating-panel scrollbars, including nested task and inspector scrollers, to the dark HUD. */
+.floating-panel, .floating-panel * {
+  scrollbar-width: thin;
+  scrollbar-color: #49657c transparent;
+}
+.floating-panel::-webkit-scrollbar, .floating-panel *::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.floating-panel::-webkit-scrollbar-track, .floating-panel *::-webkit-scrollbar-track {
+  background: transparent;
+}
+.floating-panel::-webkit-scrollbar-thumb, .floating-panel *::-webkit-scrollbar-thumb {
+  background: #49657c;
+  border-radius: 6px;
+}
+.floating-panel::-webkit-scrollbar-thumb:hover, .floating-panel *::-webkit-scrollbar-thumb:hover {
+  background: #6b9ab8;
+}
+.floating-panel::-webkit-scrollbar-button, .floating-panel *::-webkit-scrollbar-button {
+  display: none;
+}
 .map-toolbar { top: 18px; right: 24px; left: 24px; }
 .map-location, .map-tools, .sector-switcher {
   border: 1px solid rgba(151, 198, 219, .24);
@@ -51,6 +73,16 @@
 .sector-switcher button { min-height: 31px; padding-inline: 12px; font-size: 11px; }
 .map-tools { gap: 7px; padding: 5px 6px 5px 10px; border-radius: 11px; }
 .map-status { font-size: 10px; }
+/* Keep the centered desktop toolbar; let narrower layouts reserve actual space for each group. */
+@media (max-width: 1600px) {
+  .map-toolbar { z-index: 11; flex-wrap: wrap; gap: 10px; }
+  .map-toolbar .sector-switcher { position: static; transform: none; flex: 0 0 auto; margin-inline: auto; }
+  .map-toolbar .map-tools { flex: 0 0 auto; margin-left: auto; }
+}
+@media (max-width: 520px) {
+  .map-toolbar .sector-switcher { margin-inline: 0; }
+  .map-toolbar .map-tools { max-width: 100%; flex-wrap: wrap; row-gap: 6px; }
+}
 .telemetry-workbench { position: relative; pointer-events: auto; }
 .telemetry-workbench-trigger {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
@@ -444,6 +476,27 @@ button:focus-visible, input:focus-visible, [role="separator"]:focus-visible {
 }
 
 .feedback-controls { display: flex; align-items: center; gap: 5px; }
+.mission-stages { display: flex; gap: 4px; width: 100%; margin: 9px 0 5px; }
+.mission-stages > span { flex: 1; color: #8093a8; font-size: 10px; text-align: center; }
+.mission-stages i { display: block; height: 3px; margin-bottom: 5px; border-radius: 3px; background: #334155; }
+.mission-stages .done { color: #6ee7b7; }
+.mission-stages .done i { background: #34d399; }
+.mission-stages .current { color: #7dd3fc; font-weight: 700; }
+.mission-stages .current i { background: #38bdf8; }
+.mission-progress-detail { display: block; white-space: normal; line-height: 1.6; font-size: 11px; color: #a8bdd0; }
+.mission-progress-detail.is-warning { color: #fcd34d; }
+.task-state.completed { color: #6ee7b7; }
+.task-state.completed i { background: #34d399; }
+.task-recovery, .telemetry-recovery { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; color: #fcd34d; background: rgba(30, 41, 59, .96); font-size: 12px; line-height: 1.5; }
+.task-recovery span { flex: 1 1 180px; }
+.task-recovery button, .telemetry-recovery button, .dispatch-error button { border: 1px solid #496078; background: #24374c; color: #e2e8f0; border-radius: 6px; padding: 5px 9px; cursor: pointer; font: inherit; }
+.telemetry-recovery { position: absolute; top: 68px; left: 50%; transform: translateX(-50%); z-index: 25; width: max-content; max-width: calc(100% - 24px); border: 1px solid #725f31; border-radius: 8px; }
+.task-progress-summary { display: grid; gap: 4px; padding: 8px 12px; font-size: 11px; line-height: 1.5; color: #a8bdd0; }
+.task-progress-summary strong { color: #dbeafe; }
+.client-mode .task-list { max-height: none; align-items: stretch; }
+.client-mode .task-item { display: block; min-height: 158px; }
+.client-mode .task-panel-body.is-expanded { max-height: min(270px, calc(100dvh - 170px)); }
+.client-mode.task-list-expanded .scenario-dock.is-collapsed { top: 120px; bottom: auto; }
 .feedback-controls button[aria-pressed="true"] { color: #7dd3fc; border-color: rgba(56, 189, 248, .4); }
 .feedback-controls button:disabled { opacity: .45; cursor: default; }
 @media (max-width: 1100px) {

@@ -1,0 +1,64 @@
+{
+  "format": "delivery-scenario-v1",
+  "name": "深圳配送实验",
+  "city_name": "深圳",
+  "center": {
+    "lon": 114.0579,
+    "lat": 22.5431
+  },
+  "seed": 42,
+  "stations": [
+    {
+      "id": "S1",
+      "name": "西站",
+      "x": -1000,
+      "y": 0
+    },
+    {
+      "id": "S2",
+      "name": "东站",
+      "x": 1050,
+      "y": 0
+    }
+  ],
+  "drones": [
+    {
+      "id": "D1",
+      "station_id": "S1",
+      "speed_mps": 7,
+      "capacity_kg": 3,
+      "battery_percent": 100
+    },
+    {
+      "id": "D2",
+      "station_id": "S2",
+      "speed_mps": 14,
+      "capacity_kg": 3,
+      "battery_percent": 100
+    }
+  ],
+  "orders": [
+    {
+      "id": "O1",
+      "pickup": [
+        -500,
+        0
+      ],
+      "dropoff": [
+        500,
+        0
+      ],
+      "payload_kg": 1,
+      "deadline_minutes": 60
+    }
+  ],
+  "obstacles": [],
+  "parameters": {
+    "source": "仿真假设",
+    "drain_percent_per_km": 1.5,
+    "reserve_percent": 25,
+    "charge_percent_per_second": 0.2,
+    "service_seconds": 30,
+    "safety_margin_m": 30
+  }
+}

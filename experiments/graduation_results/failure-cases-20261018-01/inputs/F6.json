@@ -1,0 +1,56 @@
+{
+  "id": "F6",
+  "kind": "battery",
+  "title": "满电仍无法保留储备",
+  "document": {
+    "format": "delivery-scenario-v1",
+    "name": "深圳配送实验",
+    "city_name": "深圳",
+    "center": {
+      "lon": 114.0579,
+      "lat": 22.5431
+    },
+    "seed": 42,
+    "stations": [
+      {
+        "id": "S1",
+        "name": "边界站",
+        "x": -9990.0,
+        "y": -9990.0
+      }
+    ],
+    "drones": [
+      {
+        "id": "D1",
+        "station_id": "S1",
+        "speed_mps": 14.0,
+        "capacity_kg": 3.0,
+        "battery_percent": 100.0
+      }
+    ],
+    "orders": [
+      {
+        "id": "O1",
+        "pickup": [
+          9990.0,
+          -9990.0
+        ],
+        "dropoff": [
+          9990.0,
+          9990.0
+        ],
+        "payload_kg": 1.0,
+        "deadline_minutes": 60.0
+      }
+    ],
+    "obstacles": [],
+    "parameters": {
+      "source": "仿真假设",
+      "drain_percent_per_km": 1.5,
+      "reserve_percent": 25,
+      "charge_percent_per_second": 0.2,
+      "service_seconds": 30,
+      "safety_margin_m": 30
+    }
+  }
+}

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import {
   Award,
   BrainCircuit,
@@ -37,6 +37,11 @@ import { FloatingPanel } from './components/FloatingPanel'
 import { TelemetryReplayControls } from './components/TelemetryReplayControls'
 import { TelemetryStatusDock } from './components/TelemetryStatusDock'
 import { HomeEntry } from './components/HomeEntry'
+import { DeliverySimulation } from './components/DeliverySimulation'
+import { ChinaDeliveryEntry } from './components/ChinaDeliveryEntry'
+import type { DeliveryCity } from './services/deliveryCities'
+import { ScenarioWorkbench } from './components/ScenarioWorkbench'
+import { ExpertActionsMenu } from './components/ExpertActionsMenu'
 import { telemetryStore, getTelemetryUrl } from './services/telemetryStore'
 import { describeConnection } from './services/connectionStatus'
 import type {
@@ -52,6 +57,11 @@ import { requestJson } from './services/api'
 import { feedback, installInteractionFeedback } from './services/interactionFeedback'
 import './App.css'
 import './polish.css'
+import './workspace-layout.css'
+import './canva-workspace.css'
+import { WorkspaceNavigation, type WorkspacePage } from './components/WorkspaceNavigation'
+
+const AlgorithmDashboard = lazy(() => import('./components/AlgorithmDashboard').then(module => ({ default: module.AlgorithmDashboard })))
 
 function isWaypoint(value: unknown): value is Waypoint {
   if (typeof value !== 'object' || value === null) return false
@@ -169,6 +179,7 @@ function App() {
     status,
     connection,
     reconnect,
+    dataStale,
     ugvs,
     airGroundHandshake,
     windHazards,
@@ -208,8 +219,18 @@ function App() {
   const [isWindToggling, setIsWindToggling] = useState(false)
   const [windToggleFeedback, setWindToggleFeedback] = useState<string | null>(null)
   const [viewMode, setViewMode] = useState<ViewMode>('client')
+  useEffect(() => {
+    if (viewMode !== 'client' || !windToggleFeedback || windToggleFeedback.startsWith('风场切换失败')) return
+    const timer = window.setTimeout(() => setWindToggleFeedback(null), 4000)
+    return () => window.clearTimeout(timer)
+  }, [viewMode, windToggleFeedback])
+  const [deliverySimulationOpen, setDeliverySimulationOpen] = useState(false)
+  const [citySelectionOpen, setCitySelectionOpen] = useState(true)
+  const [deliveryCity, setDeliveryCity] = useState<DeliveryCity | null>(null)
+  const [deliveryInitialView, setDeliveryInitialView] = useState<'delivery' | 'experiment'>('delivery')
+  const [scenarioWorkbenchOpen, setScenarioWorkbenchOpen] = useState(false)
+  const [benchmarkOpen, setBenchmarkOpen] = useState(false)
   const [mobileExpertTab, setMobileExpertTab] = useState<'map' | 'fleet' | 'tasks' | 'conflicts' | 'ground' | 'aircraft'>('fleet')
-  const [expertActionsOpen, setExpertActionsOpen] = useState(false)
   const [isTaskPanelExpanded, setIsTaskPanelExpanded] = useState(false)
   const [isScenarioDockCollapsed, setIsScenarioDockCollapsed] = useState(true)
   const [isStatusDockOpen, setIsStatusDockOpen] = useState(false)
@@ -258,11 +279,14 @@ function App() {
     return () => document.removeEventListener('fullscreenchange', syncFullscreen)
   }, [])
 
-  const connectionInfo = describeConnection(
+  const baseConnectionInfo = describeConnection(
     connection.status,
     connection.retryAttempt,
     connection.lastError,
   )
+  const connectionInfo = !isReplaying && dataStale && status === 'connected'
+    ? { ...baseConnectionInfo, detail: '连接仍在，但实时数据已超过 5 秒未更新，请重新连接。', tone: 'alert' as const, canReconnect: true }
+    : baseConnectionInfo
   // 遥测 WebSocket 地址只依赖 window.location，连接建立期间不会变化，取一次即可。
   const telemetryUrl = useMemo(() => getTelemetryUrl(), [])
   const connectionLabel = isReplaying ? '历史遥测回放' : connectionInfo.detail
@@ -276,7 +300,7 @@ function App() {
   const safetyLabel = isReplaying ? '回放'
     : status !== 'connected'
     ? '待连接'
-    : conflicts.length > 0 || hasBatteryReserveAlert || hasInvalidAirworthinessCertificate
+    : dataStale || conflicts.length > 0 || hasBatteryReserveAlert || hasInvalidAirworthinessCertificate
       ? '需关注'
       : certificateError
         ? '核验异常'
@@ -305,6 +329,8 @@ function App() {
   const handleSelectTask = (mission: Mission) => {
     setActiveTaskId(mission.id)
     setActiveSectorId(mission.sector_id)
+    if (viewMode === 'expert') setMobileExpertTab('aircraft')
+    if (!telemetry[mission.assigned_uav]) setMapNotice('尚未收到执行飞行器的位置，已展示任务航线。请查看连接详情。')
   }
 
   const handleSelectSector = (sectorId: string) => {
@@ -330,6 +356,7 @@ function App() {
   const handleOpenTasksFromHome = () => {
     closeHomeEntry()
     setIsTaskPanelExpanded(true)
+    setIsScenarioDockCollapsed(true)
   }
 
   const handleOpenDevicesFromHome = () => {
@@ -583,6 +610,7 @@ function App() {
   }
 
   const handlePlayScenario = (scenario: ScenarioType) => {
+    setIsScenarioDockCollapsed(true)
     if (scenario === 'medical') {
       void handleEmergencyTender()
     } else if (scenario === 'air_ground') {
@@ -626,6 +654,26 @@ function App() {
     ? avoidancePlan
     : null
 
+  const navigateWorkspace = (page: WorkspacePage) => {
+    setCitySelectionOpen(false)
+    setBenchmarkOpen(page === 'benchmark')
+    if (page === 'benchmark') { setScenarioWorkbenchOpen(false); setDeliverySimulationOpen(false); return }
+    if (page === 'experiment') { setScenarioWorkbenchOpen(true); setDeliverySimulationOpen(false); return }
+    setScenarioWorkbenchOpen(false)
+    if (page === 'overview') { setDeliverySimulationOpen(false); return }
+    setDeliveryInitialView(page); setDeliverySimulationOpen(true)
+  }
+  if (benchmarkOpen) return <Suspense fallback={<main role="status" style={{ padding: 32, color: '#e3edf3' }}>正在载入算法评估…</main>}><AlgorithmDashboard onNavigate={navigateWorkspace} /></Suspense>
+  if (citySelectionOpen) return <ChinaDeliveryEntry onSelectCity={city => {
+    setDeliveryCity(city); setDeliveryInitialView('delivery'); setScenarioWorkbenchOpen(false)
+    setDeliverySimulationOpen(true); setCitySelectionOpen(false)
+  }} onNavigate={navigateWorkspace} />
+  if (scenarioWorkbenchOpen) return <ScenarioWorkbench onNavigate={navigateWorkspace} onLegacy={() => {
+    setScenarioWorkbenchOpen(false); setDeliveryInitialView('experiment'); setDeliverySimulationOpen(true)
+  }} />
+  if (deliverySimulationOpen) return <DeliverySimulation onClose={() => setDeliverySimulationOpen(false)} initialView={deliveryInitialView}
+    initialCity={deliveryCity ?? undefined} onChooseCity={() => setCitySelectionOpen(true)} onNavigate={navigateWorkspace} />
+
   return (
     <main
       className={`command-center ${viewMode === 'client' ? 'client-mode' : `expert-mode expert-tab-${mobileExpertTab}`} ${
@@ -642,6 +690,7 @@ function App() {
             <div className="brand-caption">低空空地协同运行平台</div>
           </div>
         </div>
+        <WorkspaceNavigation active="overview" onNavigate={navigateWorkspace} />
         <div className={`topbar-center ${viewMode === 'client' ? 'client-live' : ''}`} aria-live="polite">
           <span className={`live-indicator ${status}`} />
           <span>{connectionLabel}</span>
@@ -650,25 +699,14 @@ function App() {
         </div>
         <div className="topbar-actions">
           {viewMode === 'expert' && (
-            <button
-              className="expert-actions-toggle"
-              type="button"
-              aria-expanded={expertActionsOpen}
-              aria-controls="expert-action-menu"
-              onClick={() => setExpertActionsOpen((open) => !open)}
-            >
-              <Zap size={14} /> 操作
-            </button>
-          )}
-          {viewMode === 'expert' && (
-            <div id="expert-action-menu" className={`expert-controls ${expertActionsOpen ? 'is-open' : ''}`}>
+            <ExpertActionsMenu>
               <button
                 className="air-ground-launch-button"
                 type="button"
                 disabled={isAirGroundLaunching || airGroundBusy}
                 aria-label={airGroundBusy ? '空地接驳执行中' : '启动空地接驳'}
                 title={airGroundBusy ? '空地接驳执行中' : '启动空地接驳'}
-                onClick={() => { setExpertActionsOpen(false); void handleAirGroundTrigger() }}
+                onClick={() => { void handleAirGroundTrigger() }}
               >
                 <ArrowDownCircle size={13} />
                 {isAirGroundLaunching
@@ -685,7 +723,7 @@ function App() {
                 disabled={isTendering}
                 aria-label={isTendering ? '正在审批与竞标' : '发布应急任务 · 合规拍卖'}
                 title={isTendering ? '正在审批与竞标' : '发布应急任务 · 合规拍卖'}
-                onClick={() => { setExpertActionsOpen(false); void handleEmergencyTender() }}
+                onClick={() => { void handleEmergencyTender() }}
               >
                 <Send size={13} />
                 {isTendering ? '正在审批与竞标…' : '发布应急任务 · 合规拍卖'}
@@ -694,7 +732,7 @@ function App() {
                 className={`wind-toggle-button ${windHazards.some((hazard) => hazard.wind_speed_mps > 14) ? 'wind-danger' : ''}`}
                 type="button"
                 disabled={isWindToggling}
-                onClick={() => { setExpertActionsOpen(false); void handleWindToggle() }}
+                onClick={() => { void handleWindToggle() }}
                 aria-label="切换演示微气象风场"
                 title={windToggleFeedback ?? '切换演示风场强度'}
               >
@@ -708,7 +746,7 @@ function App() {
                 type="button"
                 aria-label="打开 AI 意图派单"
                 aria-expanded={isAICommandOpen}
-                onClick={() => { setExpertActionsOpen(false); setIsAICommandOpen((open) => !open) }}
+                onClick={() => { setIsAICommandOpen((open) => !open) }}
               >
                 <BrainCircuit size={17} />
               </button>
@@ -719,7 +757,7 @@ function App() {
                   <span>指挥席</span>
                 </div>
               </div>
-            </div>
+            </ExpertActionsMenu>
           )}
           <ClientTopBar
             mode={viewMode}
@@ -742,6 +780,8 @@ function App() {
         ref={workspaceRef}
         aria-label="SkyMind 低空运行指挥中心"
       >
+        {viewMode === 'client' && <div className="overview-context"><div><h1>城市运行总览</h1><p>先看任务状态，再定位飞行器与航线。</p></div>
+          <span className={`workspace-state ${safetyTone === 'safe' ? 'is-running' : safetyTone === 'alert' ? 'is-blocked' : 'is-paused'}`}>{safetyLabel}</span></div>}
         {viewMode === 'expert' && (
           <nav className="expert-mobile-tabs" aria-label="专家视图面板">
             {([
@@ -757,7 +797,10 @@ function App() {
                 type="button"
                 aria-pressed={mobileExpertTab === tab}
                 className={mobileExpertTab === tab ? 'is-active' : ''}
-                onClick={() => setMobileExpertTab(tab)}
+                onClick={() => {
+                  setMobileExpertTab(tab)
+                  if (tab === 'tasks') setIsTaskPanelExpanded(true)
+                }}
               >
                 {label}
               </button>
@@ -844,17 +887,17 @@ function App() {
           <div className="map-tools">
             <span className="map-status">
               <span className={`live-indicator ${connection.status}`} />
-              {isReplaying ? '回放视图' : connection.status === 'connected' ? '地图实时' : '地图离线'}
+              {isReplaying ? '回放视图' : dataStale ? '数据过期' : connection.status === 'connected' ? '地图实时' : '地图离线'}
             </span>
             <div className="map-camera-tools" role="group" aria-label="地图镜头控制">
               <button
                 type="button"
                 onClick={handleResetCityView}
-                title="回到全城初始视角"
-                aria-label="回到全城初始视角"
+                title="返回中国全局视角并解除跟随"
+                aria-label="返回中国全局视角"
               >
                 <Compass size={14} />
-                <span>全城视角</span>
+                <span>中国全局</span>
               </button>
               <button
                 type="button"
@@ -894,6 +937,13 @@ function App() {
           <p className="telemetry-replay-warning" role="alert">
             回放期间不能操作实时仿真。请先点击“返回实时”。
           </p>
+        )}
+        {!isReplaying && (status !== 'connected' || dataStale) && (
+          <div className="telemetry-recovery" role="status">
+            <span>{dataStale ? '实时数据已超过 5 秒未更新，显示上次记录。' : `${connectionInfo.label}：${connectionInfo.detail}`}</span>
+            <button type="button" onClick={reconnect}>重新连接</button>
+            <button type="button" onClick={() => setIsStatusDockOpen(true)}>查看详情</button>
+          </div>
         )}
         {isAICommandOpen && (
           <>
@@ -972,6 +1022,7 @@ function App() {
           </>
         )}
         <FloatingPanel
+          managed={viewMode === 'expert'}
           as="aside"
           className={`left-rail ${clientFleetOpen ? 'is-client-open' : ''}`}
           title="机队与空域信息"
@@ -1016,6 +1067,7 @@ function App() {
           </div>
         </FloatingPanel>
         <FloatingPanel
+          managed={viewMode === 'expert'}
           className="focused-inspector-dock"
           title="飞行器详情"
           minWidth={250}
@@ -1038,6 +1090,7 @@ function App() {
           )}
         </FloatingPanel>
         <FloatingPanel
+          managed={viewMode === 'expert'}
           className="conflict-radar-dock"
           title="空域防撞雷达"
           minWidth={280}
@@ -1052,17 +1105,20 @@ function App() {
             onAction={handleCooperationAction}
           />
         </FloatingPanel>
-        <FloatingPanel
-          className="air-ground-dock"
-          title="空地接驳进度"
-          minWidth={270}
-          minHeight={120}
-        >
-          <AirGroundHandshakePanel
-            handshake={airGroundHandshake}
-            error={airGroundError}
-          />
-        </FloatingPanel>
+        {viewMode === 'expert' && (
+          <FloatingPanel
+            managed
+            className="air-ground-dock"
+            title="空地接驳进度"
+            minWidth={270}
+            minHeight={120}
+          >
+            <AirGroundHandshakePanel
+              handshake={airGroundHandshake}
+              error={airGroundError}
+            />
+          </FloatingPanel>
+        )}
         {viewMode === 'expert' && (
           <div className="expert-mobile-ground" aria-label="空地接驳详情">
             <UgvStatusPanel ugvs={ugvs} />
@@ -1077,6 +1133,7 @@ function App() {
           </div>
         )}
         <FloatingPanel
+          managed={viewMode === 'expert'}
           className="map-legend"
           title="地图图例"
           minWidth={360}
@@ -1092,12 +1149,24 @@ function App() {
           <span><i className="legend-line legend-safe-route" /> 安全避障航线</span>
         </FloatingPanel>
         <FloatingPanel
+          managed
           className="task-dock"
           title="任务面板"
           minWidth={360}
           minHeight={58}
         >
+          {viewMode === 'client' && !isReplaying && (
+            <AirGroundHandshakePanel
+              handshake={airGroundHandshake}
+              error={airGroundError}
+            />
+          )}
           <TaskCenterPanel
+            telemetry={isReplaying ? {} : telemetry}
+            handshake={isReplaying ? undefined : airGroundHandshake}
+            telemetryStale={!isReplaying && (status !== 'connected' || dataStale)}
+            onReconnect={isReplaying ? undefined : reconnect}
+            onViewDetails={isReplaying ? undefined : () => setIsStatusDockOpen(true)}
             missions={isReplaying ? {} : missions}
             sectors={sectors}
             activeTaskId={selectedTaskId}
@@ -1106,7 +1175,10 @@ function App() {
             onSelectTask={handleSelectTask}
             onRetry={isReplaying ? undefined : refreshMissions}
             expanded={isTaskPanelExpanded}
-            onToggleExpanded={() => setIsTaskPanelExpanded((expanded) => !expanded)}
+            onToggleExpanded={() => {
+              setIsTaskPanelExpanded(!isTaskPanelExpanded)
+              if (!isTaskPanelExpanded) setIsScenarioDockCollapsed(true)
+            }}
             clientMode={viewMode === 'client'}
           />
         </FloatingPanel>
@@ -1116,9 +1188,10 @@ function App() {
             isRunning={scenarioIsRunning}
             connected={status === 'connected' && !isReplaying}
             collapsed={isScenarioDockCollapsed}
-            onToggleCollapsed={() =>
-              setIsScenarioDockCollapsed((collapsed) => !collapsed)
-            }
+            onToggleCollapsed={() => {
+              setIsScenarioDockCollapsed(!isScenarioDockCollapsed)
+              if (isScenarioDockCollapsed) setIsTaskPanelExpanded(false)
+            }}
           />
         )}
         {viewMode === 'client' && windToggleFeedback && (
@@ -1126,7 +1199,8 @@ function App() {
             className={`scenario-feedback ${windToggleFeedback.startsWith('风场切换失败') ? 'is-error' : ''}`}
             role={windToggleFeedback.startsWith('风场切换失败') ? 'alert' : 'status'}
           >
-            {windToggleFeedback}
+            <span>{windToggleFeedback}</span>
+            <button type="button" aria-label="关闭操作提示" onClick={() => setWindToggleFeedback(null)}><X size={13} /></button>
           </p>
         )}
       </section>
@@ -1162,7 +1236,11 @@ function App() {
               </button>
             </header>
             {dispatchError ? (
-              <p className="dispatch-error" role="alert">{dispatchError}</p>
+              <div className="dispatch-error" role="alert">
+                <p>{dispatchError}</p>
+                <p>请求可能已被受理。请先刷新任务确认结果，再决定是否重新派单。</p>
+                <button type="button" onClick={() => { refreshMissions(); setIsTaskPanelExpanded(true); setDispatchError(null); setDispatchResult(null); setMobileExpertTab('tasks') }}>刷新任务并查看结果</button>
+              </div>
             ) : dispatchResult?.status === 'SUCCESS' ? (
               <>
                 <div className="dispatch-clearance">
@@ -1185,7 +1263,7 @@ function App() {
                 {viewMode === 'expert' && <BidTable result={dispatchResult} />}
                 <p className="dispatch-note">
                   {viewMode === 'client'
-                    ? '任务已获批并下发，可在下方任务进度中查看执行状态。'
+                    ? '任务已受理并派单，等待配送结果。可在下方任务进度中查看执行状态。'
                     : '中标任务已签约下发；任务航线已更新，可在地图及任务列表中查看。'}
                 </p>
               </>

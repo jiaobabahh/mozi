@@ -1,0 +1,134 @@
+{
+  "case_id": "F6",
+  "kind": "battery",
+  "strategy": "distance_eta",
+  "input_fingerprint": "554b1a37b30c54711970884e273a5505f7f1bc35a03114cb9d377b5816c1579f",
+  "evaluation": {
+    "strategy": "distance_eta",
+    "distance_tolerance": 0.05,
+    "metrics": {
+      "accepted": 0,
+      "rejected": 1,
+      "delivered": 0,
+      "on_time": 0,
+      "average_delivery_seconds": null,
+      "p95_delivery_seconds": null,
+      "planned_distance_m": 0,
+      "order_count": 1,
+      "average_wait_seconds": null,
+      "on_time_rate_all": 0.0,
+      "on_time_rate_accepted": null
+    },
+    "orders": [
+      {
+        "id": "O1",
+        "created_at": 0.0,
+        "deadline_at": 3600.0,
+        "payload_kg": 1.0,
+        "pickup_local": [
+          9990.0,
+          -9990.0
+        ],
+        "dropoff_local": [
+          9990.0,
+          9990.0
+        ],
+        "candidates": [
+          {
+            "drone_id": "D1",
+            "eligible": false,
+            "reason": "满电也无法保留返站储备"
+          }
+        ],
+        "accepted": false,
+        "explanation": "未派出：满电也无法保留返站储备",
+        "dispatch_explanation": "未派出：满电也无法保留返站储备",
+        "state": "未派出",
+        "estimated_delivery_at": null,
+        "start_at": null
+      }
+    ],
+    "events": [
+      {
+        "id": 1,
+        "time": 0.0,
+        "kind": "CREATED",
+        "message": "运行实例已创建；等待启动",
+        "order_id": null
+      },
+      {
+        "id": 2,
+        "time": 0.0,
+        "kind": "REJECTED",
+        "message": "未派出：满电也无法保留返站储备",
+        "order_id": "O1"
+      },
+      {
+        "id": 3,
+        "time": 0.0,
+        "kind": "CONTROL",
+        "message": "启动配送",
+        "order_id": null
+      }
+    ],
+    "plan": {
+      "city_name": "深圳",
+      "seed": 42,
+      "center": {
+        "lon": 114.0579,
+        "lat": 22.5431,
+        "alt": 120
+      },
+      "stations": [
+        {
+          "id": "S1",
+          "lon": 113.96078179829975,
+          "lat": 22.45288679877331,
+          "alt": 0
+        }
+      ],
+      "drones": [
+        {
+          "id": "D1",
+          "home": {
+            "lon": 113.96078179829975,
+            "lat": 22.45288679877331,
+            "alt": 120
+          },
+          "speed": 14.0
+        }
+      ],
+      "obstacles": [],
+      "optimized": {
+        "method": "distance_eta",
+        "jobs": [],
+        "rejected": [
+          {
+            "id": "O1",
+            "reason": "未派出：满电也无法保留返站储备"
+          }
+        ],
+        "total_distance_m": 0,
+        "average_delivery_seconds": null,
+        "makespan_seconds": 0,
+        "completed_count": 0,
+        "detour_m": 0
+      },
+      "baseline": {
+        "method": "distance_eta",
+        "jobs": [],
+        "rejected": [
+          {
+            "id": "O1",
+            "reason": "未派出：满电也无法保留返站储备"
+          }
+        ],
+        "total_distance_m": 0,
+        "average_delivery_seconds": null,
+        "makespan_seconds": 0,
+        "completed_count": 0,
+        "detour_m": 0
+      }
+    }
+  }
+}

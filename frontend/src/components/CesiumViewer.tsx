@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useImperativeHandle, useRef, type Ref } from 'react'
 import * as Cesium from 'cesium'
+import { configureMap } from '../services/basemap'
+import { chinaCameraView, createMapViewer, returnToChina } from '../services/mapWorkspace'
 import { telemetryStore } from '../services/telemetryStore'
+import { installMapLabelLayout } from '../services/cesiumMapLabels'
 import type {
   AirspaceConflict,
   AirGroundHandshake,
@@ -11,6 +14,7 @@ import type {
   WindHazard,
   UavTelemetry,
   UgvTelemetry,
+  UgvStatus,
 } from '../types'
 
 const INITIAL_UAVS = [
@@ -22,64 +26,24 @@ const INITIAL_UAVS = [
 const METERS_PER_DEGREE_LON = 102600.0
 const METERS_PER_DEGREE_LAT = 111000.0
 
-const TIANDITU_SUBDOMAINS = ['0', '1', '2', '3', '4', '5', '6', '7']
 
-/** 全城初始视角：首屏与“回到全城”共用同一组参数，保证镜头复位一致。 */
-const CITY_VIEW = {
-  lon: 114.1,
-  lat: 22.55,
-  alt: 45000,
-  headingDeg: 8,
-  pitchDeg: -55,
-} as const
-
-/**
- * 底图地名语言说明：
- *
- * - OpenStreetMap 标准栅格瓦片（tile.openstreetmap.org）没有官方的语言/区域参数，瓦片在服务端预渲染，
- *   文字固定使用 OSM 要素的 `name` 标签。经实测（深圳及珠三角城市级到街道级瓦片抽查），中国大陆地物的
- *   `name` 标签本身即为简体中文，因此默认底图在本应用的实际运营区域已经是中文地名；境外或暂无中文名的
- *   地物则保留 OSM 原始本地名称，不做机器翻译。
- * - 若需要对"中文优先"有更强的保障（包括境外地名也转换为中文名，而不仅是境内天然为中文），可切换到
- *   天地图（国家地理信息公共服务平台）矢量底图 + 中文注记图层，两者都是标准 XYZ/WMTS 栅格瓦片，可直接
- *   替换 Cesium 的 UrlTemplateImageryProvider，无需引入矢量瓦片渲染栈，坐标系与 WGS84 一致、无偏移。
- *   启用方式：设置环境变量 VITE_TIANDITU_TOKEN 为天地图开发者密钥（https://console.tianditu.gov.cn/
- *   免费申请，需手机号注册；个人开发者额度充足，超出额度或商业化部署需按其条款升级，并需按要求展示审图号）。
- *   未配置该变量时自动回退到 OpenStreetMap 底图，不影响现有行为。
- */
-function createBasemapProviders(tiandituToken?: string) {
-  if (tiandituToken) {
-    const tileMatrixSetId = 'w'
-    const buildUrl = (layer: 'vec' | 'cva') =>
-      `https://t{s}.tianditu.gov.cn/${layer}_w/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0` +
-      `&LAYER=${layer}&STYLE=default&TILEMATRIXSET=${tileMatrixSetId}&FORMAT=tiles` +
-      `&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}&tk=${tiandituToken}`
-
-    return [
-      new Cesium.UrlTemplateImageryProvider({
-        url: buildUrl('vec'),
-        subdomains: TIANDITU_SUBDOMAINS,
-        maximumLevel: 18,
-        credit: new Cesium.Credit('天地图 © 国家地理信息公共服务平台', true),
-      }),
-      new Cesium.UrlTemplateImageryProvider({
-        url: buildUrl('cva'),
-        subdomains: TIANDITU_SUBDOMAINS,
-        maximumLevel: 18,
-      }),
-    ]
-  }
-
-  return [
-    new Cesium.OpenStreetMapImageryProvider({
-      url: 'https://tile.openstreetmap.org/',
-    }),
-  ]
+const UGV_STATUS_LABELS: Record<UgvStatus, string> = {
+  STANDBY: '待命',
+  MOVING_TO_DOCK: '前往接驳点',
+  DOCK_READY: '已到达接驳点',
+  DOCKING: '正在接驳',
+  DELIVERING: '配送中',
+  DELIVERY_COMPLETED: '配送完成',
 }
+
+/** Regional fleet focus uses the same heading as the national overview. */
+const CITY_VIEW = {
+  headingDeg: 0,
+} as const
 
 /** 地图镜头命令：由 App 的地图工具组通过 ref 触发，避免把相机逻辑搬进 App。 */
 export interface CesiumViewerHandle {
-  /** 回到全城初始视角（并解除无人机跟随）。 */
+  /** 回到中国全局视角（并解除无人机跟随），保留旧接口供现有工具栏调用。 */
   resetToCityView: () => void
   /** 把镜头框住当前有遥测数据的机队；返回被框住的飞行器数量，0 表示暂无可定位目标。 */
   focusFleet: () => number
@@ -125,6 +89,10 @@ export function CesiumViewer({
   const latestClientModeRef = useRef(clientMode)
   const latestUgvTelemetryRef = useRef(ugvs)
   const latestWindHazardsRef = useRef(windHazards)
+  const labelContext = useRef({ focusUavId, focusedSectorId: activeMission?.sector_id ?? null })
+  useEffect(() => {
+    labelContext.current = { focusUavId, focusedSectorId: activeMission?.sector_id ?? null }
+  }, [focusUavId, activeMission?.sector_id])
   const windHazardSignature = windHazards
     .map((hazard) =>
       [
@@ -146,16 +114,7 @@ export function CesiumViewer({
     const viewer = viewerRef.current
     if (!viewer || viewer.isDestroyed()) return
     // 先解除跟随，否则 trackedEntity 会在下一帧把相机强行拉回无人机。
-    viewer.trackedEntity = undefined
-    viewer.camera.flyTo({
-      destination: Cesium.Cartesian3.fromDegrees(CITY_VIEW.lon, CITY_VIEW.lat, CITY_VIEW.alt),
-      orientation: {
-        heading: Cesium.Math.toRadians(CITY_VIEW.headingDeg),
-        pitch: Cesium.Math.toRadians(CITY_VIEW.pitchDeg),
-        roll: 0,
-      },
-      duration: 1.6,
-    })
+    returnToChina(viewer)
   }, [])
 
   const focusFleet = useCallback(() => {
@@ -189,9 +148,11 @@ export function CesiumViewer({
   useEffect(() => {
     if (!containerRef.current) return
 
-    const viewer = new Cesium.Viewer(containerRef.current, {
+    const viewer = createMapViewer(containerRef.current, {
       animation: false,
+      shouldAnimate: true,
       baseLayer: false,
+      useBrowserRecommendedResolution: false,
       baseLayerPicker: false,
       fullscreenButton: false,
       geocoder: false,
@@ -203,8 +164,10 @@ export function CesiumViewer({
       navigationHelpButton: false,
       scene3DOnly: true,
     })
+    if (!viewer) return
 
     viewerRef.current = viewer
+    const removeLabelLayout = installMapLabelLayout(viewer, () => labelContext.current)
     const positions = positionsRef.current
     positions.clear()
     ugvPositionsRef.current.clear()
@@ -217,29 +180,23 @@ export function CesiumViewer({
       attributionButton.setAttribute('aria-label', '地图数据来源')
       attributionButton.setAttribute('title', '地图数据来源')
     }
+    const attributionTitle = viewer.container.querySelector('.cesium-credit-lightbox-title')
+    if (attributionTitle) attributionTitle.textContent = '地图数据来源'
+    const attributionClose = viewer.container.querySelector('.cesium-credit-lightbox-close')
+    if (attributionClose) {
+      attributionClose.setAttribute('aria-label', '关闭地图数据来源')
+      attributionClose.setAttribute('title', '关闭地图数据来源')
+    }
 
-    const baseMapLayers = createBasemapProviders(import.meta.env.VITE_TIANDITU_TOKEN).map(
-      (provider) => viewer.imageryLayers.addImageryProvider(provider),
-    )
-    baseMapLayers.forEach((layer) => {
-      layer.brightness = 0.5
-      layer.saturation = 0.7
-      layer.contrast = 1.1
-    })
-    viewer.scene.globe.enableLighting = true
-    viewer.scene.globe.baseColor = Cesium.Color.fromCssColorString('#101923')
+    const removeBasemap = configureMap(viewer, import.meta.env.VITE_TIANDITU_TOKEN)
     viewer.scene.backgroundColor = Cesium.Color.fromCssColorString('#090f17')
     viewer.scene.fog.enabled = true
     viewer.scene.screenSpaceCameraController.minimumZoomDistance = 150
-    viewer.scene.screenSpaceCameraController.maximumZoomDistance = 5000000
+    viewer.scene.screenSpaceCameraController.maximumZoomDistance = 20000000
 
-    viewer.camera.setView({
-      destination: Cesium.Cartesian3.fromDegrees(CITY_VIEW.lon, CITY_VIEW.lat, CITY_VIEW.alt),
-      orientation: {
-        heading: Cesium.Math.toRadians(CITY_VIEW.headingDeg),
-        pitch: Cesium.Math.toRadians(CITY_VIEW.pitchDeg),
-        roll: 0,
-      },
+    const removeInitialCamera = viewer.scene.postRender.addEventListener(() => {
+      if (!viewer.trackedEntity) viewer.camera.setView(chinaCameraView())
+      removeInitialCamera()
     })
 
     const initialTime = Cesium.JulianDate.now()
@@ -320,6 +277,9 @@ export function CesiumViewer({
     })
 
     return () => {
+      removeInitialCamera()
+      removeLabelLayout()
+      removeBasemap()
       positions.clear()
       if (viewerRef.current === viewer) viewerRef.current = null
       if (!viewer.isDestroyed()) viewer.destroy()
@@ -350,7 +310,7 @@ export function CesiumViewer({
           outlineWidth: 3,
         },
         label: {
-          text: `VERTIPORT DOCK\n${vertiport.name}`,
+          text: `空地接驳机坪\n${vertiport.name}`,
           font: '11px "SFMono-Regular", Consolas, monospace',
           style: Cesium.LabelStyle.FILL_AND_OUTLINE,
           fillColor: Cesium.Color.fromCssColorString('#79edb6'),
@@ -364,7 +324,7 @@ export function CesiumViewer({
     if (!viewer.entities.getById('VERTIPORT_BEACON')) {
       viewer.entities.add({
         id: 'VERTIPORT_BEACON',
-        name: 'Vertiport 精准对准信标',
+        name: '起降机坪精准对准信标',
         position: Cesium.Cartesian3.fromDegrees(vertiport.lon, vertiport.lat, 3),
         point: {
           pixelSize: 10,
@@ -465,7 +425,7 @@ export function CesiumViewer({
                   (item) => item.id === ugv.id,
                 )
                 if (!current) return ugv.id
-                return `${current.id} · ${current.status}\n${current.has_cargo ? '货箱已装载' : '空载'} · ${current.battery.toFixed(0)}%`
+                return `${current.id} · ${UGV_STATUS_LABELS[current.status]}\n${current.has_cargo ? '货箱已装载' : '空载'} · 电量 ${current.battery.toFixed(0)}%`
               }, false),
               font: '10px "SFMono-Regular", Consolas, monospace',
               style: Cesium.LabelStyle.FILL_AND_OUTLINE,
@@ -706,7 +666,7 @@ export function CesiumViewer({
           slices: 64,
         },
         label: {
-          text: `微气象风场 · ${hazard.name}\n${hazard.wind_speed_mps.toFixed(1)} m/s · 来向 ${hazard.direction_deg.toFixed(0)}°`,
+          text: `微气象风场 · ${hazard.name}\n${hazard.wind_speed_mps.toFixed(1)} 米/秒 · 来向 ${hazard.direction_deg.toFixed(0)}°`,
           font: '11px "SFMono-Regular", Consolas, monospace',
           style: Cesium.LabelStyle.FILL_AND_OUTLINE,
           fillColor: color,
@@ -771,6 +731,7 @@ export function CesiumViewer({
       const positionB = Cesium.Cartesian3.fromDegrees(uavB.lon, uavB.lat, uavB.alt)
       viewer.entities.add({
         id: `CONFLICT_LINK_${index}`,
+        position: Cesium.Cartesian3.midpoint(positionA, positionB, new Cesium.Cartesian3()),
         name: `${conflict.severity === 'RA_CRITICAL' ? 'RA 紧急冲突' : 'TA 交通警告'} · ${uavA.id} / ${uavB.id}`,
         polyline: {
           positions: [positionA, positionB],
@@ -781,7 +742,7 @@ export function CesiumViewer({
           }),
         },
         label: {
-          text: `${isCritical ? 'RA 紧急' : 'TA 警告'} · 最近 ${conflict.dist_3d.toFixed(0)} 米 · CPA ${conflict.tcpa_seconds.toFixed(1)} 秒`,
+          text: `${isCritical ? '紧急避让' : '交通警告'} · 当前间距 ${conflict.dist_3d.toFixed(0)} 米 · 预计最近接近 ${conflict.tcpa_seconds.toFixed(1)} 秒`,
           font: '11px "SFMono-Regular", Consolas, monospace',
           style: Cesium.LabelStyle.FILL_AND_OUTLINE,
           fillColor: color,
@@ -817,15 +778,7 @@ export function CesiumViewer({
     if (!viewer || focusUavId) return
 
     if (activeSectorId === 'ALL') {
-      viewer.camera.flyTo({
-        destination: Cesium.Cartesian3.fromDegrees(CITY_VIEW.lon, CITY_VIEW.lat, CITY_VIEW.alt),
-        orientation: {
-          heading: Cesium.Math.toRadians(CITY_VIEW.headingDeg),
-          pitch: Cesium.Math.toRadians(CITY_VIEW.pitchDeg),
-          roll: 0,
-        },
-        duration: 1.8,
-      })
+      returnToChina(viewer)
       return
     }
 
@@ -835,12 +788,12 @@ export function CesiumViewer({
     viewer.camera.flyTo({
       destination: Cesium.Cartesian3.fromDegrees(
         sector.center.lon,
-        sector.center.lat - 0.018,
+        sector.center.lat,
         Math.max(sector.center.alt, sector.radius * 1.7),
       ),
       orientation: {
         heading: Cesium.Math.toRadians(0),
-        pitch: Cesium.Math.toRadians(-48),
+        pitch: Cesium.Math.toRadians(-90),
         roll: 0,
       },
       duration: 1.8,
@@ -1042,5 +995,5 @@ export function CesiumViewer({
     viewer.scene.requestRender()
   }, [activeMission, avoidancePlan])
 
-  return <div className="cesium-container" ref={containerRef} aria-label="深圳低空三维态势地图" />
+  return <div className="cesium-container" ref={containerRef} aria-label="中国区域低空三维态势地图" />
 }

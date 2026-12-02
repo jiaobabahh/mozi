@@ -15,6 +15,7 @@ interface FloatingPanelProps {
   minWidth?: number
   minHeight?: number
   keepHeightOnMove?: boolean
+  managed?: boolean
 }
 
 interface PanelLayout {
@@ -64,6 +65,7 @@ export function FloatingPanel({
   minWidth = 280,
   minHeight = 100,
   keepHeightOnMove = false,
+  managed = false,
 }: FloatingPanelProps) {
   const panelRef = useRef<HTMLElement | null>(null)
   const pointerSessionRef = useRef<PointerSession | null>(null)
@@ -251,7 +253,7 @@ export function FloatingPanel({
     }
   }
 
-  const panelStyle: CSSProperties = layout
+  const panelStyle: CSSProperties = layout && !managed
     ? {
         left: layout.left,
         top: layout.top,
@@ -275,7 +277,7 @@ export function FloatingPanel({
   const content = (
     <>
       {children}
-      {resizeEdges.map(({ edge, label, orientation }) => (
+      {!managed && resizeEdges.map(({ edge, label, orientation }) => (
         <div
           key={edge}
           className={`floating-panel-resize-edge edge-${edge}`}
@@ -292,8 +294,8 @@ export function FloatingPanel({
 
   const classNames = [
     'floating-panel',
-    layout?.widthResized ? 'is-width-resized' : '',
-    layout?.heightResized ? 'is-height-resized' : '',
+    !managed && layout?.widthResized ? 'is-width-resized' : '',
+    !managed && layout?.heightResized ? 'is-height-resized' : '',
     isMoving ? 'is-moving' : '',
     className,
   ].filter(Boolean).join(' ')
@@ -304,8 +306,8 @@ export function FloatingPanel({
       className={classNames}
       style={panelStyle}
       aria-label={title}
-      tabIndex={0}
-      {...panelEvents}
+      tabIndex={managed ? undefined : 0}
+      {...(managed ? {} : panelEvents)}
     >
       {content}
     </aside>
@@ -315,8 +317,8 @@ export function FloatingPanel({
       className={classNames}
       style={panelStyle}
       aria-label={title}
-      tabIndex={0}
-      {...panelEvents}
+      tabIndex={managed ? undefined : 0}
+      {...(managed ? {} : panelEvents)}
     >
       {content}
     </div>

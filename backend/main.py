@@ -23,6 +23,10 @@ from algorithms.task_scheduler import ContractNetScheduler
 from backend.ai_decision_engine import AIDecisionEngine, WindHazardZone
 from backend.compliance import FlightComplianceEngine
 from backend.flight_model import BATTERY_DRAIN_PERCENT_PER_SECOND, BATTERY_DRAIN_SOURCE
+from backend.delivery_api import router as delivery_router, initialize_storage, checkpoint_runs, close_storage
+from backend.delivery_workbench import router as workbench_router, shutdown_experiments
+from backend.delivery_benchmark_api import router as benchmark_router
+from backend.build_info import capture_build_info
 from backend.mavlink_bridge import Px4MavlinkBridge
 from backend.ugv_simulator import AirGroundCoordinator
 from backend.simulator import (
@@ -34,6 +38,7 @@ from backend.simulator import (
 )
 
 TICK_INTERVAL = 0.2
+RUNTIME_BUILD_INFO = capture_build_info()
 
 
 def _environment_flag(name: str, default: bool) -> bool:
@@ -59,10 +64,26 @@ px4_bridge = Px4MavlinkBridge(
 
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    initialize_storage()
+    checkpoint_stop = asyncio.Event()
+
+    async def checkpoint_loop():
+        while not checkpoint_stop.is_set():
+            try:
+                await asyncio.wait_for(checkpoint_stop.wait(), timeout=2)
+            except asyncio.TimeoutError:
+                await asyncio.to_thread(checkpoint_runs)
+
+    checkpoint_task = asyncio.create_task(checkpoint_loop())
     bridge_task = asyncio.create_task(px4_bridge.run())
     try:
         yield
     finally:
+        checkpoint_stop.set()
+        await checkpoint_task
+        await asyncio.to_thread(checkpoint_runs)
+        await asyncio.to_thread(shutdown_experiments)
+        close_storage()
         bridge_task.cancel()
         try:
             await bridge_task
@@ -75,6 +96,11 @@ app = FastAPI(
     version="1.0.0",
     lifespan=lifespan,
 )
+app.include_router(delivery_router)
+from backend.conflict_analysis_api import router as conflict_analysis_router
+app.include_router(conflict_analysis_router)
+app.include_router(workbench_router)
+app.include_router(benchmark_router)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
@@ -177,6 +203,11 @@ class AICommandRequest(BaseModel):
 @app.get("/api/health")
 async def health_check() -> dict[str, str]:
     return {"status": "online", "stage": "stage_10_px4_sitl_telemetry"}
+
+
+@app.get('/api/build')
+async def build_info() -> dict:
+    return RUNTIME_BUILD_INFO
 
 
 @app.get("/api/model/config")

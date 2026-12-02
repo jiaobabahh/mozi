@@ -1,0 +1,96 @@
+{
+  "frontend_build": {
+    "exit_code": 0,
+    "typescript_errors": 0,
+    "log": "logs/stage2-4-3/frontend-build.log"
+  },
+  "frontend_lint": {
+    "exit_code": 0,
+    "errors": 0,
+    "existing_warnings": 2,
+    "locations": [
+      "ScenarioWorkbench.tsx:77",
+      "ScenarioWorkbench.tsx:145"
+    ],
+    "log": "logs/stage2-4-3/frontend-lint.log"
+  },
+  "frontend_tests": {
+    "passed": 93,
+    "failed": 0,
+    "log": "logs/stage2-4-3/frontend-test.log"
+  },
+  "backend_unittest": {
+    "exit_code": 0,
+    "passed": 276,
+    "new_research_tests": 18,
+    "log": "logs/stage2-4-3/backend-test.log"
+  },
+  "trusted_environment": {
+    "frontend": 5175,
+    "backend": 8002,
+    "builds": {
+      "local": "f0cd30e5e47d27e1622cd6e10afeba4ae67267e41b78b1317009cbbcf3acb86a",
+      "backend": "f0cd30e5e47d27e1622cd6e10afeba4ae67267e41b78b1317009cbbcf3acb86a",
+      "frontend_proxy": "f0cd30e5e47d27e1622cd6e10afeba4ae67267e41b78b1317009cbbcf3acb86a"
+    },
+    "vite_config": "logs/stage2-1/vite-verification.config.mts",
+    "node": "v24.16.0",
+    "service_8001": "Not requested or changed",
+    "default_vite_config": "Legacy frontend/vite.config.ts still defaults to 5173 -> 8001; not used or modified for this research"
+  },
+  "archive_integrity": {
+    "comparisons_equal_after_reopen": 47,
+    "independent_run_archives": 141,
+    "verified_history_frames": 64485,
+    "read_only_database_unchanged": true,
+    "frozen_source_copies_verified": 39,
+    "protected_tables_unchanged": true
+  },
+  "protected_database_records": {
+    "workspace_runs_before_and_after": 23,
+    "archive_runs_before_and_after": 36,
+    "archive_comparisons_before_and_after": 12,
+    "verification": "archive-verification.json"
+  },
+  "actual_trials": {
+    "raw_runs": 141,
+    "main_unique_runs": 90,
+    "unique_inputs_each_family": 10,
+    "deterministic_repeat_runs": 15,
+    "repeat_comparisons_matching": 5,
+    "fault_control_unique_runs": 30,
+    "target_unique_runs": 6
+  },
+  "independent_main_decision_observations": {
+    "same-decisions": 24,
+    "different": 6
+  },
+  "exclusions": {
+    "invalid": 0,
+    "incomplete": 0,
+    "duplicate_inputs": 0
+  },
+  "csv_rows_verified": {
+    "summary.csv": 192,
+    "paired-summary.csv": 144,
+    "fault-summary.csv": 48
+  },
+  "wh_energy": "Not supported; no estimated values generated",
+  "browser": "Not rerun in 2.4.3; no frontend or Cesium changes",
+  "verification_command": "backend/.venv/Scripts/python.exe -m experiments.verify_algorithm_research --output experiments/algorithm_research_results/stage2-4-3-20261025-01 --protected-baseline logs/stage2-4-3/protected-before.json --check-services",
+  "report_reproduction": {
+    "equal_outputs": true,
+    "artifacts": [
+      "report.md",
+      "analysis.json",
+      "summary.csv",
+      "paired-summary.csv",
+      "fault-summary.csv",
+      "observations.json",
+      "decision-evidence.json",
+      "analysis-provenance.json"
+    ],
+    "database_unchanged": true,
+    "record": "reproduction-verification.json"
+  }
+}

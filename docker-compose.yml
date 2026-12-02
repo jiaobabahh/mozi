@@ -6,6 +6,9 @@ services:
     environment:
       MOZI_PX4_ENABLED: "${MOZI_PX4_ENABLED:-0}"
       MOZI_MAVLINK_CONNECTION_URL: "${MOZI_MAVLINK_CONNECTION_URL:-udpin:0.0.0.0:14550}"
+      MOZI_DELIVERY_DB: /app/data/delivery.sqlite3
+    volumes:
+      - delivery-data:/app/data
     ports:
       - "${MOZI_API_PORT:-8001}:8001"
       - "${MOZI_MAVLINK_PORT:-14560}:14550/udp"
@@ -27,7 +30,7 @@ services:
       dockerfile: frontend/Dockerfile
       args:
         # 可选：设置后前端构建产物改用天地图中文底图（Vite 变量在构建期内联）。
-        VITE_TIANDITU_TOKEN: "${VITE_TIANDITU_TOKEN:-}"
+        VITE_TIANDITU_TOKEN: "${VITE_TIANDITU_TOKEN:?Please set VITE_TIANDITU_TOKEN}"
     depends_on:
       backend:
         condition: service_healthy
@@ -39,3 +42,6 @@ services:
       interval: 15s
       timeout: 5s
       retries: 5
+
+volumes:
+  delivery-data:

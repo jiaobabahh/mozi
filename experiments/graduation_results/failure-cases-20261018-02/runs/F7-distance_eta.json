@@ -1,0 +1,324 @@
+{
+  "case_id": "F7",
+  "kind": "zero-tie",
+  "strategy": "distance_eta",
+  "input_fingerprint": "868ff5ef38515565a4050444dfcbcebe99dc68dff66dbfb31e807d19ad080d0a",
+  "evaluation": {
+    "strategy": "distance_eta",
+    "distance_tolerance": 0.05,
+    "metrics": {
+      "accepted": 1,
+      "rejected": 0,
+      "delivered": 1,
+      "on_time": 1,
+      "average_delivery_seconds": 60.0,
+      "p95_delivery_seconds": 60.0,
+      "planned_distance_m": 0.0,
+      "order_count": 1,
+      "average_wait_seconds": 0.0,
+      "on_time_rate_all": 1.0,
+      "on_time_rate_accepted": 1.0
+    },
+    "orders": [
+      {
+        "id": "O1",
+        "created_at": 0.0,
+        "deadline_at": 3600.0,
+        "payload_kg": 1.0,
+        "pickup_local": [
+          0.0,
+          0.0
+        ],
+        "dropoff_local": [
+          0.0,
+          0.0
+        ],
+        "candidates": [
+          {
+            "drone_id": "D2",
+            "eligible": true,
+            "distance_m": 0.0,
+            "delivered_at": 60.0,
+            "wait_seconds": 0.0,
+            "reason": "载重、电量、航线和送达时限均满足",
+            "within_distance_limit": true
+          },
+          {
+            "drone_id": "D1",
+            "eligible": true,
+            "distance_m": 0.0,
+            "delivered_at": 60.0,
+            "wait_seconds": 0.0,
+            "reason": "载重、电量、航线和送达时限均满足",
+            "within_distance_limit": true
+          }
+        ],
+        "policy": {
+          "method": "distance_eta",
+          "distance_tolerance": 0.05,
+          "minimum_distance_m": 0.0,
+          "distance_limit_m": 0.0
+        },
+        "accepted": true,
+        "drone_id": "D1",
+        "explanation": "选择D1：可行方案中往返距离不超过当前最短可行方案的 105.0%，候选中预计送达最早；往返 0.00 公里，预计等待 0.0 分钟，下单后 1.0 分钟送达",
+        "dispatch_explanation": "选择D1：可行方案中往返距离不超过当前最短可行方案的 105.0%，候选中预计送达最早；往返 0.00 公里，预计等待 0.0 分钟，下单后 1.0 分钟送达",
+        "state": "已送达",
+        "estimated_delivery_at": 60.0,
+        "start_at": 0.0
+      }
+    ],
+    "events": [
+      {
+        "id": 1,
+        "time": 0.0,
+        "kind": "CREATED",
+        "message": "运行实例已创建；等待启动",
+        "order_id": null
+      },
+      {
+        "id": 2,
+        "time": 0.0,
+        "kind": "ASSIGNED",
+        "message": "选择D1：可行方案中往返距离不超过当前最短可行方案的 105.0%，候选中预计送达最早；往返 0.00 公里，预计等待 0.0 分钟，下单后 1.0 分钟送达",
+        "order_id": "O1"
+      },
+      {
+        "id": 3,
+        "time": 0.0,
+        "kind": "CONTROL",
+        "message": "启动配送",
+        "order_id": null
+      },
+      {
+        "id": 4,
+        "time": 0.0,
+        "kind": "DEPARTED",
+        "message": "O1：起飞前往取货",
+        "order_id": "O1"
+      },
+      {
+        "id": 5,
+        "time": 0.0,
+        "kind": "PICKUP",
+        "message": "O1：到达取货点",
+        "order_id": "O1"
+      },
+      {
+        "id": 6,
+        "time": 30.0,
+        "kind": "DELIVERING",
+        "message": "O1：取货完成，开始配送",
+        "order_id": "O1"
+      },
+      {
+        "id": 7,
+        "time": 60.0,
+        "kind": "DELIVERED",
+        "message": "O1：配送完成",
+        "order_id": "O1"
+      },
+      {
+        "id": 8,
+        "time": 60.0,
+        "kind": "RETURNED",
+        "message": "O1：已返回站点",
+        "order_id": "O1"
+      }
+    ],
+    "plan": {
+      "city_name": "深圳",
+      "seed": 42,
+      "center": {
+        "lon": 114.0579,
+        "lat": 22.5431,
+        "alt": 120
+      },
+      "stations": [
+        {
+          "id": "S1",
+          "lon": 114.0579,
+          "lat": 22.5431,
+          "alt": 0
+        }
+      ],
+      "drones": [
+        {
+          "id": "D2",
+          "home": {
+            "lon": 114.0579,
+            "lat": 22.5431,
+            "alt": 120
+          },
+          "speed": 14.0
+        },
+        {
+          "id": "D1",
+          "home": {
+            "lon": 114.0579,
+            "lat": 22.5431,
+            "alt": 160
+          },
+          "speed": 14.0
+        }
+      ],
+      "obstacles": [],
+      "optimized": {
+        "method": "distance_eta",
+        "jobs": [
+          {
+            "drone_id": "D1",
+            "start": 0.0,
+            "charge_start": 0.0,
+            "pickup_at": 0.0,
+            "depart_at": 30.0,
+            "delivered_at": 60.0,
+            "return_at": 60.0,
+            "distance_m": 0.0,
+            "detour_m": 0,
+            "battery_before": 100.0,
+            "battery_at_charge": 100.0,
+            "battery_after": 100.0,
+            "charge_seconds": 0,
+            "timeline": [
+              {
+                "time": 0.0,
+                "lon": 114.0579,
+                "lat": 22.5431,
+                "alt": 160
+              },
+              {
+                "time": 0.0,
+                "lon": 114.0579,
+                "lat": 22.5431,
+                "alt": 160
+              },
+              {
+                "time": 30.0,
+                "lon": 114.0579,
+                "lat": 22.5431,
+                "alt": 160
+              },
+              {
+                "time": 30.0,
+                "lon": 114.0579,
+                "lat": 22.5431,
+                "alt": 160
+              },
+              {
+                "time": 60.0,
+                "lon": 114.0579,
+                "lat": 22.5431,
+                "alt": 160
+              },
+              {
+                "time": 60.0,
+                "lon": 114.0579,
+                "lat": 22.5431,
+                "alt": 160
+              }
+            ],
+            "pickup": {
+              "lon": 114.0579,
+              "lat": 22.5431,
+              "alt": 160
+            },
+            "dropoff": {
+              "lon": 114.0579,
+              "lat": 22.5431,
+              "alt": 160
+            },
+            "id": "O1",
+            "created_at": 0.0,
+            "deadline_at": 3600.0,
+            "payload_kg": 1.0
+          }
+        ],
+        "rejected": [],
+        "total_distance_m": 0.0,
+        "average_delivery_seconds": 60.0,
+        "makespan_seconds": 60.0,
+        "completed_count": 1,
+        "detour_m": 0
+      },
+      "baseline": {
+        "method": "distance_eta",
+        "jobs": [
+          {
+            "drone_id": "D1",
+            "start": 0.0,
+            "charge_start": 0.0,
+            "pickup_at": 0.0,
+            "depart_at": 30.0,
+            "delivered_at": 60.0,
+            "return_at": 60.0,
+            "distance_m": 0.0,
+            "detour_m": 0,
+            "battery_before": 100.0,
+            "battery_at_charge": 100.0,
+            "battery_after": 100.0,
+            "charge_seconds": 0,
+            "timeline": [
+              {
+                "time": 0.0,
+                "lon": 114.0579,
+                "lat": 22.5431,
+                "alt": 160
+              },
+              {
+                "time": 0.0,
+                "lon": 114.0579,
+                "lat": 22.5431,
+                "alt": 160
+              },
+              {
+                "time": 30.0,
+                "lon": 114.0579,
+                "lat": 22.5431,
+                "alt": 160
+              },
+              {
+                "time": 30.0,
+                "lon": 114.0579,
+                "lat": 22.5431,
+                "alt": 160
+              },
+              {
+                "time": 60.0,
+                "lon": 114.0579,
+                "lat": 22.5431,
+                "alt": 160
+              },
+              {
+                "time": 60.0,
+                "lon": 114.0579,
+                "lat": 22.5431,
+                "alt": 160
+              }
+            ],
+            "pickup": {
+              "lon": 114.0579,
+              "lat": 22.5431,
+              "alt": 160
+            },
+            "dropoff": {
+              "lon": 114.0579,
+              "lat": 22.5431,
+              "alt": 160
+            },
+            "id": "O1",
+            "created_at": 0.0,
+            "deadline_at": 3600.0,
+            "payload_kg": 1.0
+          }
+        ],
+        "rejected": [],
+        "total_distance_m": 0.0,
+        "average_delivery_seconds": 60.0,
+        "makespan_seconds": 60.0,
+        "completed_count": 1,
+        "detour_m": 0
+      }
+    }
+  }
+}

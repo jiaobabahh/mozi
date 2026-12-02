@@ -1,0 +1,27 @@
+{
+  "format": "mozi-fixed-plan-replay-design-v1",
+  "implementation_status": "DESIGN_ONLY_NO_EXECUTOR_OR_RUNTIME_API",
+  "required_input": {
+    "identity": ["scenario_id", "seed", "scenario_version", "input_fingerprint", "candidate_id", "parent_plan_fingerprint", "execution_model_version", "coordinate_reference", "simulation_window_seconds"],
+    "binding": ["immutable_drone_and_order_ids", "fixed_order_drone_attempt_assignment", "full_order_release_manifest", "full_task_chain_order", "full_original_trajectory_knots"],
+    "tasks": ["task_id", "order_id", "attempt_id", "drone_id", "predecessor_ids", "baseline_milestones_sim_seconds", "wait_before_launch_seconds", "explicit_candidate_milestones_sim_seconds", "station_membership_evidence", "takeoff_window", "landing_window", "waiting_windows", "service_windows", "turnaround_windows", "candidate_ready_at_sim_seconds", "deadline_at_sim_seconds"],
+    "energy": ["initial_battery_percent", "distance_model_version", "reserve_percent", "drain_percent_per_km", "charge_percent_per_second", "explicit_wait_energy_assumption", "charging_windows_and_other_reservations"],
+    "resources": ["mozi-resource-research-v1-or-reviewed-successor", "complete_pool_inventory", "explicit_action_relationships", "independently_compiled_activity_manifest", "capacity_and_time_provenance"],
+    "external_inputs": ["stable_event_id", "simulation_time_seconds", "same_time_order_key", "event_kind", "full_payload", "fault_trigger_predicate", "expected_trigger_disposition"],
+    "limits": ["max_sim_seconds", "max_events", "max_output_points", "wall_time_budget_seconds"]
+  },
+  "execution_rules": {
+    "assignment_mode": "FROZEN_NO_CALL_TO_SELECT_CANDIDATE_OR_NEW_ORDER_DISPATCH",
+    "fallback": "FAIL_OR_UNVERIFIED_NEVER_SILENT_REASSIGN_REROUTE_OR_SHIFT_SUCCESSORS",
+    "resource_intervals": "[start,end); release before acquisition at equal simulation time",
+    "drone_availability": "Explicit landing completion, turnaround and charging prerequisites; legacy return_at alone is insufficient",
+    "event_order": "Versioned deterministic priority plus stable input sequence; no wall-clock-dependent ordering",
+    "faults": "Use declared trigger predicates; record skipped triggers and broken plans, never silently recover by new dispatch",
+    "unknown_evidence": "Stop validation as UNVERIFIED; do not invent duration, capacity, position or released resources",
+    "completion": "All manifest work terminal, no future inputs, no unresolved occupations; retain manual stop and failure distinctions",
+    "isolation": "New in-memory or explicitly isolated database session; original run ID and records read-only"
+  },
+  "required_output": ["run_identity_and_source_versions", "execution_status", "failure_or_unverified_reason", "frozen_assignment_invariant_checks", "all_task_attempts_and_final_order_states", "all_uav_timestamped_positions_and_batteries", "resource_ledger_acquire_release_events", "full_external_input_dispositions", "deadline_and_energy_metrics_with_denominators", "all_chain_conflict_analysis_and_unknown_coverage", "input_output_hashes_and_limits"],
+  "failure_categories": ["PLAN_BINDING_MISMATCH", "MISSING_RESOURCE_EVIDENCE", "UNKNOWN_DURATION", "CAPACITY_EXCEEDED", "STATE_MUTEX_VIOLATION", "ORDER_NOT_RELEASED", "DEADLINE_MISSED", "ENERGY_RESERVE_BREACH", "DEPENDENCY_NOT_READY", "FAULT_INVALIDATES_PLAN", "TRAJECTORY_GAP", "EVENT_SEQUENCE_INVALID", "RESOURCE_RELEASE_UNRESOLVED", "MODEL_UNSUPPORTED", "TIME_LIMIT"],
+  "warning": "A resource PASS is not whole-delivery FEASIBLE. This file specifies an interface only and executes nothing."
+}
