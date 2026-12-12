@@ -1,0 +1,12 @@
+<view class="simulation-page">
+  <picker range="{{stations}}" range-key="name" value="{{selected}}" disabled="{{phase==='flying'}}" bindchange="choose">
+    <view class="station-select"><text>模拟取餐站</text><text>{{stations[selected].name}} ▾</text></view>
+  </picker>
+  <canvas type="2d" id="simulation" class="scene"/>
+  <view class="panel">
+    <view class="status">{{phase==='received'?'已确认收货':phase==='arrived'?'餐品已到站，请确认收货':phase==='flying'?'正在飞往'+stations[selected].name:'从出餐门店出发'}}</view>
+    <progress percent="{{percent}}" activeColor="#147665" stroke-width="5"/>
+    <view class="legend">实线已飞 · 虚线待飞 <text>{{percent}}%</text></view>
+    <button disabled="{{phase==='flying'}}" bindtap="action">{{phase==='arrived'?'确认模拟收货':phase==='received'?'再模拟一次':phase==='flying'?'模拟配送中':'按最短路模拟配送'}}</button>
+  </view>
+</view>

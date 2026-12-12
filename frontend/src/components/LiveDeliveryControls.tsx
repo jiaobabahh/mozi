@@ -7,7 +7,7 @@ import { faultKindLabel, faultStatusLabel, deliveryOrderStatusLabel, type Delive
 import { isDeliverySnapshot, deliveryRunStateLabel, shouldPollDelivery, deliveryFleetSummary, canDispatchDeliveryOrder, type DeliveryRunSnapshot, type DeliveryMapPick, type DeliveryPickKind } from '../services/deliveryRuntime'
 
 interface Props {
-  restoreSavedRun?: boolean
+  initialRunId: string | null
   config: { city_id: string; seed: number; order_count: number; lon?: number; lat?: number }
   onFrame: (frame: DeliveryRunSnapshot) => void
   onSelect: (id: string) => void
@@ -22,8 +22,8 @@ const savedTime = (value: string) => {
   return Number.isNaN(date.getTime()) ? '时间未知' : date.toLocaleString('zh-CN', { hour12: false })
 }
 
-export function LiveDeliveryControls({ config, onFrame, onSelect, selectedId, registerMapPicker, onRequestPoint, restoreSavedRun = true }: Props) {
-  const [runId, setRunId] = useState(() => restoreSavedRun ? sessionStorage.getItem(storageKey) : null)
+export function LiveDeliveryControls({ config, onFrame, onSelect, selectedId, registerMapPicker, onRequestPoint, initialRunId }: Props) {
+  const [runId, setRunId] = useState(initialRunId)
   const [snapshot, setSnapshot] = useState<DeliveryRunSnapshot | null>(null)
   const [strategy, setStrategy] = useState<
     'shortest' | 'nearest' | 'distance_eta'

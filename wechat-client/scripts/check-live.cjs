@@ -1,0 +1,138 @@
+// A small wx.request adapter lets the compiled page use the real local API.
+// Force every request to the ephemeral listener, regardless of the project's build origin.
+const assert=require('node:assert/strict');
+const accounts=JSON.parse(require('node:fs').readFileSync(0,'utf8'));
+const origin=process.argv[2];
+assert.match(origin,/^https?:\/\/127\.0\.0\.1:\d+$/);
+const requests=[];
+const storage=new Map();
+let template;
+global.Page=value=>{template=value};
+global.wx={
+  login:opts=>opts.success({code:'isolated-test'}),
+  getStorageSync:key=>structuredClone(storage.get(key)),
+  setStorageSync:(key,value)=>storage.set(key,structuredClone(value)),
+  removeStorageSync:key=>storage.delete(key),
+  getDeviceInfo:()=>({platform:'devtools'}),
+  getAccountInfoSync:()=>({miniProgram:{envVersion:'develop'}}),
+  request(opt){
+    const uri=new URL(opt.url);
+    requests.push({opt,response:fetch(origin+uri.pathname+uri.search,{
+      method:opt.method,headers:opt.header,body:JSON.stringify(opt.data)
+    })});
+    return {abort(){}};
+  }
+};
+require('../build/miniprogram/pages/fulfillment/index.js');
+const makePage=()=>({...template,data:structuredClone(template.data),setData(values){Object.assign(this.data,values)}});
+const tap=dataset=>({currentTarget:{dataset}});
+async function deliver(drop=false){
+  const {opt,response}=requests.shift();
+  const res=await response;
+  assert.equal(res.status,200);
+  const data=await res.json();
+  if(drop)opt.fail();else opt.success({statusCode:res.status,data});
+  await new Promise(resolve=>setImmediate(resolve));
+  return data;
+}
+async function api(who,path,body){
+  const res=await fetch(origin+'/api/'+path,{
+    headers:{Authorization:'Bearer '+accounts[who],'Content-Type':'application/json'},
+    method:body?'POST':'GET',body:JSON.stringify(body)
+  });
+  assert.equal(res.status,200,path);
+  return res.json();
+}
+
+async function check(){
+  let p=makePage();
+  p.onLoad();p.onShow();
+  try{
+    p.inputKey({detail:{value:accounts['顾客甲']}});p.login();await deliver();
+    p.select({currentTarget:{dataset:{field:'product'}},detail:{value:p.data.products.findIndex(o=>o.id==='rice')}});
+    p.select({currentTarget:{dataset:{field:'station'}},detail:{value:p.data.stations.indexOf('海棠站')}});
+    const first=p.submit(tap({}));
+    p.onHide();const {id}=await deliver();await first;
+    p.onShow();await deliver();
+    assert.equal(p.data.orders[0].id,id);
+    const second=p.submit(tap({})),other=await deliver(true);
+    await second;
+    assert.notEqual(other.id,id);
+    assert.equal(p.data.uncertain,true);
+    p.onUnload();
+    assert.equal(storage.size,1);
+    p=makePage();p.onLoad();p.onShow();
+    p.inputKey({detail:{value:accounts['顾客乙']}});p.login();await deliver();
+    assert.equal(p.data.orders.length,0);
+    assert.equal(p.data.uncertain,false);
+    assert.equal(requests.length,0);
+    p.reset();
+    p.inputKey({detail:{value:accounts['顾客甲']}});p.login();await deliver();
+    assert.equal(requests[0].opt.method,'GET');
+    await deliver();
+    assert.equal(storage.size,0);
+    assert.equal(p.data.uncertain,false);
+    assert.ok(p.data.notice.includes(other.id));
+    assert.equal(p.data.orders.length,2);
+    p.filter(tap({tab:'history'}));await deliver();
+    assert.equal(p.data.emptyText,'暂无历史订单');
+    p.filter(tap({tab:'current'}));await deliver();
+    p.openOrder(tap({id}));await deliver();
+    assert.equal(p.data.detail.stage,'pending');
+    const act=async(who,action,extra={})=>{
+      const view=await api(who,'workspace/'+(who==='调度员'?'dispatch':'partner'));
+      const row=view.orders.find(o=>o.id===id);
+      assert.ok(row.actions.includes(action),action);
+      assert.ok(!row.pickup_code);
+      await api(who,'orders/'+id+'/actions',{action,version:row.version,...extra});
+    };
+    await act('禾田店员','accept');
+    await act('禾田店员','ready');
+    await api('东区配送员','devices/D-01/report',{action:'position'});
+    await act('调度员','assign',{device:'D-01'});
+    await act('东区配送员','load');
+    await api('东区配送员','devices/D-01/report',{action:'position',order_id:id,longitude:114.1,latitude:22.4});
+    assert.equal((await api('调度员','orders/'+id+'/positions')).length,1);
+    await act('东区配送员','arrive');
+    await act('海棠站员','handover');
+    const update=p.refresh();await deliver();await update;
+    assert.equal(p.data.detail.stage,'ready');
+    assert.equal(p.data.journal.length,7);
+    const feedback=p.submit(tap({id}));await deliver();await deliver();await feedback;
+    assert.ok(p.data.detail.pickup_reported);
+    const load=async()=>(await api('调度员','workspace/dispatch')).stations.find(s=>s.id==='海棠站').load;
+    assert.equal(await load(),1);
+    await act('海棠站员','verify_pickup',{pickup_code:p.data.detail.pickup_code});
+    const done=p.refresh();await deliver();await done;
+    assert.equal(await load(),0);
+    assert.equal(p.data.detail.stage,'collected');
+    assert.ok(!p.data.detail.pickup_code);
+    p.chooseSupport(tap({kind:'refund'}));p.inputSupport({detail:{value:'希望核对餐品'}});
+    const submit=p.submit(tap({id,action:'support'}));const incident=await deliver();await deliver();await submit;
+    assert.equal(p.data.support.length,1);
+    await api('调度员','incidents/'+incident.id+'/notes',{note:'内部核对'});
+    await api('调度员','incidents/'+incident.id+'/reply',{reply:'已联系商家处理'});
+    const check=p.refresh();await deliver();await check;
+    assert.equal(p.data.support[0].reply,'已联系商家处理');
+    assert.ok(!JSON.stringify(p.data).includes('内部核对'));
+    assert.equal(p.data.detail.stage,'collected');
+    p.back();await deliver();
+    assert.equal(p.data.orders.length,1);
+    p.openOrder(tap({id:other.id}));await deliver();p.askCancel();
+    const cancel=p.submit(tap({id:other.id,action:'cancel'}));await deliver();await deliver();await cancel;
+    assert.equal(p.data.detail.stage,'cancelled');
+    p.back();await deliver();
+    p.filter(tap({tab:'history'}));await deliver();
+    assert.deepEqual(p.data.orders.map(o=>o.id).sort(),[id,other.id].sort());
+    p.reset();
+    const login=p.wechatLogin();await new Promise(resolve=>setImmediate(resolve));
+    await deliver();await deliver();await login;
+    assert.ok(p.data.signed);assert.equal(p.data.orders.length,0);
+    p.reset();assert.equal(requests[0].opt.method,'DELETE');
+    const logout=requests.shift();assert.equal((await logout.response).status,204);
+    logout.opt.success({statusCode:204,data:null});
+    assert.equal(requests.length,0);
+    console.log('PASS  丢回执恢复、接单派送、坐标上报、取餐核验、售后答复、取消归档、微信登录模拟与注销');
+  }finally{p.onUnload()}
+}
+check().catch(error=>{console.error(error);process.exitCode=1});

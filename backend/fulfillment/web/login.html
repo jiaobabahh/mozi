@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>统一登录 · MOZI 配送</title>
+  <link rel="stylesheet" href="/assets/login.css">
+  <script type="module" src="/assets/login.js?v=3"></script>
+</head>
+<body>
+  <main class="gate">
+    <aside class="directory" aria-label="配送入口">
+      <div class="brand" aria-label="MOZI 配送"><b lang="en">MOZI</b><span>配送</span></div>
+      <ul class="routes">
+        <li><span>客户</span><strong>微信小程序</strong></li>
+        <li><span>商家 · 配送方 · 取餐站</span><strong>协作工作台</strong></li>
+        <li><span>研发运维 · 调度</span><strong>调度工作台</strong></li>
+      </ul>
+    </aside>
+    <section class="entry">
+      <div id="signin">
+        <h1>登录配送平台</h1>
+        <p class="lead">输入访问码，系统会为你找到对应的入口。</p>
+        <form id="login">
+          <label for="key">账号访问码</label>
+          <div class="input-group">
+            <input id="key" type="password" required maxlength="160" autocomplete="current-password" spellcheck="false" placeholder="粘贴你的访问码">
+            <button class="show" id="visibility" type="button" aria-controls="key" aria-pressed="false">显示</button>
+          </div>
+          <button class="primary" id="submit">登录</button>
+        </form>
+      </div>
+      <div id="customer" hidden>
+        <h1>客户微信小程序</h1>
+        <p class="lead"><strong id="customer-name"></strong>，请在小程序里使用客户访问码点餐或查看订单。</p>
+        <button class="primary" id="open-mini">在本机打开微信开发者工具</button>
+        <button class="link" id="switch">切换账号</button>
+      </div>
+      <p id="status" role="status" aria-live="polite"></p>
+      <details><summary>如何进入客户小程序？</summary>
+        <p>在本机微信开发者工具中导入项目目录，进入「点餐与配送」。</p>
+        <code>wechat-client</code>
+        <p>默认使用 MOZI 项目中的此目录。若已配置 MOZI_WX_PROJECT，请导入配置的目录。</p>
+      </details>
+    </section>
+  </main>
+</body>
+</html>

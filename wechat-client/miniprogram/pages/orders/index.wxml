@@ -1,0 +1,26 @@
+<page-meta root-font-size="{{fontSize}}px"/>
+<view class="diary">
+  <view class="heading">今日动态</view>
+  <view class="filters">
+    <button class="filter {{!pickupOnly ? 'selected' : ''}}" data-filter="all" bindtap="selectFilter">全部动态</button>
+    <button class="filter {{pickupOnly ? 'selected' : ''}}" data-filter="pickup" bindtap="selectFilter">只看待取</button>
+  </view>
+  <view wx:if="{{error}}" class="notice" role="alert">{{error}}</view>
+  <block wx:for="{{items}}" wx:key="id">
+    <button wx:if="{{!pickupOnly || item.ready}}" class="entry {{item.ready ? 'ready' : ''}}" bindtap="open" data-id="{{item.id}}">
+      <view class="marker">{{item.ready ? '✓' : '·'}}</view>
+      <view class="body">
+        <view class="headline">{{item.ready ? '可以取餐啦' : item.stage}}</view>
+        <view class="summary">{{item.ready ? item.station + '已接收餐品。' : (item.demoTitle || item.station)}}</view>
+        <view wx:if="{{item.ready}}" class="pickup">
+          <image class="illustration" src="./pickup-bag.svg" mode="aspectFit" aria-hidden="true"/>
+          <view class="caption"><text>待取餐 · ¥{{item.amount}}</text><text class="cta">去取餐 ›</text></view>
+        </view>
+        <view wx:else class="order-link">¥{{item.amount}}　·　查看配送 ›</view>
+      </view>
+    </button>
+  </block>
+  <view wx:if="{{(!items.length || (pickupOnly && !pickupCount)) && !loading && !error}}" class="empty">{{pickupOnly ? '当前列表没有待取餐品' : '暂无配送订单'}}</view>
+  <button wx:if="{{hasMore}}" class="utility" bindtap="more" disabled="{{loading}}">加载更多订单</button>
+  <button class="utility" bindtap="reload" disabled="{{loading}}">{{loading ? '正在读取' : '刷新订单'}}</button>
+</view>

@@ -42,6 +42,26 @@ class DeliveryStationResourcesTests(unittest.TestCase):
         self.assertNotEqual(fingerprint(ScenarioDocument.model_validate(document)),
                             fingerprint(ScenarioDocument.model_validate(changed)))
 
+    def test_competing_low_battery_drones_queue_only_with_one_slot(self):
+        from backend.delivery_evaluation import evaluate_scenario
+        scenario = {
+            'name':'充电排队对照', 'city_name':'深圳', 'center':{'lon':114,'lat':22},
+            'stations':[{'id':'S','name':'站点','x':0,'y':0}],
+            'drones':[{'id':i,'station_id':'S','battery_percent':20} for i in ('D1','D2')],
+            'orders':[{'id':i,'pickup':[1000,0],'dropoff':[5000,0]} for i in ('O1','O2')],
+            'obstacles':[],
+        }
+        results=[]
+        for slots in (1,2):
+            scenario['stations'][0]['charging_slots']=slots
+            results.append(evaluate_scenario(scenario,'shortest'))
+        one, two = [r['plan']['optimized']['jobs'] for r in results]
+        self.assertEqual(2,len({job['drone_id'] for job in one}))
+        self.assertGreaterEqual(one[1]['charge_start'],one[0]['start'])
+        self.assertEqual(two[0]['charge_start'],two[1]['charge_start'])
+        self.assertGreater(results[0]['metrics']['average_wait_seconds'],
+                           results[1]['metrics']['average_wait_seconds'])
+
     def test_invalid_capacities_are_rejected(self):
         for capacity in (0, -1, 17, 1.5, 1.0, True, False, '1', None):
             with self.subTest(capacity=capacity):

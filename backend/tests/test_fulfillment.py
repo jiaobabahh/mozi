@@ -1,0 +1,665 @@
+import os
+import tempfile
+import unittest
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from unittest.mock import patch
+
+from fastapi import HTTPException
+from backend.fulfillment.app import (Change, DeviceReport, IssueNote, Purchase, change, current_session,
+                                     history, incident_history, login, logout, note, purchase, report, sweep, workspace)
+from backend.fulfillment.store import now, seed, transaction
+
+
+class FulfillmentTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.enterContext(patch.dict(os.environ, MOZI_FULFILLMENT_DB=str(Path(tmp.name)/'business.db')))
+        self.keys = {name:'Bearer '+key for name,key in seed().items()}
+        self.counter = 0
+
+    def place(self, **kwargs):
+        self.counter += 1
+        body = Purchase(product='rice',station='海棠站',request_key=f'client-{self.counter:04}',**kwargs)
+        receipt = purchase(body,self.keys['顾客甲'])
+        self.assertEqual(receipt,purchase(body,self.keys['顾客甲']))
+        return receipt['id']
+
+    def act(self, who, oid, action, **args):
+        version = self.order(oid)['version']
+        return change(oid,Change(action=action,version=version,**args),self.keys[who])
+
+    def view(self, who, portal):
+        return workspace(portal,self.keys[who])
+
+    def order(self, oid):
+        return next(o for o in self.view('顾客甲','customer')['orders'] if o['id']==oid)
+
+    def queued(self):
+        oid = self.place()
+        self.act('禾田店员',oid,'accept')
+        self.act('禾田店员',oid,'ready')
+        return oid
+
+    def test_web_login_routes_roles_and_preserves_workspace_permissions(self):
+        for who,portal in [('顾客甲','customer'),('禾田店员','partner'),('东区配送员','partner'),
+                           ('海棠站员','partner'),('调度员','dispatch'),('运维观察员','dispatch')]:
+            with self.subTest(who=who):
+                session = login(self.keys[who])
+                token = 'Bearer '+session['session']
+                self.assertEqual(portal,session['portal'])
+                self.assertEqual(who,workspace(portal,token)['name'])
+                self.assertEqual(portal,current_session(token)['portal'])
+                with self.assertRaises(HTTPException):
+                    workspace('partner' if portal=='dispatch' else 'dispatch',token)
+                with self.assertRaises(HTTPException):
+                    login(token)
+                logout(token)
+                with self.assertRaises(HTTPException):
+                    workspace(portal,token)
+
+    def test_web_session_expiry_and_independent_logins(self):
+        with self.assertRaises(HTTPException):
+            login('Bearer invalid')
+        first = 'Bearer '+login(self.keys['调度员'])['session']
+        second = 'Bearer '+login(self.keys['禾田店员'])['session']
+        logout(first)
+        self.assertEqual('partner',current_session(second)['portal'])
+        with transaction() as db:
+            db.execute('UPDATE web_sessions SET expires=?',(now()-1,))
+        with self.assertRaises(HTTPException):
+            current_session(second)
+
+    def test_dispatch_network_includes_catalog_before_first_order(self):
+        for actor in ('调度员','运维观察员'):
+            view = self.view(actor,'dispatch')
+            self.assertCountEqual(view['stores'],['禾田厨房','南街面馆'])
+            self.assertCountEqual([row['id'] for row in view['stations']],['海棠站','南门站'])
+            self.assertEqual([],view['orders'])
+        self.assertNotIn('stores',self.view('禾田店员','partner'))
+
+    def online(self, who='东区配送员', device='D-01'):
+        report(device,DeviceReport(action='online'),self.keys[who])
+        report(device,DeviceReport(action='position'),self.keys[who])
+
+    def test_arrival_handover_pickup_and_audit(self):
+        self.online()
+        oid = self.queued()
+        self.act('调度员',oid,'assign',device='D-01')
+        self.act('东区配送员',oid,'load')
+        self.act('东区配送员',oid,'arrive')
+        self.assertNotIn('pickup_code',self.order(oid))
+        for who in ['南门站员','东区配送员','调度员','顾客甲']:
+            with self.assertRaises(HTTPException):
+                self.act(who,oid,'handover')
+        self.act('海棠站员',oid,'handover')
+        self.assertEqual('可以取餐啦',self.order(oid)['label'])
+        self.assertTrue(self.order(oid)['pickup_code'])
+        self.assertNotIn('pickup_code',self.view('禾田店员','partner')['orders'][0])
+        self.act('海棠站员',oid,'verify_pickup',pickup_code=self.order(oid)['pickup_code'])
+        self.assertEqual('collected',self.order(oid)['stage'])
+        self.assertEqual('站点确认交接',history(oid,self.keys['调度员'])[-2]['action'])
+
+    def test_queue_recovery_scopes_and_reassignment(self):
+        oid = self.queued()
+        ops = self.view('运维观察员','dispatch')
+        incident = next(i for i in ops['incidents'] if i['kind']=='fleet')
+        self.assertEqual(oid,incident['order_id'])
+        self.assertEqual([],self.view('南街店员','partner')['orders'])
+        self.assertEqual([],self.view('顾客乙','customer')['orders'])
+        for who,act in [('南街店员','accept'),('运维观察员','assign'),('禾田店员','assign')]:
+            with self.assertRaises(HTTPException):
+                self.act(who,oid,act,device='D-01')
+        with self.assertRaises(HTTPException):
+            self.view('顾客甲','dispatch')
+        with self.assertRaises(HTTPException):
+            self.act('调度员',oid,'assign',device='D-01')
+        note(incident['id'],IssueNote(note='已联系配送方'),self.keys['调度员'])
+        self.online()
+        self.act('调度员',oid,'assign',device='D-01')
+        self.online('西区配送员','D-02')
+        self.act('调度员',oid,'assign',device='D-02')
+        with self.assertRaises(HTTPException):
+            self.act('东区配送员',oid,'load')
+        closed = incident_history(incident['id'],self.keys['调度员'])
+        self.assertIsNotNone(closed['closed'])
+        self.assertEqual(['发现异常','跟进异常','资源已恢复','异常关闭'],[e['action'] for e in closed['history']])
+        self.assertEqual('调度员',closed['history'][-1]['actor'])
+        self.assertEqual('',self.order(oid)['hint'])
+        self.assertEqual('assigned',self.view('禾田店员','partner')['orders'][0]['stage'])
+
+    def test_scheduled_rejection_and_expired_acceptance(self):
+        oid = self.place(scheduled=now()+3600)
+        self.assertEqual('reserved',self.order(oid)['stage'])
+        with self.assertRaises(HTTPException):
+            self.act('禾田店员',oid,'accept')
+        with transaction() as db:
+            db.execute('UPDATE orders SET scheduled=? WHERE id=?',(now()-5,oid))
+        sweep()
+        self.assertEqual('pending',self.order(oid)['stage'])
+        with transaction() as db:
+            db.execute('UPDATE orders SET changed=changed-650 WHERE id=?',(oid,))
+        sweep()
+        self.assertIn('accept',[i['kind'] for i in self.view('调度员','dispatch')['incidents']])
+        self.act('禾田店员',oid,'reject',reason='餐品售罄')
+        self.assertEqual('餐品售罄',self.order(oid)['reason'])
+
+    def test_device_station_capacity_and_concurrent_assignment(self):
+        self.online()
+        orders = [self.queued(),self.queued()]
+        def try_assign(oid):
+            try:
+                self.act('调度员',oid,'assign',device='D-01')
+                return True
+            except HTTPException:
+                return False
+        with ThreadPoolExecutor(2) as pool:
+            outcomes = list(pool.map(try_assign,orders))
+        self.assertEqual(1,sum(outcomes))
+        winner = orders[outcomes.index(True)]
+        self.act('东区配送员',winner,'load')
+        with transaction() as db:
+            db.execute('UPDATE orders SET changed=changed-400 WHERE id=?',(winner,))
+            db.execute('UPDATE devices SET position_at=position_at-400,heartbeat=heartbeat-400')
+            db.execute('UPDATE stations SET capacity=1')
+        sweep()
+        kinds = {i['kind'] for i in self.view('调度员','dispatch')['incidents'] if not i['closed']}
+        self.assertTrue({'offline','position','capacity'}.issubset(kinds))
+        self.online('西区配送员','D-02')
+        with self.assertRaises(HTTPException):
+            self.act('调度员',orders[outcomes.index(False)],'assign',device='D-02')
+        self.act('东区配送员',winner,'arrive')
+        with transaction() as db:
+            db.execute('UPDATE orders SET changed=changed-650 WHERE id=?',(winner,))
+        sweep()
+        self.assertIn('handover',[i['kind'] for i in self.view('调度员','dispatch')['incidents'] if not i['closed']])
+
+    def test_offline_load_and_redispatch(self):
+        self.online()
+        oid = self.queued()
+        self.act('调度员',oid,'assign',device='D-01')
+        report('D-01', DeviceReport(action='offline'), self.keys['东区配送员'])
+        with self.assertRaises(HTTPException) as failed:
+            self.act('东区配送员',oid,'load')
+        self.assertEqual(409,failed.exception.status_code)
+        self.assertEqual('assigned', self.order(oid)['stage'])
+        self.online()
+        with transaction() as db:
+            db.execute('UPDATE devices SET heartbeat=heartbeat-301')
+            db.execute('UPDATE orders SET changed=changed-610')
+        with self.assertRaises(HTTPException):
+            self.act('东区配送员',oid,'load')
+        self.act('调度员',oid,'priority',priority=2)
+        self.assertIn('接货超时',self.view('调度员','dispatch')['orders'][0]['hint'])
+        self.online('西区配送员','D-02')
+        self.act('调度员',oid,'assign',device='D-02')
+        self.act('西区配送员',oid,'load')
+        self.assertEqual('transit', self.order(oid)['stage'])
+
+    def test_manual_load_requires_dispatch_reason_and_offline_device(self):
+        self.online()
+        oid = self.queued()
+        self.act('调度员',oid,'assign',device='D-01')
+        with self.assertRaises(HTTPException):
+            self.act('调度员',oid,'record_load',reason='已电话核对')
+        report('D-01',DeviceReport(action='offline'),self.keys['东区配送员'])
+        for who,reason in [('调度员',' '),('东区配送员','已核对'),('运维观察员','已核对')]:
+            with self.assertRaises(HTTPException):
+                self.act(who,oid,'record_load',reason=reason)
+        self.act('调度员',oid,'record_load',reason='已电话核对')
+        self.assertEqual('transit',self.order(oid)['stage'])
+        event=next(e for e in history(oid,self.keys['调度员']) if e['action']=='调度补录接货')
+        self.assertEqual(('调度员','已电话核对'),(event['actor'],event['detail']))
+
+    def test_pickup_requires_station_verification_and_releases_only_once(self):
+        self.online()
+        oid=self.queued()
+        self.act('调度员',oid,'assign',device='D-01')
+        self.act('东区配送员',oid,'load')
+        self.act('东区配送员',oid,'arrive')
+        self.act('海棠站员',oid,'handover')
+        def load():
+            return next(s['load'] for s in self.view('调度员','dispatch')['stations'] if s['id']=='海棠站')
+        self.act('顾客甲',oid,'collect')
+        self.assertEqual(1,load())
+        self.assertTrue(self.order(oid)['pickup_reported'])
+        self.act('顾客甲',oid,'undo_collect')
+        self.assertFalse(self.order(oid)['pickup_reported'])
+        self.assertNotIn('pickup_code', self.view('海棠站员','partner')['orders'][0])
+        code=self.order(oid)['pickup_code']
+        for who,value in [('南门站员',code),('海棠站员','wrong'),('顾客甲',code)]:
+            with self.assertRaises(HTTPException):
+                self.act(who,oid,'verify_pickup',pickup_code=value)
+        self.assertEqual(1,load())
+        self.act('海棠站员',oid,'verify_pickup',pickup_code=code.lower())
+        self.assertEqual(0,load())
+        with self.assertRaises(HTTPException):
+            self.act('海棠站员',oid,'verify_pickup',pickup_code=code)
+        self.assertNotIn('pickup_code',self.order(oid))
+        self.assertNotIn(code, str(history(oid,self.keys['调度员'])))
+
+    def test_overdue_pickup_escalates_and_can_be_corrected_after_check(self):
+        self.online()
+        oid=self.queued()
+        self.act('调度员',oid,'assign',device='D-01')
+        self.act('东区配送员',oid,'load')
+        self.act('东区配送员',oid,'arrive')
+        self.act('海棠站员',oid,'handover')
+        with self.assertRaises(HTTPException):
+            self.act('调度员',oid,'resolve_pickup',reason='过早')
+        with transaction() as db:
+            db.execute('UPDATE orders SET changed=changed-1801')
+        sweep()
+        self.assertIn('取餐核验超时',self.view('海棠站员','partner')['orders'][0]['hint'])
+        self.assertEqual('ready',self.order(oid)['stage'])
+        with self.assertRaises(HTTPException):
+            self.act('调度员',oid,'resolve_pickup',reason=' ')
+        self.act('调度员',oid,'resolve_pickup',reason='现场复核，餐品已取走')
+        self.assertEqual('collected',self.order(oid)['stage'])
+        self.assertTrue(any(e['detail']=='现场复核，餐品已取走' for e in history(oid,self.keys['调度员'])))
+
+    def test_notes_do_not_duplicate_recovery(self):
+        oid=self.queued()
+        def issue():
+            return next(i for i in self.view('调度员','dispatch')['incidents'] if i['order_id']==oid)
+        incident=issue()['id']
+        self.online()
+        for _ in range(3):
+            note(incident,IssueNote(note='核实现场'),self.keys['调度员'])
+            self.assertEqual('等待分配',issue()['status'])
+        self.assertEqual(1,sum(e['action']=='资源已恢复' for e in incident_history(incident,self.keys['调度员'])['history']))
+        report('D-01',DeviceReport(action='offline'),self.keys['东区配送员'])
+        self.online()
+        self.assertEqual(2,sum(e['action']=='资源已恢复' for e in incident_history(incident,self.keys['调度员'])['history']))
+
+    def test_scanner_recovers_after_lock_and_promotes_due_order_without_reads(self):
+        import asyncio
+        import sqlite3
+        from backend.fulfillment import app as service
+        oid=self.place(scheduled=now()+120)
+        with transaction() as db:
+            db.execute('UPDATE orders SET scheduled=?',(now()-1,))
+        async def exercise():
+            attempts = 0
+            real_connect=sqlite3.connect
+            def flaky(*args,**kwargs):
+                nonlocal attempts
+                attempts+=1
+                if attempts==2:
+                    raise sqlite3.OperationalError('database is locked')
+                return real_connect(*args,**kwargs)
+            with patch.object(service,'SWEEP_SECONDS',0.02,create=True), patch('sqlite3.connect',side_effect=flaky):
+                with self.assertLogs(service.__name__,level='WARNING'):
+                    async with service.lifespan(service.app):
+                        for _ in range(80):
+                            await asyncio.sleep(0.01)
+                            if attempts>=4:
+                                break
+                        self.assertGreaterEqual(attempts,4)
+        asyncio.run(exercise())
+        self.assertEqual(1,sum(e['action']=='预约进入接单队列' for e in history(oid,self.keys['调度员'])))
+
+    def test_workspaces_page_history_and_do_not_scale_queries_with_closed_orders(self):
+        import sqlite3
+        import json
+        from backend.fulfillment import app as service
+        with transaction() as db:
+            db.executemany("""INSERT INTO orders(id,customer,request_key,product,store,amount,station,stage,created,changed)
+                VALUES(?,'顾客甲',?,'rice','禾田厨房',2200,'海棠站','collected',?,?)""",
+                [(f'Closed{i}',f'past-{i:04}',i,i) for i in range(1000)])
+            db.executemany("""INSERT INTO incidents(kind,order_id,owner,status,opened,closed)
+                VALUES('fleet',?,'调度员','已关闭',1,2)""",[(f'Closed{i}',) for i in range(1000)])
+        oid=self.place()
+        service.sweep()
+        sql=[]
+        connect=sqlite3.connect
+        def traced(*args,**kw):
+            db=connect(*args,**kw)
+            db.set_trace_callback(sql.append)
+            return db
+        with patch('sqlite3.connect',side_effect=traced):
+            view=self.view('调度员','dispatch')
+        self.assertLess(len(sql),30)
+        self.assertNotIn('BEGIN IMMEDIATE',sql)
+        self.assertLess(len(json.dumps(view)),5000)
+        self.assertEqual([oid],[o['id'] for o in view['orders']])
+        self.assertNotIn('history',view['incidents'][0])
+        past=workspace('dispatch',self.keys['调度员'],screen='tasks',phase='finished',page=2)
+        self.assertEqual(1000,past['total'])
+        self.assertEqual(10,len(past['orders']))
+        self.assertEqual('Closed989',past['orders'][0]['id'])
+        found=workspace('dispatch',self.keys['运维观察员'],screen='tasks',q='closed791')
+        self.assertEqual('Closed791',found['orders'][0]['id'])
+        self.assertEqual([],found['orders'][0]['actions'])
+        issues=workspace('dispatch',self.keys['调度员'],screen='incidents',status='closed',page=2)
+        self.assertEqual((1000,10),(issues['incident_total'],len(issues['incidents'])))
+        self.assertEqual((10,2),(issues['page_size'],issues['incident_page']))
+        self.assertEqual(0,workspace('partner',self.keys['南街店员'],phase='finished')['total'])
+        self.assertEqual(0,workspace('customer',self.keys['顾客乙'],phase='finished')['total'])
+
+    def test_customer_progress_and_receipt_are_scoped_and_only_show_public_events(self):
+        from backend.fulfillment.app import progress
+        oid = self.queued()
+        a, b = self.keys['顾客甲'], self.keys['顾客乙']
+        issue = self.view('调度员','dispatch')['incidents'][0]
+        note(issue['id'], IssueNote(note='内部备注'), self.keys['调度员'])
+        self.assertEqual(oid, workspace('customer',a,pending_key='client-0001')['receipt'])
+        self.assertIsNone(workspace('customer',b,pending_key='client-0001')['receipt'])
+        self.assertEqual([],workspace('customer',a,phase='finished')['orders'])
+        for key,status in ((b,404),(self.keys['禾田店员'],403)):
+            with self.assertRaises(HTTPException) as ex:
+                progress(oid,key)
+            self.assertEqual(status,ex.exception.status_code)
+        view=progress(oid,a)
+        self.assertEqual(self.order(oid),view['order'])
+        self.assertEqual(['已下单','商家接单','备餐完成'],[m['label'] for m in view['milestones']])
+        self.assertTrue(all(set(m)=={'label','at'} for m in view['milestones']))
+        self.assertNotIn('内部备注',str(view))
+
+    def test_additive_migration_preserves_preexisting_orders_across_restarts(self):
+        from backend.fulfillment.store import initialize
+        oid = self.place()
+        before = self.order(oid)
+        with transaction() as db:
+            db.execute('ALTER TABLE orders DROP COLUMN pickup_reported')
+        initialize()
+        initialize()
+        self.assertEqual(before,self.order(oid))
+        self.act('禾田店员',oid,'accept')
+        self.assertEqual('preparing',self.order(oid)['stage'])
+
+    def test_local_entry_uses_workspace_project_and_explicit_overrides(self):
+        from backend.fulfillment.local import project_path
+        with patch.dict(os.environ):
+            os.environ.pop('MOZI_WX_PROJECT',None)
+            self.assertEqual(Path(__file__).resolve().parents[2]/'wechat-client',project_path())
+            os.environ['MOZI_WX_PROJECT']=str(Path.cwd()/'alt')
+            self.assertEqual(Path.cwd()/'alt',project_path())
+
+    def test_late_telemetry_cannot_reenable_manually_disabled_device(self):
+        self.online()
+        who=self.keys['东区配送员']
+        report('D-01',DeviceReport(action='offline'),who)
+        for action in ('heartbeat','position'):
+            with self.assertRaises(HTTPException) as ex:
+                report('D-01',DeviceReport(action=action),who)
+            self.assertEqual(409,ex.exception.status_code)
+            device=self.view('东区配送员','partner')['devices'][0]
+            self.assertFalse(device['online'])
+            self.assertFalse(device['available'])
+        report('D-01',DeviceReport(action='online'),who)
+        report('D-01',DeviceReport(action='heartbeat'),who)
+        self.assertTrue(self.view('东区配送员','partner')['devices'][0]['available'])
+
+    def test_compact_snapshot_bounds_queues_preserving_totals_routes_and_partner_pages(self):
+        stamp=now()
+        with transaction() as db:
+            db.executemany("""INSERT INTO orders(id,customer,request_key,product,store,amount,station,stage,
+                       priority,created,changed) VALUES(?,'顾客甲',?,'rice','禾田厨房',2200,?,?,?,?,?)""",
+                       [(f'Q{i:04}',f'item-{i:04}','海棠站' if i%2 else '南门站',
+                         'queued' if i<1000 else 'pending',2 if i==400 else 0,stamp+i,stamp) for i in range(1001)])
+        sweep()
+        ops=self.keys['调度员']
+        first=workspace('dispatch',ops,compact=True)
+        self.assertEqual((1001,1000,1002,1002),
+                         (first['backlog'],first['queued_count'],first['open_count'],first['unhandled_count']))
+        self.assertEqual(3,len(first['incidents']))
+        self.assertEqual(['Q0400','Q0000','Q0001'],[o['id'] for o in first['orders']])
+        self.assertEqual({'南门站':500,'海棠站':500},{r['station']:r['waiting'] for r in first['routes']})
+        self.assertLess(len(str(first)),6000)
+        merchant=self.keys['禾田店员']
+        view=workspace('partner',merchant,screen='tasks',phase='current')
+        self.assertEqual(('pending',1,1000),(view['tab'],view['total'],view['stage_counts']['queued']))
+        q=workspace('partner',merchant,screen='tasks',phase='queued',page=2)
+        self.assertEqual((1000,10,'Q0009'),(q['total'],len(q['orders']),q['orders'][0]['id']))
+        self.assertEqual(0,workspace('partner',self.keys['南街店员'],screen='tasks',phase='queued')['total'])
+        self.assertEqual([],workspace('partner',self.keys['南门站员'],screen='tasks',phase='queued')['orders'])
+        self.assertEqual(10,len(workspace('dispatch',ops,screen='tasks',phase='queued')['orders']))
+        self.online()
+        change('Q0400',Change(action='assign',version=1,device='D-01'),ops)
+        following=workspace('dispatch',ops,compact=True)
+        self.assertEqual(999,following['queued_count'])
+        self.assertEqual(4,len(following['orders']))
+        self.assertTrue(any(o['device']=='D-01' and o['stage']=='assigned' for o in following['orders']))
+
+    def test_customer_recovery_identifier_is_private_stable_and_different_per_account(self):
+        key=self.keys['顾客甲']
+        first=workspace('customer',key)['receipt_scope']
+        other=self.view('顾客乙','customer')['receipt_scope']
+        session='Bearer '+login(key)['session']
+        self.assertTrue(first and first!=other)
+        self.assertEqual(first,workspace('customer',session)['receipt_scope'])
+        self.assertNotIn(first,key)
+        self.assertNotIn('digest',self.view('顾客甲','customer'))
+        self.assertNotIn('receipt_scope',self.view('调度员','dispatch'))
+
+    def test_note_retry_is_idempotent_under_concurrent_requests_and_after_closure(self):
+        oid=self.queued()
+        actor=self.keys['调度员']
+        issue=next(i['id'] for i in self.view('调度员','dispatch')['incidents'] if i['order_id']==oid)
+        body=IssueNote(note='已核实站位',request_key='memo-unique01')
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            self.assertEqual([{'id':issue}]*3,list(pool.map(lambda _:note(issue,body,actor),range(3))))
+        with self.assertRaises(HTTPException) as changed:
+            note(issue,IssueNote(note='内容变更',request_key='memo-unique01'),actor)
+        self.assertEqual(409,changed.exception.status_code)
+        self.online()
+        self.act('调度员',oid,'assign',device='D-01')
+        self.assertEqual({'id':issue},note(issue,body,actor))
+        events=incident_history(issue,actor)['history']
+        self.assertEqual(1,sum(e['action']=='跟进异常' for e in events))
+
+    def test_wechat_login_is_scoped_to_customer_and_reuses_only_verified_identity(self):
+        from backend.fulfillment.app import WechatCode, wechat_login
+        with patch('backend.fulfillment.app.exchange_code',side_effect=['user-a','user-b','user-a']):
+            a,b,again=[wechat_login(WechatCode(code='temp-'+str(i))) for i in range(3)]
+        self.assertEqual('customer',a['portal'])
+        self.assertEqual({'session','name','portal'},set(a))
+        self.assertNotEqual(a['session'],again['session'])
+        self.assertEqual(a['name'],again['name'])
+        self.assertNotEqual(a['name'],b['name'])
+        auth='Bearer '+a['session']
+        oid=purchase(Purchase(product='rice',station='海棠站',request_key='mobile-test'),auth)['id']
+        self.assertEqual(oid,workspace('customer','Bearer '+again['session'])['orders'][0]['id'])
+        self.assertEqual([],workspace('customer','Bearer '+b['session'])['orders'])
+        with self.assertRaises(HTTPException):
+            workspace('dispatch',auth)
+        logout(auth)
+        with self.assertRaises(HTTPException):
+            workspace('customer',auth)
+
+    def test_wechat_provider_validates_response_without_disclosing_session_secrets(self):
+        from backend.fulfillment.wechat import exchange_code
+        from backend.fulfillment.store import digest
+        import json
+        with patch.dict(os.environ,MOZI_WECHAT_APP_ID='',MOZI_WECHAT_APP_SECRET=''), \
+             patch('backend.fulfillment.wechat.HTTPSConnection') as connect:
+            with self.assertRaises(HTTPException) as missing:
+                exchange_code('temporary')
+            self.assertEqual(503,missing.exception.status_code)
+            connect.assert_not_called()
+            os.environ.update(MOZI_WECHAT_APP_ID='sample',MOZI_WECHAT_APP_SECRET='server-value')
+            connection=connect.return_value
+            response=connection.getresponse.return_value
+            response.status=200
+            response.read.return_value=json.dumps({'openid':'id-test','session_key':'session-test'})
+            self.assertEqual(digest('wechat-v1:sample:id-test'),exchange_code('a&b'))
+            self.assertIn('js_code=a%26b',connection.request.call_args.args[1])
+            for payload,status in [({'errcode':40029},401),({'errcode':45011},429),
+                                   ({'openid':'id-test'},502),({'errcode':-1,'errmsg':'server-value'},502)]:
+                response.read.return_value=json.dumps(payload)
+                with self.assertRaises(HTTPException) as ex:
+                    exchange_code('temporary')
+                self.assertEqual(status,ex.exception.status_code)
+                self.assertNotIn('server-value',ex.exception.detail)
+            connection.request.side_effect=TimeoutError('server-value')
+            with self.assertRaises(HTTPException) as ex:
+                exchange_code('temporary')
+            self.assertEqual(502,ex.exception.status_code)
+            self.assertNotIn('server-value',ex.exception.detail)
+
+
+    def test_account_management_requires_valid_scopes_and_invalidates_sessions(self):
+        from backend.fulfillment.accounts import provision, set_access
+        with self.assertRaises(ValueError):
+            provision('新店员','merchant','不存在的门店')
+        key='Bearer '+provision('新店员','merchant','禾田厨房')
+        oid=self.place()
+        session='Bearer '+login(key)['session']
+        self.assertEqual(oid,workspace('partner',session)['orders'][0]['id'])
+        set_access('新店员','suspend')
+        for token in (key,session):
+            with self.assertRaises(HTTPException):
+                workspace('partner',token)
+        set_access('新店员','enable')
+        self.assertEqual('partner',login(key)['portal'])
+        with self.assertRaises(HTTPException):
+            workspace('partner',session)
+        with self.assertRaises(ValueError):
+            set_access('顾客甲','assign','dispatch','')
+        set_access('新店员','assign','merchant','南街面馆')
+        self.assertEqual([],workspace('partner',key)['orders'])
+
+    def test_tls_entry_rejects_missing_certificates_and_does_not_seed_accounts(self):
+        from backend.fulfillment.secure import tls_options
+        with patch.dict(os.environ,MOZI_HTTPS_CERT='',MOZI_HTTPS_KEY=''):
+            with self.assertRaises(ValueError):
+                tls_options()
+        with patch.dict(os.environ,MOZI_HTTPS_CERT='not-here.pem',MOZI_HTTPS_KEY='not-here.key'):
+            with self.assertRaises(ValueError):
+                tls_options()
+        self.assertEqual([],self.view('顾客甲','customer')['orders'])
+
+    def test_customer_cancelled_order_archives_and_closes_alert_without_reopening(self):
+        from backend.fulfillment.app import progress
+        for scheduled in (None,now()+3600):
+            oid=self.place(scheduled=scheduled)
+            if not scheduled:
+                with transaction() as db:
+                    db.execute("UPDATE orders SET changed=changed-601 WHERE id=?",(oid,))
+                sweep()
+            self.assertIn('cancel',self.order(oid)['actions'])
+            for who in ('顾客乙','禾田店员','调度员'):
+                with self.assertRaises(HTTPException):
+                    self.act(who,oid,'cancel')
+            self.act('顾客甲',oid,'cancel')
+            view=progress(oid,self.keys['顾客甲'])
+            self.assertEqual('cancelled',view['order']['stage'])
+            self.assertEqual('已取消订单',view['milestones'][-1]['label'])
+            self.assertNotIn(oid,[o['id'] for o in self.view('调度员','dispatch')['orders']])
+            self.assertNotIn(oid,[i['order_id'] for i in self.view('调度员','dispatch')['incidents']])
+            with self.assertRaises(HTTPException):
+                self.act('禾田店员',oid,'accept')
+        for who,portal in [('顾客甲','customer'),('禾田店员','partner'),('调度员','dispatch')]:
+            archived=workspace(portal,self.keys[who],screen='tasks',phase='finished')
+            self.assertEqual(2,archived['total'])
+            self.assertEqual(2,len(archived['orders']))
+
+    def test_accept_and_cancel_compete_for_one_order_version(self):
+        oid=self.place()
+        def act_once(pair):
+            who,operation=pair
+            try:
+                change(oid,Change(action=operation,version=1),self.keys[who])
+                return 200
+            except HTTPException as exc:
+                return exc.status_code
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results=list(pool.map(act_once,[('禾田店员','accept'),('顾客甲','cancel')]))
+        self.assertCountEqual([200,409],results)
+        self.assertEqual(2,self.order(oid)['version'])
+        self.assertNotIn('cancel',self.order(oid)['actions'])
+        self.assertIn(self.order(oid)['stage'],('cancelled','preparing'))
+
+    def test_after_sales_case_is_not_auto_closed_and_keeps_internal_notes_private(self):
+        from backend.fulfillment.app import Support, Reply, open_support, answer_support, progress
+        oid=self.place()
+        a,b,dispatch=self.keys['顾客甲'],self.keys['顾客乙'],self.keys['调度员']
+        body=Support(kind='refund',message='商家接单后希望取消',request_key='support-0001')
+        with self.assertRaises(HTTPException):
+            open_support(oid,body,a)
+        self.act('禾田店员',oid,'accept')
+        with self.assertRaises(HTTPException):
+            open_support(oid,body,b)
+        first=open_support(oid,body,a)
+        self.assertEqual(first,open_support(oid,body,a))
+        with self.assertRaises(HTTPException):
+            open_support(oid,body.model_copy(update={'request_key':'another-0002'}),a)
+        issue=first['id']
+        note(issue,IssueNote(note='仅供内部跟进'),dispatch)
+        self.act('禾田店员',oid,'ready')
+        sweep()
+        case=progress(oid,a)['support'][0]
+        self.assertIsNone(case['closed'])
+        self.assertNotIn('仅供内部跟进',str(case))
+        self.assertEqual('refund',case['kind'])
+        for user in (a,b,self.keys['禾田店员'],self.keys['运维观察员']):
+            with self.assertRaises(HTTPException):
+                answer_support(issue,Reply(reply='未授权答复'),user)
+        reply=Reply(reply='已核实并转交商家继续处理')
+        self.assertEqual(answer_support(issue,reply,dispatch),answer_support(issue,reply,dispatch))
+        with self.assertRaises(HTTPException):
+            answer_support(issue,Reply(reply='尝试覆盖答复'),dispatch)
+        self.assertEqual(first,open_support(oid,body,a))
+        view=progress(oid,a)
+        self.assertEqual(reply.reply,view['support'][0]['reply'])
+        self.assertIsNotNone(view['support'][0]['closed'])
+        self.assertEqual('queued',view['order']['stage'])
+        self.assertNotIn('仅供内部跟进',str(view))
+        self.assertEqual(1,sum(e['action']=='答复顾客' for e in incident_history(issue,dispatch)['history']))
+
+    def test_position_history_is_scoped_to_current_task_and_requires_both_coordinates(self):
+        from backend.fulfillment.app import positions
+        carrier=self.keys['东区配送员']
+        dispatch=self.keys['调度员']
+        self.online()
+        oid=self.queued()
+        self.act('调度员',oid,'assign',device='D-01')
+        self.act('东区配送员',oid,'load')
+        with self.assertRaises(HTTPException):
+            report('D-01',DeviceReport(action='position',latitude=22.1),carrier)
+        with self.assertRaises(HTTPException):
+            report('D-01',DeviceReport(action='heartbeat',latitude=22.1,longitude=114.2),carrier)
+        self.assertEqual([],positions(oid,dispatch))
+        for step in range(2):
+            report('D-01',DeviceReport(action='position',order_id=oid,latitude=22.1,longitude=114.2+step*0.01),carrier)
+        report('D-01',DeviceReport(action='position'),carrier)
+        self.assertEqual([114.2,114.2+0.01],[p['longitude'] for p in positions(oid,dispatch)])
+        for who in ('顾客甲','东区配送员','禾田店员'):
+            with self.assertRaises(HTTPException):
+                positions(oid,self.keys[who])
+        self.act('东区配送员',oid,'arrive')
+        self.act('海棠站员',oid,'handover')
+        new=self.queued()
+        self.act('调度员',new,'assign',device='D-01')
+        with self.assertRaises(HTTPException):
+            report('D-01',DeviceReport(action='position',order_id=oid,latitude=22.1,longitude=114.2),carrier)
+        self.assertEqual([],positions(new,dispatch))
+
+    def test_daily_summary_counts_actual_handoffs_and_open_cases(self):
+        from backend.fulfillment.app import Support, open_support
+        a=self.keys['顾客甲']
+        self.online()
+        oid=self.queued()
+        self.act('调度员',oid,'assign',device='D-01')
+        self.act('东区配送员',oid,'load')
+        self.act('东区配送员',oid,'arrive')
+        self.act('海棠站员',oid,'handover')
+        self.act('海棠站员',oid,'verify_pickup',pickup_code=self.order(oid)['pickup_code'])
+        cancelled=self.place()
+        self.act('顾客甲',cancelled,'cancel')
+        open_support(oid,Support(kind='complaint',message='包装破损',request_key='case-0100'),a)
+        with transaction() as db:
+            stamp=now()
+            db.execute("UPDATE events SET at=? WHERE action='配送方接货'",(stamp-120,))
+            db.execute("UPDATE events SET at=? WHERE action='配送到站'",(stamp,))
+        ops=self.keys['调度员']
+        stats=workspace('dispatch',ops,compact=True)['daily']
+        self.assertEqual((1,1,120,1),(stats['collected'],stats['cancelled'],stats['delivery_seconds'],stats['support_open']))
+        self.assertEqual(1,workspace('dispatch',ops,screen='incidents',status='support')['incident_total'])
+        with transaction() as db:
+            db.execute("UPDATE orders SET changed=changed-86401")
+            db.execute("UPDATE events SET at=at-86401")
+        next_day=workspace('dispatch',ops,compact=True)['daily']
+        self.assertEqual((0,0,None,1),(next_day['collected'],next_day['cancelled'],next_day['delivery_seconds'],next_day['support_open']))

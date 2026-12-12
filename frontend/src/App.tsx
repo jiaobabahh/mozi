@@ -39,8 +39,7 @@ import { TelemetryStatusDock } from './components/TelemetryStatusDock'
 import { HomeEntry } from './components/HomeEntry'
 import { DeliverySimulation } from './components/DeliverySimulation'
 import { ChinaDeliveryEntry } from './components/ChinaDeliveryEntry'
-import type { DeliveryCity } from './services/deliveryCities'
-import { ScenarioWorkbench } from './components/ScenarioWorkbench'
+import type { DeliveryEntry } from './services/deliveryCities'
 import { ExpertActionsMenu } from './components/ExpertActionsMenu'
 import { telemetryStore, getTelemetryUrl } from './services/telemetryStore'
 import { describeConnection } from './services/connectionStatus'
@@ -62,6 +61,7 @@ import './canva-workspace.css'
 import { WorkspaceNavigation, type WorkspacePage } from './components/WorkspaceNavigation'
 
 const AlgorithmDashboard = lazy(() => import('./components/AlgorithmDashboard').then(module => ({ default: module.AlgorithmDashboard })))
+const ScenarioWorkbench = lazy(() => import('./components/ScenarioWorkbench').then(module => ({ default: module.ScenarioWorkbench })))
 
 function isWaypoint(value: unknown): value is Waypoint {
   if (typeof value !== 'object' || value === null) return false
@@ -226,7 +226,7 @@ function App() {
   }, [viewMode, windToggleFeedback])
   const [deliverySimulationOpen, setDeliverySimulationOpen] = useState(false)
   const [citySelectionOpen, setCitySelectionOpen] = useState(true)
-  const [deliveryCity, setDeliveryCity] = useState<DeliveryCity | null>(null)
+  const [deliveryEntry, setDeliveryEntry] = useState<DeliveryEntry>({ kind: 'resume' })
   const [deliveryInitialView, setDeliveryInitialView] = useState<'delivery' | 'experiment'>('delivery')
   const [scenarioWorkbenchOpen, setScenarioWorkbenchOpen] = useState(false)
   const [benchmarkOpen, setBenchmarkOpen] = useState(false)
@@ -654,25 +654,27 @@ function App() {
     ? avoidancePlan
     : null
 
-  const navigateWorkspace = (page: WorkspacePage) => {
+  const navigateWorkspace = (page: WorkspacePage, runId?: string) => {
     setCitySelectionOpen(false)
     setBenchmarkOpen(page === 'benchmark')
     if (page === 'benchmark') { setScenarioWorkbenchOpen(false); setDeliverySimulationOpen(false); return }
     if (page === 'experiment') { setScenarioWorkbenchOpen(true); setDeliverySimulationOpen(false); return }
     setScenarioWorkbenchOpen(false)
     if (page === 'overview') { setDeliverySimulationOpen(false); return }
+    setDeliveryEntry(runId ? { kind: 'run', id: runId } : { kind: 'resume' })
     setDeliveryInitialView(page); setDeliverySimulationOpen(true)
   }
   if (benchmarkOpen) return <Suspense fallback={<main role="status" style={{ padding: 32, color: '#e3edf3' }}>正在载入算法评估…</main>}><AlgorithmDashboard onNavigate={navigateWorkspace} /></Suspense>
   if (citySelectionOpen) return <ChinaDeliveryEntry onSelectCity={city => {
-    setDeliveryCity(city); setDeliveryInitialView('delivery'); setScenarioWorkbenchOpen(false)
+    sessionStorage.removeItem('mozi-delivery-run')
+    setDeliveryEntry({ kind: 'city', city }); setDeliveryInitialView('delivery'); setScenarioWorkbenchOpen(false)
     setDeliverySimulationOpen(true); setCitySelectionOpen(false)
   }} onNavigate={navigateWorkspace} />
-  if (scenarioWorkbenchOpen) return <ScenarioWorkbench onNavigate={navigateWorkspace} onLegacy={() => {
-    setScenarioWorkbenchOpen(false); setDeliveryInitialView('experiment'); setDeliverySimulationOpen(true)
-  }} />
+  if (scenarioWorkbenchOpen) return <Suspense fallback={<main role="status" style={{ padding: 32, color: '#e3edf3' }}>正在载入算法实验…</main>}><ScenarioWorkbench onNavigate={navigateWorkspace} onLegacy={() => {
+    setDeliveryEntry({ kind: 'resume' }); setScenarioWorkbenchOpen(false); setDeliveryInitialView('experiment'); setDeliverySimulationOpen(true)
+  }} /></Suspense>
   if (deliverySimulationOpen) return <DeliverySimulation onClose={() => setDeliverySimulationOpen(false)} initialView={deliveryInitialView}
-    initialCity={deliveryCity ?? undefined} onChooseCity={() => setCitySelectionOpen(true)} onNavigate={navigateWorkspace} />
+    entry={deliveryEntry} onChooseCity={() => setCitySelectionOpen(true)} onNavigate={navigateWorkspace} />
 
   return (
     <main

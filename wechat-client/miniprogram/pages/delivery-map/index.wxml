@@ -1,0 +1,128 @@
+<page-meta root-font-size="{{fontSize}}px"/>
+<template name="delivery-place">
+  <view class="place-panel">
+    <view class="station-icon" aria-hidden="true"><view class="station-roof"></view><view class="station-door"></view></view>
+    <view class="place-copy">
+      <block wx:if="{{place === 'store' && demoStore}}">
+        <view class="eyebrow">出餐门店示例</view>
+        <view class="place-name">{{demoStore.name}}</view>
+        <view class="address">{{demoStore.level}} · {{demoStore.address}}</view>
+        <view class="address">地图点位为演示。请到本单取餐站取餐。</view>
+      </block>
+      <block wx:else>
+        <view class="eyebrow">本单取餐站</view>
+        <view class="place-name">{{stationName}}</view>
+        <view class="address">{{fixture ? '模拟站点 · 步行入口待核验' : stationAddress}}</view>
+      </block>
+    </view>
+  </view>
+</template>
+<view class="delivery-page" style="{{themeStyle}}">
+  <view wx:if="{{accessDenied}}" class="journal denied">
+    <view class="title">订单不可访问</view><view role="alert">请返回列表查看当前账号的订单。</view>
+    <button class="primary" bindtap="back">返回订单列表</button>
+  </view>
+  <block wx:else>
+    <view class="headline">
+      <view class="headline-copy">
+        <view class="title">{{readyForPickup ? '可以取餐啦' : stage}}</view>
+        <view wx:if="{{readyForPickup}}" class="subtitle">餐品已交接，请到下方取餐站领取。</view>
+      </view>
+      <image wx:if="{{readyForPickup}}" class="bag" mode="aspectFit" src="/pages/orders/pickup-bag.svg" aria-hidden="true"/>
+    </view>
+    <view wx:if="{{networkMessage}}" class="alert" role="alert">{{networkMessage}}</view>
+  <view wx:if="{{nightDispatch && !accessDenied}}" class="night-check">
+    <block wx:if="{{nightDispatch.held}}">
+      <view class="night-check-title">夜间起飞条件未满足</view>
+      <view wx:if="{{nightDispatch.plannedDeparture}}" class="night-check-time">原定起飞 {{nightDispatch.plannedDeparture}}</view>
+      <view wx:for="{{nightDispatch.reasons}}" wx:key="*this" class="night-reason">{{item}}</view>
+    </block>
+    <view wx:else>本单已通过夜间起飞检查</view>
+  </view>
+    <view class="atlas">
+  <view wx:if="{{showDistrict}}" class="map-panel district-scene">
+    <canvas type="2d" id="district-canvas" class="district-map" bindtap="tapDistrict" bindtouchstart="startDistrictDrag"
+      catchtouchmove="moveDistrictDrag" bindtouchend="endDistrictDrag" bindtouchcancel="endDistrictDrag"/>
+  </view>
+  <view wx:elif="{{mapReady}}" class="map-panel {{stationOnly ? 'map-panel-compact' : ''}}">
+    <map id="delivery-map" class="district-map" latitude="{{latitude}}" longitude="{{longitude}}"
+      markers="{{markers}}" polyline="{{mapPolylines}}" show-location="{{false}}"
+      enable-3D="{{view3D}}" enable-overlooking="{{view3D}}" enable-rotate="{{view3D}}" enable-building="{{true}}"
+      rotate="{{view3D ? 28 : 0}}" skew="{{view3D ? 40 : 0}}"
+      bindregionchange="region" bindmarkertap="markerTap" bindcallouttap="markerTap" binderror="mapError"/>
+  </view>
+  <view wx:else class="map-fallback">{{mapFallback}}</view>
+
+  <view wx:if="{{mapReady && !showDistrict && routeSummary}}" class="route-key">
+    <view wx:if="{{polyline.length}}" class="legend"><text class="line"></text>已记录轨迹</view>
+    <view class="legend"><text class="line-planned"></text>后续模拟航线</view>
+  </view>
+    </view>
+    <view class="journal">
+      <view class="station-row">
+        <template is="delivery-place" data="{{place: place, demoStore: demoStore, stationName: stationName, stationAddress: stationAddress, fixture: fixture}}"/>
+        <button wx:if="{{stationOnly && canLocatePickup}}" class="locate" bindtap="locatePickup" aria-label="在地图上定位取餐站">定位</button>
+      </view>
+  <view wx:if="{{!stationOnly && (canLocateDelivery || canLocatePickup || demoStore)}}" class="map-shortcuts">
+    <button wx:if="{{canLocateDelivery}}" class="map-shortcut-primary" bindtap="locate">{{positionFresh ? '定位配送' : '查看最近位置'}}</button>
+    <button wx:if="{{canLocatePickup || demoStore}}" id="pickup-tab" bindtap="locatePickup">取餐站</button>
+    <button wx:if="{{demoStore}}" id="store-tab" bindtap="locateStore">出餐门店</button>
+  </view>
+  <view wx:if="{{routeSummary && !accessDenied}}" class="route-metrics {{fontSize >= 20 ? 'route-metrics-stacked' : ''}}">
+    <view class="route-metric route-metric-arrival">
+      <view class="route-label">{{routeSummary.arrivalTime ? '预计到站' : '参考用时'}}</view>
+      <view class="route-value">{{routeSummary.arrivalTime || routeSummary.referenceDuration}}</view>
+      <view wx:if="{{routeSummary.arrivalTime}}" class="route-label route-duration">{{routeSummary.arrivalEstimate}}</view>
+      <view wx:elif="{{routeSummary.positionTime}}" class="route-label route-duration">位置记录 {{routeSummary.positionTime}}</view>
+    </view>
+    <view class="route-metric">
+      <view class="route-label">计划全程</view>
+      <view class="route-value">{{routeSummary.totalDistance}}</view>
+    </view>
+    <view class="route-metric">
+      <view class="route-label">{{routeSummary.remainingLabel}}</view>
+      <view class="route-value">{{routeSummary.remainingDistance}}</view>
+    </view>
+  </view>
+  <progress wx:if="{{routeSummary && !accessDenied}}" aria-label="最近记录的航程进度 {{routeSummary.recordedPercent}}%" percent="{{routeSummary.recordedPercent}}" activeColor="#32866F" backgroundColor="#DAE9DF" stroke-width="4"/>
+
+      <view wx:if="{{deliveryTip && !readyForPickup}}" class="note">{{deliveryTip}}</view>
+      <view wx:if="{{health && !stationOnly && !nightDispatch.held && !routeSummary}}" class="note">{{health}}</view>
+  <view wx:if="{{journeyAction === 'start' || journeyAction === 'confirm'}}" class="journey-controls">
+    <button wx:if="{{journeyAction === 'start'}}" id="journey-start" class="primary" data-action="start" bindtap="journeyCommand">{{nightDispatch.held ? '重试模拟起飞' : '开始模拟配送'}}</button>
+    <button wx:else id="journey-confirm" class="primary" data-action="confirm" bindtap="journeyCommand">模拟确认交接</button>
+  </view>
+
+      <view class="details">
+    <button wx:if="{{canShowHistory}}" class="secondary-btn history-toggle" bindtap="history">{{historyDetailsOpen ? '收起配送轨迹' : '查看配送轨迹'}}</button>
+    <view wx:if="{{historyDetailsOpen && historyExpanded && canShowHistory}}" class="history-body">
+      <view>{{trackMessage}}</view>
+      <view wx:if="{{polyline.length}}" class="legend"><text class="line"></text>已记录轨迹 · 缺口分段显示</view>
+      <view class="actions">
+        <button wx:if="{{canContinue}}" bindtap="more">继续加载轨迹</button>
+        <button bindtap="retry">{{canRetry ? '重试轨迹' : '刷新轨迹'}}</button>
+      </view>
+    </view>
+    <view class="utilities">
+      <button wx:if="{{mapReady || demoStore}}" bindtap="toggleTools">{{toolsOpen ? '收起地图工具' : '地图工具'}}</button>
+      <button bindtap="refresh">{{mapUnavailable ? '重试地图' : '刷新配送状态'}}</button>
+      <button wx:if="{{journeyAction === 'reset'}}" id="journey-reset" data-action="reset" bindtap="journeyCommand">重新演示</button>
+    </view>
+    <view wx:if="{{toolsOpen}}" class="tools-panel">
+  <view class="map-tools {{showDistrict ? 'district-tools' : ''}}" wx:if="{{showDistrict || mapReady || demoStore}}">
+    <view class="district-zoom" wx:if="{{showDistrict}}">
+      <button id="district-zoom-out" class="zoom-step" aria-label="缩小园区" disabled="{{scaleIndex === 0}}" data-step="{{-1}}" bindtap="zoomDistrict">−</button>
+      <button id="district-zoom-reset" class="zoom-reset" aria-label="恢复园区全景" bindtap="overview">{{scalePercent}}%</button>
+      <button id="district-zoom-in" class="zoom-step" aria-label="放大园区" disabled="{{scaleIndex === maxScaleIndex}}" data-step="{{1}}" bindtap="zoomDistrict">+</button>
+    </view>
+    <button wx:if="{{showDistrict || mapReady}}" class="map-view" bindtap="toggleView">{{view3D ? '切换俯视' : '开启三维'}}</button>
+    <button wx:if="{{mapReady && !showDistrict}}" class="map-action" bindtap="overview">查看范围</button>
+    <button wx:if="{{demoStore}}" id="map-source" class="map-action" bindtap="toggleMap">{{showDistrict ? '腾讯底图' : '园区示意图'}}</button>
+  </view>
+  <view wx:if="{{fixture && demoStore}}" class="sim-entry"><navigator url="/pages/station-sim/index">多站点配送推演 ›</navigator></view>
+      <view class="source">{{sourceNotice}}</view>
+    </view>
+      </view>
+    </view>
+  </block>
+</view>

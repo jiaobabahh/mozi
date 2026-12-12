@@ -137,3 +137,17 @@ test('fleet editor geometry accepts 16 through 20 and rejects the 21st', () => {
     else assert.match(geometryError(draft), /20/)
   }
 })
+
+test('共享充电位显示和导出使用同一配置，查看旧场景不改变原始输入', () => {
+  const legacy = document(), before = scenarioSignature(legacy)
+  const csv = doc => experimentCsv({result:{document:doc,strategies:[]}})
+  assert.match(csv(legacy), /"S1","站点","16"/)
+  assert.equal(scenarioSignature(legacy), before)
+  legacy.stations[0].charging_slots = 1
+  assert.match(csv(legacy), /"S1","站点","1"/)
+  assert.equal(geometryError(legacy),null)
+  for (const bad of [0,17,1.5,null]) {
+    legacy.stations[0].charging_slots = bad
+    assert.match(geometryError(legacy),/充电位/)
+  }
+})

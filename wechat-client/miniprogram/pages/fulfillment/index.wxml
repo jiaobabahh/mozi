@@ -1,0 +1,124 @@
+<view class="screen">
+  <view class="bar">
+    <button wx:if="{{detailId}}" class="plain back" bindtap="back" disabled="{{busy}}">‹ 返回订单</button>
+    <view wx:else class="title">点餐与配送</view>
+    <button wx:if="{{signed}}" class="plain" bindtap="reset">{{name}} · 退出</button>
+  </view>
+  <view wx:if="{{error}}" class="notice" role="alert">{{error}}</view>
+  <view wx:if="{{!signed}}" class="panel welcome">
+    <view class="brand">MOZI　/　到站自取</view>
+    <view class="section">选好餐，等站点通知</view>
+    <view class="muted">登录后可查配送进度，站点确认收餐后再出示取餐码。</view>
+    <button wx:if="{{wechatEnabled}}" loading="{{busy}}" disabled="{{busy}}" bindtap="wechatLogin">微信登录</button>
+    <block wx:else>
+      <input password value="{{keyInput}}" bindinput="inputKey" bindconfirm="login" placeholder="输入顾客访问码" aria-label="顾客访问码" />
+      <button bindtap="login">进入点餐</button>
+    </block>
+    <button class="plain" disabled="{{busy}}" bindtap="demo">浏览仿真配送示例 ›</button>
+  </view>
+  <block wx:elif="{{detailId}}">
+    <block wx:if="{{detail}}">
+      <view class="panel">
+        <view class="brand">MOZI　/　{{detail.station}}</view>
+        <view class="section">{{detail.label}}</view>
+        <view class="line"><text>{{detail.item}}</text><text class="money">¥{{detail.price}}</text></view>
+        <view class="muted">{{detail.store}} → {{detail.station}}</view>
+        <view wx:if="{{detail.scheduledText}}">预约受理 {{detail.scheduledText}}</view>
+        <view wx:if="{{detail.hint || detail.reason}}" class="notice">{{detail.hint || detail.reason}}</view>
+        <view wx:if="{{detail.pickup_code}}" class="pickup">
+          <view>{{detail.station}} · 取餐码</view>
+          <text>{{detail.pickup_code}}</text>
+        </view>
+        <view class="next">{{detail.next}}</view>
+        <view wx:if="{{detailNotice}}" class="next">{{detailNotice}}</view>
+        <button wx:if="{{detail.canCancel && !cancelVersion}}" class="plain" disabled="{{busy}}" bindtap="askCancel">取消订单</button>
+        <view wx:if="{{detail.canCancel && cancelVersion}}" class="confirm-box">
+          <view>确认取消这份{{detail.item}}？取消后需要重新下单。</view>
+          <view class="tabs">
+            <button class="secondary" disabled="{{busy}}" bindtap="askCancel">保留订单</button>
+            <button class="danger" disabled="{{busy}}" data-id="{{detail.id}}" data-action="cancel" bindtap="submit">确认取消</button>
+          </view>
+        </view>
+        <button wx:if="{{detail.stage === 'ready'}}" class="secondary" disabled="{{busy}}" data-id="{{detail.id}}" bindtap="submit">{{detail.pickup_reported ? '撤回领取反馈' : '已领取，提醒站点核验'}}</button>
+      </view>
+      <view class="panel journal">
+        <view class="section">配送手记</view>
+        <view wx:for="{{journal}}" wx:key="index" class="entry {{index === 0 ? 'latest' : ''}}">
+          <view>{{item.label}}</view>
+          <view class="muted">{{item.time}}</view>
+        </view>
+        <view wx:if="{{!journal.length}}" class="muted">暂无进度记录</view>
+        <view class="muted number">订单号 {{detail.id}}</view>
+      </view>
+      <view wx:if="{{support.length || canComplain || canRefund}}" class="panel">
+        <view class="section">订单售后</view>
+        <view wx:for="{{support}}" wx:key="id" class="case">
+          <view class="line"><text>{{item.label}}</text><text class="case-state">{{item.closed ? '已答复' : '等待处理'}}</text></view>
+          <view class="muted">{{item.time}}</view>
+          <view>{{item.message}}</view>
+          <view wx:if="{{item.reply}}" class="reply">调度答复　{{item.reply}}</view>
+        </view>
+        <view wx:if="{{!supportKind && (canComplain || canRefund)}}" class="tabs">
+          <button wx:if="{{canComplain}}" class="secondary" data-kind="complaint" bindtap="chooseSupport">订单申诉</button>
+          <button wx:if="{{canRefund}}" class="secondary" data-kind="refund" bindtap="chooseSupport">申请退款</button>
+        </view>
+        <block wx:if="{{supportKind}}">
+          <view>{{supportKind === 'refund' ? '申请退款' : '订单申诉'}}</view>
+          <view wx:if="{{supportKind === 'refund'}}" class="notice">申请将交由工作人员核实。当前未接入支付，不会自动退款或取消配送。</view>
+          <textarea value="{{supportText}}" maxlength="300" disabled="{{busy}}" bindinput="inputSupport" placeholder="描述具体情况，请勿填写取餐码或账号信息" />
+          <view class="line"><button class="plain" disabled="{{busy}}" bindtap="chooseSupport">返回</button>
+            <button disabled="{{busy || !supportText}}" data-id="{{detail.id}}" data-action="support" bindtap="submit">提交申请</button></view>
+        </block>
+      </view>
+    </block>
+    <view wx:elif="{{!error}}" class="muted">正在读取配送进度…</view>
+    <button wx:else class="secondary" bindtap="refresh">重新读取</button>
+  </block>
+  <block wx:else>
+    <view wx:if="{{uncertain}}" class="panel">
+      <view class="section">正在核对上一单</view>
+      <view wx:if="{{pendingText}}" class="next">{{pendingText}}</view>
+      <view class="muted">暂时没有收到回执，请先核对。重试将使用原来的餐品、站点和下单编号。</view>
+      <button bindtap="refresh" disabled="{{busy}}">核对上一单</button>
+      <button class="secondary" bindtap="submit" disabled="{{busy}}">重试原订单</button>
+    </view>
+    <view wx:elif="{{!history}}" class="panel">
+      <view class="line"><text class="section">选餐</text><text class="brand">{{date || time ? '预约受理' : '到站自取'}}</text></view>
+      <picker class="meal" disabled="{{busy}}" range="{{products}}" range-key="title" value="{{product}}" bindchange="select" data-field="product">
+        <view class="line"><view><view class="meal-title">{{products[product].name || '选择餐品'}}</view>
+          <view class="muted">{{products[product].store}}</view></view>
+          <text class="money">{{products[product].priceText}} ›</text></view>
+      </picker>
+      <picker disabled="{{busy}}" range="{{stations}}" value="{{station}}" bindchange="select" data-field="station"><view class="line"><text class="muted">取餐站</text><text>{{stations[station] || '选择站点'}} ›</text></view></picker>
+      <view class="schedule">
+        <picker disabled="{{busy}}" mode="date" bindchange="select" data-field="date"><view>{{date || '预约日期'}} ›</view></picker>
+        <picker disabled="{{busy}}" mode="time" bindchange="select" data-field="time"><view>{{time || '预约时间'}} ›</view></picker>
+        <button wx:if="{{date || time}}" class="plain" bindtap="clearDate">改为立即下单</button>
+      </view>
+      <view wx:if="{{storageError}}" class="notice">{{storageError}}</view>
+      <button wx:if="{{corrupt}}" class="secondary" bindtap="clearCorrupt">已核对订单，清除损坏记录</button>
+      <button disabled="{{busy || !products.length || storageError}}" bindtap="submit">{{busy ? '正在提交…' : date || time ? '提交预约' : notice ? '再下一单' : '立即下单'}}</button>
+      <view wx:if="{{notice}}" class="next">{{notice}}</view>
+    </view>
+    <view class="tabs">
+      <button class="{{history ? 'secondary' : ''}}" disabled="{{busy}}" data-tab="current" bindtap="filter">进行中</button>
+      <button class="{{history ? '' : 'secondary'}}" disabled="{{busy}}" data-tab="history" bindtap="filter">历史订单</button>
+    </view>
+    <view wx:for="{{orders}}" wx:key="id" class="panel">
+      <view class="line"><text class="stage">{{item.label}}</text><text class="money">¥{{item.price}}</text></view>
+      <view class="meal-title">{{item.item}}</view>
+      <view class="muted">{{item.store}} → {{item.station}}</view>
+      <view class="muted number">{{item.id}}</view>
+      <view wx:if="{{item.scheduledText}}">预约受理 {{item.scheduledText}}</view>
+      <view wx:if="{{item.hint || item.reason}}" class="notice">{{item.hint || item.reason}}</view>
+      <button class="{{item.pickup_code ? '' : 'secondary'}}" disabled="{{busy}}" data-id="{{item.id}}" bindtap="openOrder">{{item.pickup_code ? '查看取餐码和详情' : '查看配送详情'}} ›</button>
+    </view>
+    <view wx:if="{{emptyText}}" class="empty muted">{{emptyText}}</view>
+    <view wx:elif="{{!orders.length && !error}}" class="empty muted">正在读取订单…</view>
+    <view wx:if="{{orders.length && pages > 1}}" class="tabs">
+      <button class="secondary" data-step="-1" disabled="{{busy || page === 1}}" bindtap="turn">上一页</button>
+      <text>{{page}} / {{pages}}</text>
+      <button class="secondary" data-step="1" disabled="{{busy || page === pages}}" bindtap="turn">下一页</button>
+    </view>
+  </block>
+</view>

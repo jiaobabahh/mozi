@@ -1,0 +1,44 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+
+const code=await readFile(new URL('../fulfillment/web/session.js',import.meta.url),'utf8');
+const session=await import('data:text/javascript;base64,'+Buffer.from(code).toString('base64'));
+const storage=new Map();
+globalThis.sessionStorage={getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)};
+globalThis.location={replace(){}};
+
+test('断网注销立即清除本机会话并明确告知远端未确认',async()=>{
+  session.remember('temporary');
+  globalThis.fetch=async()=>{throw new TypeError('offline')};
+  const result=session.signOut();
+  assert.equal(await result,false);
+  assert.equal(storage.size,0);
+});
+
+test('注销请求挂起时本机先退出，旧请求返回不能擦除新的登录',async()=>{
+  let finish;
+  session.remember('previous');
+  globalThis.fetch=()=>new Promise(resolve=>{finish=resolve});
+  const result=session.signOut();
+  assert.equal(storage.size,0);
+  session.remember('next');
+  finish(new Response(null,{status:204}));
+  assert.equal(await result,true);
+  assert.equal(session.sessionToken(),'next');
+  session.forget();
+});
+
+test('代理错误页不会丢掉登录已过期的响应状态',async()=>{
+  globalThis.fetch=async()=>new Response('<html>expired</html>',{status:401});
+  await assert.rejects(session.sessionRequest('GET','temp'),e=>e.status===401&&!e.message.includes('html'));
+});
+
+test('工作台请求挂起会中止并提供明确提示，后续刷新仍然可用',async()=>{
+  globalThis.fetch=(_,options)=>new Promise((_,reject)=>{
+    options.signal?.addEventListener('abort',()=>reject(new Error('aborted')));
+  });
+  await assert.rejects(session.requestJson('/api/demo',{},15),/超时/);
+  globalThis.fetch=async()=>Response.json({ready:true});
+  assert.deepEqual(await session.requestJson('/api/demo',{},50),{ready:true});
+});

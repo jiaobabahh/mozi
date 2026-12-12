@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { MAX_DELIVERY_DRONES, targetPosition, type ScenarioDocument, type ScenarioTarget } from '../services/scenarioWorkbench'
+import { chargingSlots, MAX_DELIVERY_DRONES, targetPosition, type ScenarioDocument, type ScenarioTarget } from '../services/scenarioWorkbench'
 
 interface Props {
   document: ScenarioDocument; selected: ScenarioTarget | null; disabled: boolean
@@ -78,6 +78,9 @@ export function ScenarioInspector(props: Props) {
     </div>
     {category !== 'drone' && (station || order || obstacle) && <section className="wb-object-fields"><h2>{station?.name ?? order?.id ?? obstacle?.id}</h2>
       {station && <label>站点名称<input value={station.name} maxLength={80} onChange={event => edit(next => { next.stations.find(item => item.id === station.id)!.name = event.target.value })} /></label>}
+      {station && <label>共享充电位<select value={chargingSlots(station)} onChange={event => edit(next => {
+        next.stations.find(item => item.id === station.id)!.charging_slots = Number(event.target.value)
+      })}>{Array.from({length: 16}, (_, i) => <option key={i} value={i + 1}>{i + 1} 个</option>)}</select></label>}
       {order && <div className="wb-actions"><button type="button" aria-pressed={selected?.kind === 'pickup'} onClick={() => select({ kind: 'pickup', id: order.id })}>取货点</button>
         <button type="button" aria-pressed={selected?.kind === 'dropoff'} onClick={() => select({ kind: 'dropoff', id: order.id })}>送货点</button></div>}
       {position && <div className="delivery-fields"><Numeric label="东向位置（米）" value={position[0]} onChange={value => setPosition(0, value)} min={-10000} max={10000} />

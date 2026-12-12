@@ -1,0 +1,130 @@
+"""SQLite model for customer, partner and dispatcher order operations."""
+import hashlib
+import os
+import secrets
+import sqlite3
+import time
+from contextlib import contextmanager
+from pathlib import Path
+
+DEFAULT_DB = Path(__file__).resolve().parents[2] / 'data' / 'fulfillment.sqlite3'
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS actors (
+  name TEXT PRIMARY KEY, role TEXT NOT NULL, scope TEXT NOT NULL, digest TEXT UNIQUE NOT NULL);
+CREATE TABLE IF NOT EXISTS wechat_identities (
+  subject TEXT PRIMARY KEY, actor TEXT NOT NULL UNIQUE REFERENCES actors(name));
+CREATE TABLE IF NOT EXISTS suspended_actors (
+  actor TEXT PRIMARY KEY REFERENCES actors(name), suspended_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS web_sessions (
+  digest TEXT PRIMARY KEY, actor_digest TEXT NOT NULL REFERENCES actors(digest) ON DELETE CASCADE ON UPDATE CASCADE,
+  expires INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS session_expiry ON web_sessions(expires);
+CREATE TABLE IF NOT EXISTS products (
+  id TEXT PRIMARY KEY, name TEXT NOT NULL, store TEXT NOT NULL, price INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS stations (id TEXT PRIMARY KEY, capacity INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS devices (
+  id TEXT PRIMARY KEY, carrier TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 0,
+  heartbeat INTEGER, position_at INTEGER);
+CREATE TABLE IF NOT EXISTS orders (
+  id TEXT PRIMARY KEY, customer TEXT NOT NULL REFERENCES actors(name), request_key TEXT NOT NULL,
+  product TEXT NOT NULL REFERENCES products(id), store TEXT NOT NULL, amount INTEGER NOT NULL,
+  station TEXT NOT NULL REFERENCES stations(id), scheduled INTEGER, stage TEXT NOT NULL,
+  device TEXT REFERENCES devices(id), priority INTEGER NOT NULL DEFAULT 0, reason TEXT NOT NULL DEFAULT '',
+  code TEXT, version INTEGER NOT NULL DEFAULT 1, created INTEGER NOT NULL, changed INTEGER NOT NULL,
+  pickup_reported INTEGER NOT NULL DEFAULT 0,
+  UNIQUE(customer,request_key));
+CREATE INDEX IF NOT EXISTS orders_stage ON orders(stage,device,station);
+CREATE INDEX IF NOT EXISTS orders_daily ON orders(stage,changed);
+CREATE TABLE IF NOT EXISTS position_reports (
+  id INTEGER PRIMARY KEY, order_id TEXT NOT NULL REFERENCES orders(id), device TEXT NOT NULL REFERENCES devices(id),
+  latitude REAL NOT NULL, longitude REAL NOT NULL, at INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS positions_order ON position_reports(order_id,id);
+CREATE INDEX IF NOT EXISTS orders_queue ON orders(priority DESC,created,id) WHERE stage='queued';
+CREATE INDEX IF NOT EXISTS orders_store_stage ON orders(store,stage,changed DESC);
+CREATE INDEX IF NOT EXISTS orders_station_stage ON orders(station,stage,changed DESC);
+CREATE INDEX IF NOT EXISTS orders_customer_stage ON orders(customer,stage,changed DESC);
+CREATE TABLE IF NOT EXISTS incidents (
+  id INTEGER PRIMARY KEY, kind TEXT NOT NULL, order_id TEXT REFERENCES orders(id),
+  device TEXT REFERENCES devices(id), owner TEXT NOT NULL, status TEXT NOT NULL,
+  opened INTEGER NOT NULL, closed INTEGER);
+CREATE UNIQUE INDEX IF NOT EXISTS active_issue ON incidents(kind,ifnull(order_id,''),ifnull(device,''))
+  WHERE closed IS NULL;
+CREATE INDEX IF NOT EXISTS open_by_order ON incidents(order_id,id) WHERE closed IS NULL;
+CREATE INDEX IF NOT EXISTS incidents_closed ON incidents(closed,id);
+CREATE TABLE IF NOT EXISTS events (
+  id INTEGER PRIMARY KEY, order_id TEXT REFERENCES orders(id), issue INTEGER REFERENCES incidents(id),
+  actor TEXT NOT NULL, action TEXT NOT NULL, detail TEXT NOT NULL, at INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS events_order ON events(order_id,id);
+CREATE INDEX IF NOT EXISTS events_action_time ON events(action,at,order_id);
+CREATE INDEX IF NOT EXISTS events_issue ON events(issue,id);
+CREATE TABLE IF NOT EXISTS note_receipts (
+  issue INTEGER NOT NULL REFERENCES incidents(id), actor TEXT NOT NULL, request_key TEXT NOT NULL,
+  event_id INTEGER NOT NULL REFERENCES events(id), PRIMARY KEY(issue,actor,request_key));
+CREATE TABLE IF NOT EXISTS order_support (
+  issue INTEGER PRIMARY KEY REFERENCES incidents(id), order_id TEXT NOT NULL REFERENCES orders(id),
+  request_key TEXT NOT NULL, message TEXT NOT NULL, reply TEXT, UNIQUE(order_id,request_key));
+"""
+
+def db_path():
+    return Path(os.environ.get('MOZI_FULFILLMENT_DB', DEFAULT_DB))
+
+@contextmanager
+def transaction(*,write=True):
+    db = sqlite3.connect(db_path(), timeout=10, isolation_level=None)
+    db.row_factory = sqlite3.Row
+    try:
+        db.execute('PRAGMA foreign_keys=ON')
+        db.execute('BEGIN IMMEDIATE' if write else 'BEGIN')
+        yield db
+        db.commit()
+    finally:
+        db.close()
+
+def initialize():
+    db_path().parent.mkdir(parents=True, exist_ok=True)
+    with transaction() as db:
+        db.executescript(SCHEMA)
+        # executescript commits its caller's transaction. Serialize the additive migration.
+        db.execute('BEGIN IMMEDIATE')
+        if 'pickup_reported' not in {r['name'] for r in db.execute('PRAGMA table_info(orders)')}:
+            db.execute('ALTER TABLE orders ADD COLUMN pickup_reported INTEGER NOT NULL DEFAULT 0')
+
+def digest(key):
+    return hashlib.sha256(key.encode()).hexdigest()
+
+def seed():
+    """Explicitly provision local acceptance resources. Existing keys are never rotated."""
+    initialize()
+    keys = {}
+    with transaction() as db:
+        db.executemany('INSERT OR IGNORE INTO products VALUES(?,?,?,?)', [
+            ('rice','香菇鸡肉饭','禾田厨房',2200), ('noodle','时蔬拌面','南街面馆',1800)])
+        db.executemany('INSERT OR IGNORE INTO stations VALUES(?,?)', [('海棠站',2),('南门站',1)])
+        db.executemany('INSERT OR IGNORE INTO devices(id,carrier) VALUES(?,?)',
+                       [('D-01','东区配送'),('D-02','西区配送')])
+        for name, role, scope in [
+            ('顾客甲','customer',''),('顾客乙','customer',''),
+            ('禾田店员','merchant','禾田厨房'),('南街店员','merchant','南街面馆'),
+            ('东区配送员','carrier','东区配送'),('西区配送员','carrier','西区配送'),
+            ('海棠站员','station','海棠站'),('南门站员','station','南门站'),
+            ('调度员','dispatch',''),('运维观察员','observer','')]:
+            if not db.execute('SELECT 1 FROM actors WHERE name=?',(name,)).fetchone():
+                key = secrets.token_urlsafe(32)
+                db.execute('INSERT INTO actors VALUES(?,?,?,?)',(name,role,scope,digest(key)))
+                keys[name] = key
+    return keys
+
+def now():
+    return int(time.time())
+
+def log(db, actor, action, detail='', order=None, issue=None):
+    return db.execute('INSERT INTO events(order_id,issue,actor,action,detail,at) VALUES(?,?,?,?,?,?)',
+                      (order,issue,actor,action,detail,now())).lastrowid
+
+if __name__ == '__main__':
+    import json
+    keys = seed()
+    if keys:
+        print(json.dumps(keys, ensure_ascii=False, indent=2))
+    else:
+        print('全部账号已存在。')

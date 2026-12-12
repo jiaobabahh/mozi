@@ -1,0 +1,179 @@
+from fastapi import HTTPException
+
+from .store import log, now
+
+STAGES = {
+    'reserved':'已预约','pending':'等待商家接单','preparing':'商家已接单，正在备餐',
+    'queued':'餐品已备好，等待分配配送','assigned':'已安排配送，等待接货',
+    'transit':'配送中','arrived':'已到站，等待站点交接','ready':'可以取餐啦',
+    'collected':'已取餐','rejected':'商家已拒单','cancelled':'已取消订单'}
+ISSUES = {
+    'accept':'长时间未接单','fleet':'无可用运力','capacity':'站点容量已满',
+    'offline':'设备离线','position':'位置长时间未更新','handover':'到站后交接超时',
+    'load':'接货超时','pickup':'取餐核验超时','refund':'退款申请','complaint':'订单申诉'}
+SUPPORT_KINDS = ('refund','complaint')
+ROLES = {'customer':'客户','merchant':'商家','carrier':'配送方','station':'取餐站',
+         'dispatch':'调度','observer':'运维'}
+FRESH = 300
+PICKUP_TIMEOUT = 1800
+ACTIVE = ('assigned','transit','arrived')
+
+def require(condition, message, status=409):
+    if not condition:
+        raise HTTPException(status,message)
+
+def online(row, stamp):
+    return bool(row['enabled'] and row['heartbeat'] and stamp-row['heartbeat'] <= FRESH)
+
+def manually_offline(row):
+    # A new device has never reported. An explicit offline report records a heartbeat.
+    return not row['enabled'] and row['heartbeat'] is not None
+
+def resources(db, stamp):
+    busy = {r['device']:r['id'] for r in db.execute(
+        "SELECT device,id FROM orders WHERE stage IN ('assigned','transit','arrived')")}
+    devices = []
+    for row in db.execute('SELECT * FROM devices ORDER BY id'):
+        device = dict(row)
+        device['manually_offline'] = manually_offline(row)
+        device['online'] = online(row,stamp)
+        device['order_id'] = busy.get(row['id'])
+        device['available'] = device['online'] and not device['order_id']
+        devices.append(device)
+    stations = [dict(row) for row in db.execute("""SELECT s.*,count(o.id) AS load FROM stations s
+        LEFT JOIN orders o ON o.station=s.id AND o.stage IN ('assigned','transit','arrived','ready')
+        GROUP BY s.id ORDER BY s.id""")]
+    return devices, stations
+
+def sync(db, actor='系统'):
+    stamp = now()
+    for row in db.execute("SELECT id FROM orders WHERE stage='reserved' AND scheduled<=?",(stamp,)).fetchall():
+        db.execute("UPDATE orders SET stage='pending',changed=?,version=version+1 WHERE id=?",(stamp,row['id']))
+        log(db,'系统','预约进入接单队列',order=row['id'])
+    devices, stations = resources(db,stamp)
+    free = any(d['available'] for d in devices)
+    full = {s['id'] for s in stations if s['load']>=s['capacity']}
+    current = set()
+    for d in devices:
+        if not d['online']:
+            current.add(('offline',d['order_id'],d['id']))
+    device_map = {d['id']:d for d in devices}
+    queued=set()
+    for o in db.execute("SELECT * FROM orders WHERE stage IN ('pending','queued','assigned','transit','arrived','ready')"):
+        def flag(kind, device=None):
+            current.add((kind,o['id'],device))
+        if o['stage']=='pending' and stamp-o['changed']>=600:
+            flag('accept')
+        if o['stage']=='assigned' and stamp-o['changed']>=600:
+            flag('load')
+        if o['stage']=='ready' and stamp-o['changed']>=PICKUP_TIMEOUT:
+            flag('pickup')
+        if o['stage']=='queued':
+            queued.add(o['id'])
+            if not free:
+                flag('fleet')
+            if o['station'] in full:
+                flag('capacity')
+        if o['stage']=='transit' and stamp-max(device_map[o['device']]['position_at'] or 0,o['changed'])>FRESH:
+            flag('position',o['device'])
+        if o['stage']=='arrived' and stamp-o['changed']>=600:
+            flag('handover')
+    for issue in db.execute('SELECT * FROM incidents WHERE closed IS NULL').fetchall():
+        if issue['kind'] in SUPPORT_KINDS:
+            continue
+        key = (issue['kind'],issue['order_id'],issue['device'])
+        if key in current:
+            current.remove(key)
+            if issue['status']=='等待分配':
+                db.execute("UPDATE incidents SET status='处理中' WHERE id=?",(issue['id'],))
+                log(db,actor,'资源再次不足',ISSUES[issue['kind']],issue['order_id'],issue['id'])
+        elif issue['kind'] in ('fleet','capacity') and issue['order_id'] in queued:
+            if issue['status']!='等待分配':
+                db.execute("UPDATE incidents SET status='等待分配' WHERE id=?",(issue['id'],))
+                log(db,actor,'资源已恢复','等待调度分配',issue['order_id'],issue['id'])
+        else:
+            db.execute("UPDATE incidents SET status='已关闭',closed=? WHERE id=?",(stamp,issue['id']))
+            log(db,actor,'异常关闭','触发条件已解除',issue['order_id'],issue['id'])
+    for kind, order, dev in sorted(current,key=str):
+        issue = db.execute("""INSERT INTO incidents(kind,order_id,device,owner,status,opened)
+            VALUES(?,?,?,'调度值班','待处理',?)""",(kind,order,dev,stamp)).lastrowid
+        log(db,'系统','发现异常',ISSUES[kind],order,issue)
+
+def scope(actor):
+    return {
+        'customer':('o.customer=?',[actor['name']]), 'merchant':('o.store=?',[actor['scope']]),
+        'carrier':("dev.carrier=? AND stage IN ('assigned','transit','arrived')",[actor['scope']]),
+        'station':("station=? AND stage IN ('assigned','transit','arrived','ready','collected')",[actor['scope']]),
+        'dispatch':('1',[]),'observer':('1',[])
+    }[actor['role']]
+
+ORDER_FROM = """FROM orders o JOIN products p ON p.id=o.product
+                LEFT JOIN devices dev ON dev.id=o.device"""
+ORDER_SELECT = "SELECT o.*,p.name AS item,dev.carrier,dev.enabled,dev.heartbeat " + ORDER_FROM
+
+def find_order(db, actor, oid):
+    where,args=scope(actor)
+    row=db.execute(f'{ORDER_SELECT} WHERE {where} AND o.id=?', [*args,oid]).fetchone()
+    require(row,'找不到该订单',404)
+    return row
+
+def actions(actor, order):
+    stage = order['stage']
+    if actor['role']=='customer' and stage in ('reserved','pending'):
+        return ['cancel']
+    if stage=='ready' and actor['role']=='customer':
+        return ['undo_collect' if order['pickup_reported'] else 'collect']
+    if stage=='ready' and actor['role']=='dispatch' and now()-order['changed']>=PICKUP_TIMEOUT:
+        return ['resolve_pickup']
+    if actor['role']=='dispatch' and stage=='assigned' and not online(order,now()):
+        return ['assign','priority','record_load']
+    return {
+        ('merchant','pending'):['accept','reject'],('merchant','preparing'):['ready'],
+        ('dispatch','queued'):['assign','priority'],('dispatch','assigned'):['assign','priority'],
+        ('carrier','assigned'):['load'],('carrier','transit'):['arrive'],
+        ('station','arrived'):['handover'],('station','ready'):['verify_pickup'],
+    }.get((actor['role'],stage),[])
+
+def project_orders(db, actor, rows):
+    by_order={}
+    # Bound the number of SQLite parameters even on an exceptionally busy shift.
+    for first in range(0,len(rows),500):
+        ids=[o['id'] for o in rows[first:first+500]]
+        marks=','.join('?' for _ in ids)
+        for issue in db.execute(f"""SELECT order_id,kind,status FROM incidents
+                WHERE closed IS NULL AND order_id IN ({marks}) ORDER BY id""",ids):
+            if issue['kind'] in SUPPORT_KINDS and actor['role'] not in ('dispatch','observer'):
+                continue
+            message='资源已恢复，等待分配' if issue['status']=='等待分配' else ISSUES[issue['kind']]
+            by_order.setdefault(issue['order_id'],[]).append(message)
+    return [project(actor,o,by_order.get(o['id'],[])) for o in rows]
+
+def project(actor, o, issues):
+    stage, role = o['stage'], actor['role']
+    carrier = o['carrier'] or '配送方'
+    owner, successor = {
+        'reserved':('预约队列',o['store']),'pending':(o['store'],o['store']),
+        'preparing':(o['store'],'调度值班'),'queued':('调度值班','配送方'),
+        'assigned':(carrier,o['station']),'transit':(carrier,o['station']),
+        'arrived':(o['station'],'客户'),'ready':(o['station'],'核验取餐码'),
+        'rejected':(o['store'],'已结束'),'collected':('客户','已结束'),
+        'cancelled':('客户','已结束')}[stage]
+    hint = ''
+    if issues:
+        hint = ('调度正在安排运力，请留意订单更新' if '无可用运力' in issues else
+                '工作人员正在跟进，进度会在这里更新') if role=='customer' else '、'.join(issues)
+    result = {k:o[k] for k in ('id','stage','item','store','station','amount','scheduled','version','changed')}
+    result.update(label=STAGES[stage],hint=hint,reason=o['reason'],actions=actions(actor,o))
+    if role=='carrier' and stage=='assigned' and not online(o,now()):
+        result.update(actions=[],hint='设备离线，请先恢复在线，已接货请联系调度补录')
+    if stage=='ready':
+        result['pickup_reported']=bool(o['pickup_reported'])
+        if role=='customer':
+            result['pickup_code']=o['code']
+        if o['pickup_reported']:
+            result['label']='已反馈领取，等待站点核验'
+    if role!='customer':
+        result.update(owner=owner, successor=successor)
+    if role in ('dispatch','observer','carrier'):
+        result.update(device=o['device'],priority=o['priority'])
+    return result

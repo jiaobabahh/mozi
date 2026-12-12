@@ -5,7 +5,7 @@ import { ScenarioMap } from './ScenarioMap'
 import { ScenarioInspector } from './ScenarioInspector'
 import { requestJson } from '../services/api'
 import { isDeliverySnapshot } from '../services/deliveryRuntime'
-import { downloadFile, experimentCsv, experimentStates, geometryError, minutes, percent, playbackState, normalizeReplayTime, shouldStopReplay,
+import { chargingSlots, downloadFile, experimentCsv, experimentStates, geometryError, minutes, percent, playbackState, normalizeReplayTime, shouldStopReplay,
   scenarioSignature, strategyNames, type DispatchStrategy, type SavedScenario, type ScenarioDocument, type ScenarioExperiment, type ScenarioTarget } from '../services/scenarioWorkbench'
 import './DeliverySimulation.css'
 import './ScenarioWorkbench.css'
@@ -29,7 +29,7 @@ function cachedDraft(): { document: ScenarioDocument | null; saved: SavedScenari
 }
 const date = (value: string) => new Date(value).toLocaleString('zh-CN', { hour12: false })
 
-export function ScenarioWorkbench({ onNavigate, onLegacy }: { onNavigate: (page: Page) => void; onLegacy: () => void }) {
+export function ScenarioWorkbench({ onNavigate, onLegacy }: { onNavigate: (page: Page, runId?: string) => void; onLegacy: () => void }) {
   const [initial] = useState(cachedDraft)
   const [draft, setDraft] = useState(initial.document), [saved, setSaved] = useState(initial.saved)
   const [selected, setSelected] = useState<ScenarioTarget | null>(null), [placing, setPlacing] = useState<ScenarioTarget | null>(null)
@@ -39,8 +39,9 @@ export function ScenarioWorkbench({ onNavigate, onLegacy }: { onNavigate: (page:
   const [scenarioHistory, setScenarioHistory] = useState<SavedScenario[]>([]), [experimentHistory, setExperimentHistory] = useState<ScenarioExperiment[]>([])
   const [historyTick, setHistoryTick] = useState(0), [historyError, setHistoryError] = useState<string | null>(null)
   const [experiment, setExperiment] = useState<ScenarioExperiment | null>(null)
-  const [safetyWarnings, setSafetyWarnings] = useState<SafetyWarning[] | null>(null)
-  const [safetyError, setSafetyError] = useState<string | null>(null)
+  const [safety, setSafety] = useState<{ id: string; warnings?: SafetyWarning[]; error?: string } | null>(null)
+  const safetyWarnings = safety?.id === saved?.id ? safety?.warnings ?? null : null
+  const safetyError = safety?.id === saved?.id ? safety?.error : undefined
   const [method, setMethod] = useState<DispatchStrategy>('shortest'), [time, setTime] = useState(0), [playing, setPlaying] = useState(false)
   const [includeDistanceEta, setIncludeDistanceEta] = useState(true), [distanceTolerance, setDistanceTolerance] = useState(.05)
   const [speed, setSpeed] = useState(30), [orderId, setOrderId] = useState<string | null>(null)
@@ -74,9 +75,6 @@ export function ScenarioWorkbench({ onNavigate, onLegacy }: { onNavigate: (page:
     return () => controller.abort()
   }, [initial.document])
   useEffect(() => {
-    setSafetyWarnings(null)
-    setSafetyError(null)
-
     // 只检查已保存且未被修改的场景。
     if (!saved?.id || dirty) return
 
@@ -87,10 +85,10 @@ export function ScenarioWorkbench({ onNavigate, onLegacy }: { onNavigate: (page:
     ).then(value => {
       if (controller.signal.aborted) return
       const data = value as { safety_warnings: SafetyWarning[] }
-      setSafetyWarnings(data.safety_warnings)
+      setSafety({ id: saved.id, warnings: data.safety_warnings })
     }).catch(error => {
       if (!controller.signal.aborted) {
-        setSafetyError(error instanceof Error ? error.message : '安全预警读取失败')
+        setSafety({ id: saved.id, error: error instanceof Error ? error.message : '安全预警读取失败' })
       }
     })
     return () => controller.abort()
@@ -128,23 +126,16 @@ export function ScenarioWorkbench({ onNavigate, onLegacy }: { onNavigate: (page:
     void receive()
     return () => { controller.abort(); window.clearTimeout(timer) }
   }, [experimentId, simulation])
+  const advancing = playing && !shouldStopReplay(playing, time, maxTime)
   useEffect(() => {
-    if (!playing || view !== 'replay' || !result || stale) return
+    if (!advancing || view !== 'replay' || !result || stale) return
     let previous = performance.now()
     const timer = window.setInterval(() => {
       const now = performance.now(), step = (now - previous) / 1000 * speed; previous = now
       setTime(value => Math.min(maxTime, value + step))
     }, 150)
     return () => window.clearInterval(timer)
-  }, [playing, view, result, maxTime, speed, stale])
-  // 回放到达终点后，真正结束播放状态
-  useEffect(() => {
-    if (view !== 'replay' || !result || stale) return
-
-    if (shouldStopReplay(playing, time, maxTime)) {
-      setPlaying(false)
-    }
-  }, [playing, view, result, stale, time, maxTime])
+  }, [advancing, view, result, maxTime, speed, stale])
   const perform = async (action: () => Promise<void>) => {
     if (busy) return
     setBusy(true); setError(null); setNotice('')
@@ -333,6 +324,12 @@ export function ScenarioWorkbench({ onNavigate, onLegacy }: { onNavigate: (page:
     </div>
     <aside className="wb-sidebar">
       <section className="wb-version"><h2>{view === 'editor' ? '场景配置' : '当前输入版本'}<span>{dirty ? '未保存修改' : saved ? `已保存 ${saved.id.slice(0, 8)}` : '示例草稿'}</span></h2>
+        {view !== 'editor' && experiment?.result && <div className="wb-charging">
+          <p>本次实验的共享充电位</p>
+          <dl>{experiment.result.document.stations.map(station => <div key={station.id}>
+            <dt>{station.name}</dt><dd>{chargingSlots(station)} 个</dd>
+          </div>)}</dl>
+        </div>}
         {draft && <label>场景名称<input value={draft.name} maxLength={100} disabled={busy} onChange={event => change({ ...draft, name: event.target.value })} /></label>}
         <label className="wb-policy-toggle"><input type="checkbox" checked={includeDistanceEta} disabled={busy || simulation}
           onChange={event => { setIncludeDistanceEta(event.target.checked); setPlaying(false) }} />加入距离容差内早送达策略</label>
@@ -385,11 +382,13 @@ export function ScenarioWorkbench({ onNavigate, onLegacy }: { onNavigate: (page:
         <button type="button" disabled={busy || !draft} onClick={() => void perform(async () => {
           const item = await save(), snapshot = await post('/api/delivery/runs', { scenario_id: item.id, request_id: keyFor(liveKey, item.id) })
           if (!isDeliverySnapshot(snapshot)) throw new Error('实时运行返回格式不正确')
-          sessionStorage.setItem('mozi-delivery-run', snapshot.id); onNavigate('delivery')
+          if (!alive.current) return
+          sessionStorage.setItem('mozi-delivery-run', snapshot.id)
+          onNavigate('delivery', snapshot.id)
         })}>用此版本创建实时运行</button><button type="button" onClick={onLegacy}>打开原示例对比</button></details>
       <details className="wb-details"><summary>参数与仿真范围</summary><p>速度、载重、初始电量可在机队中调整。其余默认值来源：仿真假设。</p>
         <p>每公里耗电 1.5%，返站储备 25%，充电 0.2%/秒，取送各停留 30 秒，障碍水平缓冲 30 米。</p>
-        <p>所有场景订单同时下单，各自往返原站；当前不包含拼单、天气、共享充电位、真实建筑或多机时空避碰。</p></details>
+        <p>所有订单同时下单，各自往返原站。同站机队共享充电位，占满时排队等待。未配置的站点默认有 16 个充电位。当前实验未模拟拼单、天气、真实建筑和多机时空避碰。</p></details>
     </aside></div>
     <footer className="delivery-status-footer"><span>草稿与已保存版本独立 · 修改输入后需要重新计算</span><span>本地仿真工具</span></footer>
   </main>

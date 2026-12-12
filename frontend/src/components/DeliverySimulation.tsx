@@ -5,7 +5,7 @@ import { requestJson } from '../services/api'
 import { deliveryPosition, deliveryState, type DeliveryPlan, type DeliveryPoint } from '../services/deliveryPlayback'
 import { configureMap } from '../services/basemap'
 import { chinaCameraView, createMapViewer, returnToChina } from '../services/mapWorkspace'
-import type { DeliveryCity } from '../services/deliveryCities'
+import { deliveryStart, type DeliveryEntry } from '../services/deliveryCities'
 import { LiveDeliveryControls } from './LiveDeliveryControls'
 import { WorkspaceNavigation, type WorkspacePage } from './WorkspaceNavigation'
 import { DeliveryExperiment } from './DeliveryExperiment'
@@ -18,7 +18,8 @@ const minutes = (seconds: number | null) => seconds === null ? '—' : `${(secon
 const cartesian = (point: DeliveryPoint) => Cesium.Cartesian3.fromDegrees(point.lon, point.lat, point.alt)
 const colors = ['#67d9f4', '#f9be65', '#a99bff', '#5ee7b0']
 
-export function DeliverySimulation({ onClose, initialView = 'delivery', onNavigate, initialCity, onChooseCity }: { onClose: () => void; initialView?: 'delivery' | 'experiment'; onNavigate?: (page: WorkspacePage) => void; initialCity?: DeliveryCity; onChooseCity?: () => void }) {
+export function DeliverySimulation({ onClose, initialView = 'delivery', onNavigate, entry = { kind: 'resume' }, onChooseCity }: { onClose: () => void; initialView?: 'delivery' | 'experiment'; onNavigate?: (page: WorkspacePage) => void; entry?: DeliveryEntry; onChooseCity?: () => void }) {
+  const [{city: initialCity, runId}] = useState(() => deliveryStart(entry, sessionStorage.getItem('mozi-delivery-run')))
   const [cities, setCities] = useState<City[]>([])
   const [cityId, setCityId] = useState(initialCity?.id ?? 'shenzhen')
   const initialCityRef = useRef(initialCity)
@@ -257,7 +258,7 @@ export function DeliverySimulation({ onClose, initialView = 'delivery', onNaviga
           {error && <p className="delivery-error" role="alert">{error}。可检查后端后重新生成。</p>}
         </form>
         </details>
-        {liveMode && <LiveDeliveryControls restoreSavedRun={!initialCity} config={{ city_id: cityId, seed, order_count: count, ...(cityId === 'custom' ? { lon, lat } : {}) }} onFrame={receiveFrame} selectedId={selected} onSelect={setSelected} registerMapPicker={registerMapPicker} onRequestPoint={setPickKind} />}
+        {liveMode && <LiveDeliveryControls initialRunId={runId} config={{ city_id: cityId, seed, order_count: count, ...(cityId === 'custom' ? { lon, lat } : {}) }} onFrame={receiveFrame} selectedId={selected} onSelect={setSelected} registerMapPicker={registerMapPicker} onRequestPoint={setPickKind} />}
         {!liveMode && !plan && <div className="delivery-empty"><strong>从一座城市开始</strong><p>生成取货点和送货点，比较安全往返总航程，再播放配送过程。</p></div>}
         {!liveMode && plan && strategy && <>
           <section className="delivery-comparison"><h2>{plan.city_name} · 同组订单对比</h2>

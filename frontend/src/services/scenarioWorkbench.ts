@@ -5,7 +5,9 @@ import type { RuntimeOrder, DeliveryRunSnapshot } from './deliveryRuntime'
 export const MAX_DELIVERY_DRONES = 20
 
 export type LocalPoint = [number, number]
-export interface ScenarioStation { id: string; name: string; x: number; y: number }
+export interface ScenarioStation { id: string; name: string; x: number; y: number; charging_slots?: number }
+// Default mirrors Station in delivery_scenarios. Do not insert it into a legacy document.
+export const chargingSlots = (station: ScenarioStation) => station.charging_slots ?? 16
 export interface ScenarioDrone { id: string; station_id: string; speed_mps: number; capacity_kg: number; battery_percent: number }
 export interface ScenarioOrder { id: string; pickup: LocalPoint; dropoff: LocalPoint; payload_kg: number; deadline_minutes: number }
 export interface ScenarioObstacle { id: string; x: number; y: number; half_x: number; half_y: number }
@@ -39,6 +41,8 @@ export function targetPosition(doc: ScenarioDocument, target: ScenarioTarget): L
   return item ? item[target.kind] : null
 }
 export function geometryError(doc: ScenarioDocument): string | null {
+  if (doc.stations.some(s => s.charging_slots !== undefined &&
+    (!Number.isInteger(s.charging_slots) || s.charging_slots < 1 || s.charging_slots > 16))) return '每站共享充电位须为 1–16 的整数'
   if (doc.drones.length < 1 || doc.drones.length > MAX_DELIVERY_DRONES) return `机队数量须为 1–${MAX_DELIVERY_DRONES} 架`
   if (!Number.isFinite(doc.center.lon) || !Number.isFinite(doc.center.lat) || doc.center.lon < 73 || doc.center.lon > 135 || doc.center.lat < 18 || doc.center.lat > 54) return '城市中心经度应为 73–135，纬度应为 18–54'
   const inRange = (values: number[]) => values.every(value => Number.isFinite(value) && Math.abs(value) <= 10000)
@@ -69,6 +73,7 @@ export function resizeObstacle(doc: ScenarioDocument, id: string, corner: number
   return next
 }
 export function playbackState(job: DeliveryPlan['optimized']['jobs'][number], time: number) {
+  if (time < job.start && job.charge_seconds > 0 && time >= job.start - job.charge_seconds) return '充电中'
   return time < job.start ? '待执行' : time < job.pickup_at ? '前往取货' : time < job.depart_at ? '取货中'
     : time < job.delivered_at - 30 ? '配送中' : time < job.delivered_at ? '交付中' : time < job.return_at ? '已送达 · 返站中' : '已送达 · 已返站'
 }
@@ -88,6 +93,10 @@ export function experimentCsv(item: ScenarioExperiment) {
     rows.push([item.id, item.scenario_id, item.input_fingerprint, strategyNames[strategy.strategy], m.delivered, m.rejected,
       m.on_time_rate_all, m.on_time_rate_accepted, m.planned_distance_m, m.average_wait_seconds, m.average_delivery_seconds, m.p95_delivery_seconds,
       item.result?.algorithm_version, strategy.distance_tolerance])
+  }
+  if (item.result?.document?.stations) {
+    rows.push([], ['站点编号', '站点名称', '共享充电位'])
+    for (const station of item.result.document.stations) rows.push([station.id, station.name, chargingSlots(station)])
   }
   rows.push([], ['逐单比较', '订单编号', '派单策略', '是否受理', '飞行器', '等待秒', '预计送达秒', '派单或拒单原因'])
   for (const strategy of item.result?.strategies ?? []) for (const order of strategy.orders) {

@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>低空配送调度台 · MOZI</title>
+  <link rel="stylesheet" href="/assets/dispatch.css?v=2">
+  <script type="module" src="/assets/workspace.js?v=3"></script>
+</head>
+<body data-portal="dispatch">
+  <a class="skip-link" href="#main">跳到工作区</a>
+  <aside class="rail">
+    <div class="brand"><b lang="en">MOZI</b><span>低空物流</span></div>
+    <nav aria-label="调度导航">
+      <button data-view="overview" aria-current="page"><i class="icon overview" aria-hidden="true"></i>运行总览</button>
+      <button data-view="tasks"><i class="icon list" aria-hidden="true"></i>任务调度</button>
+      <button data-view="resources"><i class="icon fleet" aria-hidden="true"></i>运力与站点</button>
+      <button data-view="incidents"><i class="icon alert" aria-hidden="true"></i>异常处置<span id="issue-count" hidden></span></button>
+    </nav>
+    <div class="account"><div><strong id="identity"></strong><small id="role"></small></div><button id="logout" hidden>退出账号</button></div>
+  </aside>
+  <main id="main" tabindex="-1">
+    <header class="topbar">
+      <div><p id="work-date" class="date"></p><h1 id="view-title">低空配送调度台</h1></div>
+      <div class="sync"><span id="sync-state">正在连接</span><button id="refresh" class="quiet-button"><span aria-hidden="true">↻</span> 刷新</button></div>
+    </header>
+    <p role="status" id="status"></p><p role="status" id="feedback"></p>
+    <div id="workspace" hidden>
+      <section data-screen="overview" aria-label="运行总览">
+        <div id="metrics" class="metrics"></div>
+        <div class="daily" aria-label="今日运营数据">
+          <strong>今日履约</strong><span id="daily-summary"></span>
+          <button type="button" id="support-queue" class="text-button"></button>
+        </div>
+        <div class="overview-grid">
+          <section class="network panel" aria-labelledby="network-title">
+            <header class="panel-head"><div><h2 id="network-title">配送网络</h2><p id="network-counts"></p></div>
+              <div id="layers" class="segmented" aria-label="连接范围"><button data-layer="all" aria-pressed="true">全网</button><button data-layer="active" aria-pressed="false">执行中</button></div>
+            </header>
+            <div class="chart-viewport">
+              <div id="network-stage"><canvas id="lines" aria-hidden="true"></canvas><div id="network-nodes" role="group" aria-label="发货点与取餐站"></div></div>
+            </div>
+            <div class="map-key"><span><i class="line idle"></i>可选连接</span><span><i class="line waiting"></i>待分配</span><span><i class="line active"></i>执行中</span><small>配送关系示意</small></div>
+            <div id="active-routes" class="active-routes" aria-label="执行连接与绑定设备" hidden></div>
+            <div id="network-inspector" class="map-inspector" hidden></div>
+          </section>
+          <section class="panel watch" aria-labelledby="watch-title">
+            <header class="panel-head"><h2 id="watch-title">资源值守</h2><button id="all-resources" class="text-button">查看全部</button></header>
+            <div id="resource-watch"></div>
+          </section>
+        </div>
+        <div class="inbox-grid">
+          <section class="panel"><header class="panel-head"><h2>待派队列 <span id="queue-count"></span></h2><button id="all-queued" class="text-button">查看队列</button></header><div id="queue-preview"></div></section>
+          <section class="panel"><header class="panel-head"><h2>未结异常 <span id="open-count"></span></h2><button id="all-open" class="text-button">查看异常</button></header><div id="issue-preview"></div></section>
+        </div>
+      </section>
+      <section data-screen="tasks" class="panel" hidden aria-label="配送任务">
+        <div class="filters"><label>订单搜索<input id="order-query" type="search" placeholder="订单号、商家、站点或设备"></label>
+          <label>履约阶段<select id="order-filter"><option value="all">全部阶段</option><option value="backlog">积压订单</option><option value="queued">待分配</option><option value="active">配送执行中</option><option value="ready">待取餐</option><option value="finished">已结束</option></select></label>
+          <button id="order-scope" class="scope" hidden></button><span id="order-count" class="result-count"></span></div>
+        <div id="orders-table"></div><div id="order-pages" class="pager"></div>
+      </section>
+      <section data-screen="resources" hidden aria-label="运力与站点">
+        <section class="panel"><header class="panel-head"><h2>站点负载</h2><span class="muted">占用 / 容量</span></header><div id="stations" class="stations"></div></section>
+        <section class="panel space-top"><header class="panel-head"><h2>配送机队</h2><label class="compact-label">设备状态<select id="fleet-filter"><option value="all">全部</option><option value="available">可用</option><option value="busy">占用中</option><option value="offline">离线</option></select></label></header>
+          <button id="device-scope" class="scope" hidden></button><div id="devices-table"></div></section>
+      </section>
+      <section data-screen="incidents" class="panel" hidden aria-label="异常处置">
+        <div class="filters"><label>异常搜索<input id="issue-query" type="search" placeholder="异常、订单号、设备或负责人"></label>
+          <label>处理进度<select id="issue-filter"><option value="open">所有未结异常</option><option value="support">待答复售后</option><option value="待处理">待处理</option><option value="处理中">处理中</option><option value="等待分配">等待分配</option><option value="closed">已关闭</option><option value="all">全部记录</option></select></label>
+          <span id="issue-results" class="result-count"></span></div>
+        <div id="issues-table"></div><div id="issue-pages" class="pager"></div>
+      </section>
+    </div>
+  </main>
+  <dialog aria-labelledby="dialog-title">
+    <form id="edit"><h2 id="dialog-title"></h2><div id="fields"></div><p id="dialog-error" role="alert"></p>
+      <footer><button type="button" id="cancel">返回</button><button id="confirm" class="primary">确认</button></footer>
+    </form>
+  </dialog>
+</body>
+</html>

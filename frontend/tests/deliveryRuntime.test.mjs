@@ -75,3 +75,11 @@ test('snapshot and history validators accept old records and validate optional e
     assert.equal(isDeliveryHistory({ runs: [{ ...history, end_reason }] }), false)
   }
 })
+
+test('进入指定实验运行、主动选择城市和恢复上次会话互相独立', async () => {
+  const { deliveryStart } = await import('../src/services/deliveryCities.ts')
+  const city = { id: 'beijing', name: '北京', lon: 116.4, lat: 39.9 }
+  assert.deepEqual(deliveryStart({ kind: 'city', city }, 'old'), { city, runId: null })
+  assert.deepEqual(deliveryStart({ kind: 'run', id: 'new-shenzhen' }, 'old'), { runId: 'new-shenzhen' })
+  assert.deepEqual(deliveryStart({ kind: 'resume' }, 'latest'), { runId: 'latest' })
+})

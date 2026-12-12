@@ -2,6 +2,10 @@
 
 用于编辑局部配送场景、保存不可变版本、比较派单策略、解释拒单与回放方案。当前是合成数据的纯仿真项目；不接管真机，不将地图动画作为真实履约证据。
 
+## 三端配送联调
+
+[客户微信小程序](wechat-client)、协作工作台和调度工作台共用[履约服务](backend/fulfillment)。按[三端联调说明](docs/fulfillment-phase1.md)构建小程序并单独启动本地服务，默认端口为 18081。运行 `backend\.venv\Scripts\python.exe scripts/check-fulfillment.py` 可在临时数据库验证下单、取消、配送、坐标上报、站点核验与售后答复。加 `--https` 可使用临时证书验证 HTTPS，微信登录使用模拟响应。真机接入和账号管理见同一份说明。下方 SkyMind 启动脚本及现有 Compose 负责仿真环境。
+
 ## 本机启动
 
 已安装依赖的 Windows 环境，从项目根目录执行：
