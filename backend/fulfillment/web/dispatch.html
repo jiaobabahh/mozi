@@ -10,7 +10,8 @@
   <link rel="stylesheet" href="/assets/dispatch-controls.css">
   <link rel="stylesheet" href="/assets/flight.css">
   <link rel="stylesheet" href="/assets/coordination.css">
-  <script type="module" src="/assets/workspace.js?v=7"></script>
+  <link rel="stylesheet" href="/assets/operations.css">
+  <script type="module" src="/assets/workspace.js?v=8"></script>
 </head>
 <body data-portal="dispatch">
   <a class="skip-link" href="#main">跳到工作区</a>
@@ -19,6 +20,7 @@
     <nav aria-label="调度导航">
       <button data-view="overview" aria-current="page"><i class="icon overview" aria-hidden="true"></i>运行总览</button>
       <button data-view="coordination"><i class="icon batch" aria-hidden="true"></i>协同调度</button>
+      <button data-view="operations"><i class="icon insights" aria-hidden="true"></i>运营分析</button>
       <button data-view="tasks"><i class="icon list" aria-hidden="true"></i>任务调度</button>
       <button data-view="resources"><i class="icon fleet" aria-hidden="true"></i>运力与站点</button>
       <button data-view="incidents"><i class="icon alert" aria-hidden="true"></i>异常处置<span id="issue-count" hidden></span></button>
@@ -132,6 +134,63 @@
             </section>
           </div>
         </div>
+      </section>
+      <section data-screen="operations" id="operations" hidden aria-label="运营分析与调度仿真">
+        <div id="ops-report">
+          <div class="ops-tools">
+            <div class="ops-toggle" role="group" aria-label="数据来源">
+              <button data-source="live">业务数据</button><button data-source="peak">午高峰示例</button>
+            </div>
+            <div class="ops-toggle" role="group" aria-label="统计周期">
+              <button data-days="1">今天</button><button data-days="7">近 7 天</button><button data-days="30">近 30 天</button>
+            </div>
+            <button id="open-sandbox" class="primary">调度仿真</button>
+          </div>
+          <p id="ops-source" class="ops-source" role="status"></p>
+          <div class="ops-grid">
+            <section class="panel heat-panel">
+              <header class="panel-head"><div><h2>站点需求热力图</h2><p id="heat-scope"></p></div>
+                <div class="ops-toggle" role="group" aria-label="热力图指标">
+                  <button data-heat="history">下单量</button><button data-heat="forecast">未来 1 小时</button>
+                </div>
+              </header>
+              <div class="atlas" id="heat-frame">
+                <div id="heat-map" class="street-map" role="region" aria-label="取餐站订单热力图"></div>
+                <button id="heat-fit" class="map-tool">全图</button>
+                <div id="heat-empty" hidden></div>
+              </div>
+              <div class="heat-foot"><span>低 <i aria-hidden="true"></i> 高</span><span id="heat-note"></span></div>
+            </section>
+            <section class="panel ops-outlook">
+              <header><h2>全网运力预测</h2><span id="ops-sample"></span></header>
+              <div id="ops-peak"></div>
+              <div id="ops-slots" role="group" aria-label="未来一小时每十五分钟需求"></div>
+              <div class="ops-key"><span>可覆盖</span><span>运力缺口</span><span id="ops-available"></span></div>
+              <p id="slot-detail"></p>
+              <div class="ops-suggest"><p id="ops-advice"></p><button id="trial-demand">带入仿真</button></div>
+            </section>
+            <section class="panel ops-performance">
+              <header class="panel-head"><h2 id="ops-scope">全网履约</h2><button class="text-button" id="clear-site">查看全网</button></header>
+              <div id="ops-kpis"></div>
+              <div class="hour-caption"><h3>分时下单量</h3><span id="ops-hour"></span></div>
+              <div id="ops-hours" role="group" aria-label="按北京时间小时汇总下单量"></div>
+            </section>
+            <section class="panel">
+              <header class="panel-head"><div><h2>区域需求</h2><p>选择取餐站，联动履约与轨迹</p></div><span class="muted">下单 / 预测</span></header>
+              <div id="ops-rank"></div>
+            </section>
+          </div>
+          <section class="panel ops-history">
+            <header class="panel-head"><div><h2>历史轨迹回放</h2><p id="archive-caption"></p></div><div id="archive-pages" class="pager"></div></header>
+            <div id="ops-trips"></div>
+          </section>
+          <details class="ops-method"><summary>统计口径与预测方法</summary>
+            <p>按北京时间的下单日期筛选，含取消和拒单。到站耗时从接货开始算。实际到站不晚于首次预计时间 60 秒计为准时。耗电按当前点位、重量与订单末次方案估算配送段，不含取货段。每项仅统计有对应记录的到站订单。</p>
+            <p>预测独立于历史筛选。按最近最多 7 天同一时段的非预约有效订单均值估算，加上已知预约，首段另计待接单、备餐及待派积压。样本从最早订单起算，缺少历史时只显示已知量。站点预测不含积压。</p>
+            <p>每 15 分钟按每架空闲且状态有效的设备承接 1 单估算。按时段独立计算增援量，不提前释放忙碌设备，不保证载重、电量或站位匹配。建议仅供排班参考。</p>
+          </details>
+        </div>
+        <section id="sandbox" hidden aria-label="调度仿真"></section>
       </section>
       <section data-screen="tasks" class="panel" hidden aria-label="配送任务">
         <div class="filters"><label>订单搜索<input id="order-query" type="search" placeholder="订单号、商家、站点或设备"></label>

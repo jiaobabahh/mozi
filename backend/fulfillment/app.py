@@ -11,7 +11,7 @@ from uuid import uuid4
 from fastapi import FastAPI, Header
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StrictInt, field_validator
 
 from .store import digest, initialize, log, now, transaction
 from .workflow import (ISSUES, ROLES, SUPPORT_KINDS, actions, device_issue, find_order,
@@ -23,6 +23,9 @@ from .routing import GOALS, RESERVE, energy_budget, km, remaining_range, route
 from .charging import charge_sites, change_charge, confirm_charge, energy_snapshot
 from .batch import batch_plan
 from .coordination import coordination,peak_example
+from .operations import operations
+from .trial import peak_report
+from .simulation import compare_strategies
 from .dispatching import (MODE_NAMES, Planner, assign, attach_forecasts, begin_leg, latest_fix,
                           policy, reconcile, selection, sync_alerts)
 
@@ -177,6 +180,18 @@ class RouteChoice(Body):
 class BatchCommit(Body):
     token: str = Field(pattern='^[a-f0-9]{64}$')
 
+class Simulation(Body):
+    waves: list[StrictInt] = Field(min_length=4,max_length=4)
+    devices: int = Field(ge=1,le=12,strict=True)
+    slots: int = Field(ge=1,le=8,strict=True)
+
+    @field_validator('waves')
+    @classmethod
+    def demand(cls,values):
+        if min(values)<0 or not 1<=sum(values)<=80:
+            raise ValueError('四个时段订单量须非负，合计 1 至 80 单')
+        return values
+
 class ChargeChange(Body):
     action: Literal['enqueue','cancel','capacity']
     version: int = Field(ge=1,strict=True)
@@ -216,20 +231,26 @@ async def no_cache(request, call_next):
 
 @app.get('/api/workspace/{portal}')
 def workspace(portal: Literal['customer','partner','dispatch'], authorization: str=Header(default=''),
-              screen: Literal['overview','tasks','resources','incidents','coordination']='overview',
+              screen: Literal['overview','tasks','resources','incidents','coordination','operations']='overview',
               phase: Literal['all','current','finished','active','backlog','queued','ready','pending','preparing',
                              'out','reserved','arrived','incoming']='all',
               status: Literal['open','closed','all','support','待处理','处理中','等待分配']='open',
               page: int=1, q: str='', oid: str='', store: str='', station: str='', pending_key: str='',
               compact: bool=False,scenario: Literal['live','peak']='live',
-              level: Literal['','紧急','重要','一般','提示']=''):
+              level: Literal['','紧急','重要','一般','提示']='',days: int=7):
     require(page>=1,'页码必须为正数',422)
-    require((screen!='coordination' or portal=='dispatch') and
-            (scenario=='live' or screen=='coordination'),'此视图仅适用于协同调度',422)
+    require((screen not in ('coordination','operations') or portal=='dispatch') and
+            (scenario=='live' or screen in ('coordination','operations')),'此视图仅适用于调度台',422)
     with transaction(write=False) as db:
         actor=identify(db,authorization,PORTALS[portal])
         stamp=now()
         planner=None
+        if screen=='operations':
+            require(days in (1,7,30),'请选择今天、近 7 天或近 30 天',422)
+            data=(peak_report(stamp,days,station,page) if scenario=='peak' else operations(db,stamp,days,station,page))
+            return dict(screen=screen,as_of=stamp,name=actor['name'],role=actor['role'],role_label=ROLES[actor['role']],
+                        policy=policy(db),scanner=getattr(app.state,'scanner',None),operations=data,
+                        map_tiles=data['tiles'],open_count=db.execute('SELECT count(*) FROM incidents WHERE closed IS NULL').fetchone()[0])
         if portal=='dispatch' and screen=='overview' and compact:
             view=dispatch_overview(db,actor)
             view['daily']=daily_view(db,stamp)
@@ -338,6 +359,12 @@ def decisions(authorization: str=Header(default='')):
                 WHERE action IN ('派单模式','分配任务','重新分配','人工接管','恢复调度',
                     '调整模拟航线','预约充电','充电达标','取消充电预约','调整充电位')
                 ORDER BY id DESC LIMIT 30""")]
+
+@app.post('/api/dispatch/simulation')
+def simulate(body: Simulation,authorization: str=Header(default='')):
+    with transaction(write=False) as db:
+        identify(db,authorization,PORTALS['dispatch'])
+    return compare_strategies(body.waves,body.devices,body.slots)
 
 @app.post('/api/dispatch/batch')
 def commit_batch(body: BatchCommit,authorization: str=Header(default='')):

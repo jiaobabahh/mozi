@@ -351,7 +351,7 @@ function report(d,action) {
 async function track(order) {
   const chart=el('div','正在读取本单位置…');
   const message=el('p','','muted');
-  editor('上报轨迹',[el('strong',order.id),chart,message],null);
+  editor(order.sample?'示例轨迹回放':'上报轨迹',[el('strong',order.id),chart,message],null);
   dialog.classList.add('playback');
   const ticket=dialogTicket;
   let loading=false;
@@ -360,12 +360,13 @@ async function track(order) {
     loading=true;
     try{
       const [{createPlayback},points]=await Promise.all([
-        import('./track.js?v=2'),api('orders/'+encodeURIComponent(order.id)+'/positions')
+        import('./track.js?v=3'),order.sample||api('orders/'+encodeURIComponent(order.id)+'/positions')
       ]);
       if(ticket!==dialogTicket || !dialog.open)return;
       const tiles=latest.geography ? latest.geography.tiles : latest.map_tiles;
-      playback??=createPlayback(chart,tiles);
+      playback??=createPlayback(chart,tiles,!!order.sample);
       playback.update(points);
+      if(order.sample)syncDialog=null;
       message.textContent='';
     }catch{
       if(ticket===dialogTicket && dialog.open){
@@ -380,7 +381,7 @@ async function track(order) {
 if (key) {
   if(isTrial())$('logout').textContent='切换角色';
   if (portal === 'dispatch') {
-    const {createDispatchDesk} = await import('./dispatch.js?v=7');
+    const {createDispatchDesk} = await import('./dispatch.js?v=8');
     const {batchReview,batchRules}=await import('./coordination.js');
     const review=()=>openDispatchPanel(batchReview(latest.batch,api));
     const rules=()=>openDispatchPanel(batchRules());
@@ -390,7 +391,7 @@ if (key) {
     const charge=(action,id)=>openDispatchPanel(chargePanel(latest,action,id,api));
     $('change-policy').onclick=()=>openDispatchPanel(modePanel(latest.policy,api));
     $('show-decisions').onclick=()=>openDispatchPanel(decisionPanel(api));
-    desk = createDispatchDesk({act:action, history, issueHistory, note, refresh, track, plan, charge,review,rules});
+    desk = createDispatchDesk({act:action, history, issueHistory, note, refresh, track, plan, charge,review,rules,api});
   } else {
     const {createPartnerDesk}=await import('./partner.js?v=4');
     desk=createPartnerDesk({act:action,labels,report,refresh});

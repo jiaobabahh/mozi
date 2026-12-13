@@ -2,6 +2,26 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 
+test('运力提示优先最早的峰值，积压只计一次，缺少历史不伪造零需求',async()=>{
+  const js=await readFile(new URL('../fulfillment/web/operations-data.js',import.meta.url),'utf8');
+  const {outlook,rate}=await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'));
+  const forecast={samples:4,backlog:2,available:4,slots:[4,6,6,3].map(need=>({need,gap:Math.max(need-4,0)}))};
+  const sites=[{id:'甲',backlog:2,demand:[0,1,6,3]},{id:'乙',backlog:0,demand:[2,5,0,0]}];
+  const peak=outlook({forecast,sites});
+  assert.equal(peak.site,'乙');
+  assert.equal(peak.index,1);
+  assert.equal(peak.total,19);
+  assert.deepEqual(peak.waves,[4,6,6,3]);
+  assert.equal(peak.canImport,true);
+  forecast.slots[2].need=100;
+  assert.equal(outlook({forecast,sites}).canImport,false);
+  forecast.samples=0;
+  forecast.slots.forEach(s=>s.need=0);
+  assert.equal(outlook({forecast,sites:[]}).canImport,false);
+  assert.equal(rate(0,0),'—');
+  assert.equal(rate(2,3),'66.7%');
+});
+
 test('协同确认仅允许实时推荐方案，角色、队列或策略变化后不能继续提交',async()=>{
   const js=await readFile(new URL('../fulfillment/web/batch-data.js',import.meta.url),'utf8');
   const {canSubmit,pressure}=await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'));

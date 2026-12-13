@@ -11,6 +11,7 @@ FILES = (
     'backend/fulfillment/geography.py', 'backend/fulfillment/dispatching.py','backend/fulfillment/routing.py',
     'backend/fulfillment/charging.py','backend/charging_queue.py',
     'backend/fulfillment/batch.py','backend/fulfillment/coordination.py',
+    'backend/fulfillment/operations.py','backend/fulfillment/trial.py','backend/fulfillment/simulation.py',
     'backend/fulfillment/web/vendor/leaflet/LICENSE',
     'backend/fulfillment/web/vendor/leaflet/images/layers.png',
     'backend/fulfillment/web/vendor/leaflet/images/layers-2x.png',

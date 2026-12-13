@@ -81,9 +81,10 @@ def optimize(rows,free):
     return [(order,item) for edge,order,item in arcs if edge[2]==0]
 
 
-def sequential_count(rows,free):
+def sequential_matches(rows,free):
     slots=free.copy()
     taken=set()
+    pairs=[]
     for order,options in rows:
         if not slots[order['station']]:
             continue
@@ -91,8 +92,9 @@ def sequential_count(rows,free):
             if item['id'] not in taken:
                 slots[order['station']]-=1
                 taken.add(item['id'])
+                pairs.append((order,item))
                 break
-    return len(taken)
+    return pairs
 
 
 def batch_plan(db,planner,stamp):
@@ -159,4 +161,4 @@ def batch_plan(db,planner,stamp):
                 ('可用' if d['telemetry_fresh'] else '待上报')) for d in planner.devices]
     return dict(matches=matches,total=total,held=held,waiting=waiting,late=late,warning=warning,
                 unmatched=[p for p in preview if p['order_id'] not in picked][:5],
-                sequential=sequential_count(rows,free),token=token,fleet=fleet),pairs
+                sequential=len(sequential_matches(rows,free)),token=token,fleet=fleet),pairs

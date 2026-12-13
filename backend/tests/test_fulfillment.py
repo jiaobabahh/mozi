@@ -669,6 +669,137 @@ class FulfillmentTests(unittest.TestCase):
             commit_batch(BatchCommit(token='0'*64),self.keys['调度员'])
         self.assertEqual(2,self.coordination()['total'])
 
+    def operations(self,who='调度员',**fields):
+        return workspace('dispatch',self.keys[who],screen='operations',compact=True,**fields)['operations']
+
+    def test_simulation_uses_same_workload_enforces_slots_and_never_commits(self):
+        from backend.fulfillment.app import Simulation,simulate
+        from backend.fulfillment.store import db_path
+        from pydantic import ValidationError
+        self.queued()
+        self.telemetry()
+        before=db_path().read_bytes()
+        def run(waves,devices=2,slots=2,user='运维观察员'):
+            return simulate(Simulation(waves=waves,devices=devices,slots=slots),self.keys[user])
+        comparison=run([2,0,0,0])
+        self.assertEqual(comparison,run([2,0,0,0],user='调度员'))
+        cases=comparison['cases']
+        self.assertEqual(['single','batch','eco'],[c['strategy'] for c in cases])
+        self.assertEqual([1,2,2],[c['frames'][0]['active'] for c in cases])
+        self.assertLess(cases[2]['energy'],cases[1]['energy'])
+        self.assertGreater(cases[2]['minutes'],cases[1]['minutes'])
+        self.assertEqual(1,run([2,0,0,0],slots=1)['cases'][1]['frames'][0]['active'])
+        for case in run([2,7,3,10],devices=3,slots=1)['cases']:
+            self.assertEqual(61,len(case['frames']))
+            self.assertLessEqual(case['on_time'],case['frames'][-1]['arrived'])
+            for minute,frame in enumerate(case['frames']):
+                self.assertEqual(sum([2,7,3,10][:minute//15+1]),
+                                 frame['waiting']+frame['active']+frame['arrived'])
+                self.assertLessEqual(frame['active'],2)
+        for waves in ([0]*4,[1,-1,2,2],[1,2],[20,21,20,20],[True,0,0,0]):
+            with self.assertRaises(ValidationError):
+                run(waves)
+        for user in ('顾客乙','海棠站员','东区配送员'):
+            with self.assertRaises(HTTPException):
+                run([2,0,0,0],user=user)
+        self.assertEqual(before,db_path().read_bytes())
+
+    def test_operations_trial_is_separate_paged_and_has_illustrative_tracks(self):
+        from backend.fulfillment.store import db_path
+        oid=self.queued()
+        before=db_path().read_bytes()
+        with patch.dict(os.environ,MOZI_DISPATCH_MAP='missing-config.json'):
+            example=self.operations(scenario='peak')
+            second=self.operations(scenario='peak',page=2)
+        self.assertEqual('peak',example['scenario'])
+        self.assertEqual(7,example['forecast']['samples'])
+        self.assertGreater(max(s['gap'] for s in example['forecast']['slots']),0)
+        self.assertGreater(len(example['sites']),2)
+        self.assertNotIn(oid,str(example))
+        self.assertFalse(set(r['id'] for r in example['archive']) & set(r['id'] for r in second['archive']))
+        path=second['archive'][0]['sample']
+        self.assertGreater(len(path),2)
+        self.assertEqual(second['archive'][0]['arrived'],path[-1]['at'])
+        self.assertEqual(before,db_path().read_bytes())
+        self.assertEqual(1,self.operations()['summary']['orders'])
+        for portal,who in [('customer','顾客甲'),('partner','南街店员')]:
+            with self.assertRaises(HTTPException):
+                workspace(portal,self.keys[who],screen='operations',scenario='peak')
+
+    def test_operations_forecast_handles_midnight_known_bookings_and_unavailable_devices(self):
+        self.assertEqual(0,self.operations()['forecast']['samples'])
+        stamp=1735746600  # 23:50 Beijing time
+        with patch('time.time',return_value=stamp-8*86400):
+            self.place()
+        for day in range(7,0,-1):
+            with patch('time.time',return_value=stamp-day*86400+60):
+                self.place()
+                self.place()
+                self.act('顾客甲',self.place(),'cancel')
+                self.place(scheduled=stamp-day*86400+90)
+            with patch('time.time',return_value=stamp-day*86400+900):
+                self.place()
+        with transaction() as db:
+            db.execute("UPDATE orders SET stage='collected' WHERE stage IN ('pending','reserved')")
+        with patch('time.time',return_value=stamp):
+            self.telemetry()
+            self.telemetry('D-02',charging=True)
+            self.queued()
+            self.place(scheduled=stamp+180)
+            self.place(scheduled=stamp+3600)
+            data=self.operations(days=1)
+            self.assertEqual(4,data['summary']['orders'])  # Also includes today's 00:05 order.
+            self.assertEqual(3,data['hours'][23])
+            fc=data['forecast']
+            self.assertEqual((7,1,1),(fc['samples'],fc['available'],fc['backlog']))
+            self.assertEqual([2,1,0,0],[s['predicted'] for s in fc['slots']])
+            self.assertEqual([1,0,0,0],[s['reserved'] for s in fc['slots']])
+            self.assertEqual([3,0,0,0],[s['gap'] for s in fc['slots']])
+            self.assertEqual(4,sum(sum(s['demand']) for s in data['sites']))
+            self.assertEqual(fc,self.operations(days=30,station='南门站')['forecast'])
+            for fields in (dict(station='已注销站'),dict(days=0)):
+                with self.assertRaises(HTTPException):
+                    self.operations(**fields)
+
+    def test_operations_counts_only_comparable_arrivals_and_replays_reported_positions(self):
+        from backend.fulfillment.app import positions
+        self.telemetry()
+        oid=self.queued()
+        self.act('调度员',oid,'assign',device='D-01')
+        self.act('东区配送员',oid,'load')
+        self.telemetry(order_id=oid,longitude=114.06)
+        self.telemetry(order_id=oid,longitude=114.08)
+        self.act('东区配送员',oid,'arrive')
+        self.act('顾客甲',self.place(),'cancel')
+        self.place()
+        with transaction() as db:
+            stamp=now()
+            db.execute("UPDATE events SET at=? WHERE action='配送方接货'",(stamp-175,))
+            db.execute("UPDATE events SET at=? WHERE action='配送到站'",(stamp,))
+            db.execute("UPDATE order_routes SET due=?",(stamp-60,))
+        data=self.operations('运维观察员')
+        stats=data['summary']
+        self.assertEqual((3,1,1,175),(stats['orders'],stats['cancelled'],stats['arrived'],stats['seconds']))
+        self.assertEqual((1,1,1),(stats['timed'],stats['on_time'],stats['modeled']))
+        self.assertGreater(stats['energy'],0)
+        self.assertEqual(3,sum(data['hours']))
+        self.assertEqual(3,sum(site['orders'] for site in data['sites']))
+        self.assertEqual([(oid,2)],[(r['id'],r['points']) for r in data['archive']])
+        self.assertEqual(2,len(positions(oid,self.keys['运维观察员'])))
+        self.assertNotIn('顾客甲',str(data))
+        self.assertIsNone(self.operations(station='南门站')['summary']['seconds'])
+        with transaction() as db:
+            db.execute('UPDATE order_routes SET due=due-1')
+        self.assertEqual(0,self.operations()['summary']['on_time'])
+        with transaction() as db:
+            db.execute('UPDATE order_routes SET due=NULL')
+        with patch.dict(os.environ,MOZI_DISPATCH_MAP='missing-config.json'):
+            missing=self.operations()['summary']
+            self.assertEqual((0,None,0),(missing['modeled'],missing['energy'],missing['timed']))
+        for user in ('顾客甲','东区配送员','禾田店员'):
+            with self.assertRaises(HTTPException):
+                self.operations(user)
+
     def test_eta_warning_is_filterable_and_resolves_on_arrival(self):
         key=self.keys['调度员']
         self.telemetry()

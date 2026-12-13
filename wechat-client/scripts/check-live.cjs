@@ -44,6 +44,34 @@ async function api(who,path,body){
   return res.json();
 }
 
+async function checkOperations(id){
+  const screen='workspace/dispatch?screen=operations&compact=true&days=7';
+  const before=await api('调度员',screen);
+  const {summary,archive}=before.operations;
+  assert.equal(summary.orders,2);
+  assert.equal(summary.cancelled,1);
+  assert.equal(summary.arrived,1);
+  assert.equal(summary.timed,1);
+  assert.ok(summary.energy>0);
+  assert.equal(archive[0].id,id);
+  assert.equal(archive[0].points,(await api('运维观察员','orders/'+id+'/positions')).length);
+  const sample=await api('运维观察员',screen+'&scenario=peak');
+  assert.equal(sample.operations.forecast.samples,7);
+  assert.ok(sample.operations.archive[0].sample.length>1);
+  const body={waves:[2,0,0,0],devices:2,slots:2};
+  const result=await api('调度员','dispatch/simulation',body);
+  assert.deepEqual(result.cases.map(c=>c.frames[0].active),[1,2,2]);
+  for(const [actor,demand,status] of [['顾客乙',body,403],['运维观察员',{...body,slots:0},422]]){
+    const denied=await fetch(origin+'/api/dispatch/simulation',{method:'POST',body:JSON.stringify(demand),
+      headers:{Authorization:'Bearer '+accounts[actor],'Content-Type':'application/json'}});
+    assert.equal(denied.status,status);
+  }
+  const after=await api('运维观察员',screen);
+  assert.deepEqual(after.operations.summary,summary);
+  assert.deepEqual(after.policy,before.policy);
+  console.log('PASS  运营报表、历史轨迹、午高峰示例、策略仿真、身份与参数校验');
+}
+
 async function checkBatch(){
   const desk='workspace/dispatch?screen=coordination&compact=true';
   const {policy}=await api('调度员',desk);
@@ -222,6 +250,7 @@ async function check(){
     const logout=requests.shift();assert.equal((await logout.response).status,204);
     logout.opt.success({statusCode:204,data:null});
     assert.equal(requests.length,0);
+    await checkOperations(id);
     await checkBatch();
     console.log('PASS  丢回执恢复、充电预约与释放、智能推荐、人工接管、自动改派、坐标上报、航线推演与改线、顾客到站预估、取餐核验、售后答复、取消归档、微信登录模拟与注销、批量派单与三端核对');
   }finally{p.onUnload()}

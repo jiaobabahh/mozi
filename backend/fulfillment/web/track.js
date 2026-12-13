@@ -2,13 +2,14 @@ import {button,el} from './workspace-ui.js?v=2';
 import {createAtlas,drawPath} from './atlas.js';
 import {timeline,mappable} from './map-data.js';
 
-export function createPlayback(host,tiles){
+export function createPlayback(host,tiles,sample=false){
   const clock=timeline();
   const frame=el('div',null,'atlas'),surface=el('div',null,'street-map');
   surface.setAttribute('role','region');
   surface.setAttribute('aria-label','订单历史上报位置');
   const controls=el('div',null,'player'),details=el('div',null,'track-meta');
   const note=el('small','每步一个上报点，连线仅表示上报顺序。改派或间隔超过 5 分钟时断开。','muted');
+  if(sample)note.textContent='示例点位由模拟航线生成，仅供体验回放。';
   const slider=el('input');
   slider.type='range';
   slider.min='0';
@@ -45,6 +46,7 @@ export function createPlayback(host,tiles){
       return;
     }
     atlas=createAtlas(surface,tiles);
+    atlas.map.on('resize',()=>{if(clock.points.length)atlas.fit(clock.points)});
     layer=window.L.layerGroup().addTo(atlas.map);
   }
   function draw(refit=false){
@@ -55,7 +57,7 @@ export function createPlayback(host,tiles){
     slider.max=String(points.length-1);
     slider.value=String(i);
     slider.disabled=points.length<2;
-    const mode=clock.following?'最近上报':'历史回放';
+    const mode=sample?'模拟轨迹':clock.following?'最近上报':'历史回放';
     const count=(i+1)+' / '+points.length;
     slider.setAttribute('aria-valuetext',mode+'，第 '+(i+1)+' 个，共 '+points.length+' 个点');
     const time=new Date(p.at*1000).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false});
