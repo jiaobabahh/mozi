@@ -13,7 +13,7 @@ FILES = (
     'scripts/check-fulfillment.py', 'scripts/package-fulfillment.py',
     'wechat-client/package.json', 'wechat-client/package-lock.json', 'wechat-client/tsconfig.json',
     'wechat-client/scripts/build.mjs', 'wechat-client/scripts/icons.mjs', 'wechat-client/scripts/check-live.cjs',
-    'wechat-client/scripts/client-config.mjs',
+    'wechat-client/scripts/client-config.mjs', 'wechat-client/miniprogram/pages/fulfillment/menu.png',
 )
 SOURCES = {
     'backend/fulfillment/web': {'.html', '.css', '.js'},

@@ -1,18 +1,14 @@
-page{background:#f4f7f6;color:#153d39}
-.title{font-size:46rpx;font-weight:700}
+page{background:#f7f8f4;color:#113d33}
 .section{font-size:36rpx;line-height:1.4;font-weight:650}
 button{background:#12614f}
 .panel{background:#fff;border-radius:24rpx;padding:28rpx;margin:20rpx 0;display:flex;flex-direction:column;gap:18rpx}
 .panel button{margin:0;width:100%}
-.panel input,picker{background:#f0f5f3;padding:20rpx;border-radius:14rpx;font-size:29rpx}
-.schedule,.tabs,.bar{display:flex;align-items:center;gap:12rpx;flex-wrap:wrap}
+.tabs,.bar{display:flex;align-items:center;gap:12rpx;flex-wrap:wrap}
 .bar{justify-content:space-between;min-height:88rpx}
 .plain{background:transparent;color:#18624c;margin:0;padding:18rpx 4rpx;font-size:28rpx}
 .back{font-size:34rpx}
-.schedule picker,.tabs button{flex:1}
-.schedule .plain{text-align:left}
+.tabs button{flex:1}
 .tabs{margin-top:28rpx}
-.empty{padding:64rpx 12rpx;text-align:center}
 .next{color:#12614f;line-height:1.6;font-size:29rpx;word-break:break-all}
 .pickup{padding:24rpx 28rpx;color:#fff;background:#12614f;border-radius:20rpx;font-size:28rpx}
 .pickup text{display:block;letter-spacing:9rpx;font-weight:700;font-size:56rpx;margin-top:8rpx}
@@ -28,12 +24,9 @@ button{background:#12614f}
 .number{font-size:26rpx;word-break:break-all}
 .journal .number{padding-top:20rpx;border-top:2rpx solid #e3ede9}
 .brand{font-size:25rpx;letter-spacing:2rpx;color:#18624c;font-weight:650}
-.welcome{margin-top:62rpx;padding:40rpx 32rpx;gap:26rpx}
-.welcome .section{font-size:42rpx}
 .line{display:flex;align-items:center;justify-content:space-between;gap:16rpx;flex-wrap:wrap}
 .line button{flex:1;min-width:190rpx}
 .money{font-variant-numeric:tabular-nums;font-weight:650;color:#12614f}
-.meal{background:#e7f3ed;padding:24rpx}
 .meal-title{font-size:34rpx;font-weight:650}
 .stage,.case-state{font-size:28rpx;color:#12614f;font-weight:650}
 .confirm-box,.reply{padding:22rpx;border-radius:14rpx;line-height:1.6;font-size:29rpx}
@@ -46,3 +39,116 @@ button{background:#12614f}
 .panel textarea{box-sizing:border-box;width:100%;height:196rpx;padding:20rpx;font-size:30rpx;border-radius:12rpx;background:#f0f5f3}
 .tabs button,.line button{width:auto}
 .bar button{max-width:100%;overflow-wrap:anywhere}
+
+/* Above the pickup station */
+.home{font-family:"PingFang SC",system-ui,"Microsoft YaHei",sans-serif}
+.home button{box-sizing:border-box;letter-spacing:0;transition:transform .14s ease}
+.home .pressed{transform:scale(.976)}
+.home .notice{border-radius:16rpx;word-break:break-all;margin-top:16rpx}
+.sky{height:354rpx;position:relative;overflow:hidden;background:linear-gradient(#d8f2ec 9%,#e8f6de 80%)}
+.skyline{position:absolute;top:0;left:0;height:354rpx;width:100%}
+.courier{position:absolute;top:60rpx;right:76rpx;width:210rpx;height:147rpx;animation:fly-in .74s cubic-bezier(.18,.74,.25,1) both}
+.mast{position:relative;display:flex;align-items:center;height:84rpx;margin:0 34rpx}
+.wordmark{width:136rpx;height:36rpx}
+.service{font-size:24rpx;font-weight:600;letter-spacing:2rpx;margin-left:12rpx;color:#266855}
+.home .account{display:flex;align-items:center;margin:0 -8rpx 0 auto;padding:0 8rpx;background:transparent;color:#245746;font-size:26rpx;min-height:80rpx}
+.account-name{max-width:180rpx;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.exit{margin-left:16rpx;padding-left:16rpx;border-left:2rpx solid #a6cfbf;line-height:1.1}
+.headline,.subline{position:relative;margin-left:36rpx}
+.headline{font-weight:800;letter-spacing:-1.8rpx;font-size:52rpx;line-height:1.32;margin-top:16rpx}
+.subline{font-size:28rpx;color:#365f51;line-height:1.5;margin-top:8rpx}
+.landing,.home-body{position:relative;margin:-50rpx 30rpx 0}
+.landing{text-align:center;border-radius:38rpx;background:white;padding:18rpx 40rpx 20rpx;margin-bottom:48rpx}
+.tasting{width:472rpx;max-width:100%;display:block;height:236rpx;margin:0 auto 12rpx}
+.landing .section{font-size:42rpx}
+.landing .muted{margin:10rpx 0 36rpx}
+.access{box-sizing:border-box;height:100rpx;line-height:1.5;text-align:left;background:#f2f6f2;color:#113d33;padding:24rpx 26rpx;border-radius:22rpx;font-size:30rpx}
+.home .primary{border-radius:56rpx;margin:0;width:100%;height:100rpx;line-height:1.5;background:#086b51;color:white;font-weight:650;font-size:32rpx;display:flex;justify-content:center;align-items:center}
+.home .primary[disabled]{background:#e0e9e4;color:#50665d}
+.landing .primary,.landing .notice{margin:24rpx 0}
+.landing .demo{color:#44675d;width:100%}
+
+/* Pickup and scheduling */
+.home-body{padding-bottom:calc(296rpx + env(safe-area-inset-bottom))}
+.preferences,.recovery{border-radius:30rpx;background:white;box-shadow:0 6rpx 24rpx rgba(27,66,46,.06)}
+.home .recovery{margin-top:0}
+.pref-line,.pref-choice{display:flex;align-items:center}
+.pref-line{min-height:138rpx}
+.station,.home .timing{flex:1;min-width:0}
+.pref-choice,.home .timing{background:transparent;color:#113d33;font-weight:500;text-align:left;min-height:136rpx;margin:0;box-sizing:border-box;padding:18rpx 12rpx 18rpx 30rpx;word-break:break-all}
+.home .timing{width:auto;flex-basis:50%;flex-grow:0;justify-content:flex-start}
+.small-icon{width:42rpx;height:42rpx;flex:none;margin-right:18rpx}
+.pref-label{font-size:24rpx;color:#5d7068;line-height:1.4;margin-bottom:5rpx}
+.pref-value{font-size:31rpx;font-weight:650;line-height:1.4}
+.divider{height:60rpx;width:2rpx;background:#e5eee8}
+.chevron{display:inline-block;height:11rpx;width:11rpx;border-right:3rpx solid #437263;border-bottom:3rpx solid #437263;transform:rotate(45deg);vertical-align:middle;margin:-8rpx 0 0 16rpx}
+.change-time{color:#086b51;font-size:26rpx;margin-left:14rpx;font-weight:500}
+.schedule{display:flex;align-items:center;gap:14rpx;flex-wrap:wrap;padding:0 24rpx 22rpx;animation:unfold .22s ease-out}
+.schedule picker{flex:1;background:#eef6ef;color:#1a654e;font-size:28rpx;text-align:center;border-radius:18rpx;padding:22rpx 8rpx}
+.schedule-tip{width:100%;font-size:25rpx;color:#607167;text-align:center}
+
+/* A two-column, single-choice menu */
+.row-title,.price-line,.summary,.total,.order-filters,.receipt,.order-empty{display:flex;align-items:center}
+.row-title,.price-line,.summary{justify-content:space-between}
+.row-title{margin:38rpx 4rpx 22rpx;line-height:1.4}
+.heading{font-weight:750;font-size:38rpx;letter-spacing:-.6rpx}
+.fine{font-size:23rpx;color:#63736b}
+.menu{display:flex;gap:22rpx;flex-wrap:wrap;align-items:stretch}
+.home .dish{width:calc((100% - 22rpx) / 2);padding:0;border-radius:30rpx;border:4rpx solid transparent;background:white;color:#113d33;text-align:left;overflow:hidden;display:flex;flex-direction:column;align-items:stretch;margin:0;transition:border-color .18s,transform .16s}
+.home .dish.chosen{border-color:#0a7858}
+.home .press-dish{transform:scale(.963)}
+.dish-art{position:relative;display:flex;align-items:center;justify-content:center;background:#f6eee0;border-radius:26rpx 26rpx 0 0;height:248rpx;overflow:hidden}
+.dish-art.noodle{background:#e6f0dc}
+.dish-art.rice{background:#f8ead4}
+.dish-art::before{content:"";position:absolute;bottom:22rpx;left:10%;width:80%;height:52rpx;background:radial-gradient(ellipse closest-side,rgba(84,57,26,.21),transparent)}
+.cutout{position:relative;width:230rpx;height:230rpx;overflow:hidden;transition:transform .32s cubic-bezier(.25,.78,.27,1.4)}
+.chosen .cutout{transform:translateY(-4rpx) scale(1.055) rotate(-3deg)}
+.serving{width:200%;height:100%;display:block}
+.rice .serving{transform:translateX(-50%)}
+.unknown-meal{width:100%;height:170rpx}
+.dish-caption{display:flex;flex:1;flex-direction:column;padding:20rpx 22rpx}
+.dish-title{font-size:33rpx;font-weight:700;line-height:1.4;word-break:break-all}
+.restaurant{font-size:26rpx;color:#64736c;margin:5rpx 0 16rpx}
+.price-line{margin-top:auto;gap:6rpx;flex-wrap:wrap}
+.dish-price,.amount{font-variant-numeric:tabular-nums;font-weight:730;letter-spacing:-1rpx}
+.dish-price{font-size:36rpx;color:#b84916}
+.radio,.receipt-mark{box-sizing:border-box;width:44rpx;height:44rpx;display:flex;align-items:center;justify-content:center;border-radius:100%;border:3rpx solid #aabbb0;transition:background .18s,border-color .18s}
+.chosen .radio,.receipt-mark{border-color:#086b51;background:#086b51}
+.tick{display:block;width:10rpx;height:19rpx;margin-top:-5rpx;border-right:4rpx solid white;border-bottom:4rpx solid white;transform:rotate(45deg);opacity:0}
+.chosen .tick,.receipt-mark .tick{opacity:1;animation:check-in .26s ease-out}
+.menu-empty,.order-empty{font-size:28rpx;color:#60756b;text-align:center;padding:34rpx 0}
+.order-empty{justify-content:center;flex-direction:column;gap:14rpx;padding-top:16rpx}
+.order-empty image{width:230rpx;height:74rpx}
+.order-head{margin-top:28rpx;margin-bottom:12rpx}
+.home .phase{color:#5c7067;font-size:28rpx;background:transparent;margin:0 0 0 24rpx;padding:20rpx 0;position:relative;min-height:84rpx}
+.home .phase.on{color:#086b51;font-weight:650}
+.phase.on::before{position:absolute;content:"";height:6rpx;bottom:7rpx;left:22%;right:22%;background:#0a7858;border-radius:6rpx;animation:underline .2s ease-out}
+.home .ticket{display:block;text-align:left;background:white;border-radius:24rpx;width:100%;color:#113d33;margin:0 0 20rpx;padding:24rpx 28rpx;font-size:28rpx;font-weight:400}
+.ticket-link{font-size:26rpx;color:#12614f}
+.order-meal{margin-top:16rpx}
+.ticket .number{font-variant-numeric:tabular-nums;color:#67756d;margin-top:8rpx;font-size:24rpx}
+.home .waiting{background:#e1f4e7}
+.waiting .ticket-link{background:#086b51;color:white;padding:10rpx 20rpx;border-radius:40rpx}
+
+/* Keep the selection and the amount together while browsing orders. */
+.checkout{position:fixed;bottom:0;left:0;right:0;z-index:4;background:white;box-shadow:0 -4rpx 24rpx rgba(27,66,46,.07);padding:0 32rpx env(safe-area-inset-bottom)}
+.summary{padding:18rpx 0;gap:20rpx;min-height:98rpx}
+.selection{flex:1;min-width:0;line-height:1.35}
+.total{font-size:26rpx;gap:12rpx;flex-wrap:wrap}
+.amount{font-size:42rpx}
+.selection-line{font-size:25rpx;color:#566d62;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:3rpx}
+.home .place-order{width:280rpx;height:94rpx;min-height:44px;flex:none}
+.home .account,.home .phase{min-height:44px}
+.checkout .notice{font-size:26rpx;padding:12rpx 18rpx;margin-top:12rpx}
+.receipt{font-size:25rpx;color:#086b51;gap:14rpx;padding:16rpx 0;border-bottom:2rpx solid #edf2ef;word-break:break-all;animation:unfold .25s ease-out}
+.receipt-mark{width:34rpx;height:34rpx;flex:none}
+.receipt-mark .tick{height:14rpx;width:7rpx;border-width:3rpx}
+@keyframes fly-in{from{opacity:0;transform:translate(-86rpx,24rpx) rotate(-10deg)}to{opacity:1;transform:translate(0,0) rotate(0)}}
+@keyframes check-in{0%{transform:rotate(45deg) scale(.2)}65%{transform:rotate(45deg) scale(1.22)}100%{transform:rotate(45deg) scale(1)}}
+@keyframes unfold{from{opacity:0;transform:translateY(-10rpx)}to{opacity:1;transform:translateY(0)}}
+@keyframes underline{from{transform:scaleX(.3)}to{transform:scaleX(1)}}
+@media (prefers-reduced-motion:reduce){
+  .courier,.schedule,.chosen .tick,.receipt,.receipt-mark .tick,.phase.on::before{animation:none}
+  .cutout,.radio,.home .dish,.home button{transition:none}
+  .chosen .cutout,.home .press-dish,.home .pressed{transform:none}
+}

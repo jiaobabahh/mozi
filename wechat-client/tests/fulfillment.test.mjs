@@ -73,6 +73,57 @@ test('成功回执在后台到达，回到页面后可以再下一份同样的�
 
 const event=dataset=>({currentTarget:{dataset}});
 const purchaseEvent=event({});
+test('展开预约后，选齐日期和时间才能提交，收起预约恢复立即下单',async()=>{
+  await pageTest(async(p,req)=>{
+    login(p,'a');ok(req[0],model('甲'));await tick();
+    p.select(event({field:'schedule'}));
+    assert.equal(p.data.scheduleOpen,true);
+    await p.submit(purchaseEvent);
+    assert.equal(req.length,1);assert.match(p.data.error,/日期和时间/);
+    p.select({...event({field:'date'}),detail:{value:'2099-12-15'}});
+    await p.submit(purchaseEvent);assert.equal(req.length,1);
+    p.select({...event({field:'time'}),detail:{value:'13:00'}});
+    p.clearDate();assert.equal(p.data.scheduleOpen,false);assert.equal(p.data.time,'');
+    const post=p.submit(purchaseEvent);
+    assert.equal(req[1].data.scheduled,null);
+    ok(req[1],{id:'right-now'});await tick();ok(req[2],model('甲'));await post;
+  });
+});
+const menu=()=>({...model('甲'),products:[
+  {id:'noodle',name:'时蔬拌面',store:'南街面馆',price:1800},
+  {id:'rice',name:'香菇鸡肉饭',store:'禾田厨房',price:2200}
+],stations:['南门站','海棠站']});
+test('已选餐品下架且站点停用时，不代选其他餐品和站点，重选后可继续',async()=>{
+  await pageTest(async(p,req)=>{
+    login(p,'a');ok(req[0],menu());await tick();
+    const remaining=menu();remaining.products.shift();remaining.stations.shift();
+    const refresh=p.refresh();ok(req[1],remaining);await refresh;
+    assert.equal(p.data.product,-1);assert.equal(p.data.station,-1);
+    await p.submit(purchaseEvent);assert.equal(req.length,2);
+    p.select(event({field:'product',id:'rice'}));
+    p.select({...event({field:'station'}),detail:{value:0}});
+    assert.equal(p.data.error,'');
+    const submit=p.submit(purchaseEvent);
+    assert.equal(req[2].data.station,'海棠站');assert.equal(req[2].data.product,'rice');
+    ok(req[2],{id:'M-reselect'});await tick();ok(req[3],remaining);await submit;
+  });
+});
+test('点击餐品卡后切换站点，后台调序及重新进入页面均保留原选择与金额',async()=>{
+  await pageTest(async(p,req)=>{
+    login(p,'a');ok(req[0],menu());await tick();
+    p.select(event({field:'product',id:'rice'}));
+    p.select({...event({field:'station'}),detail:{value:'1'}});
+    assert.equal(p.data.products[p.data.product].priceText,'¥22.00');
+    const reversed=menu();reversed.products.reverse();reversed.stations.reverse();
+    const refresh=p.refresh();ok(req[1],reversed);await refresh;
+    assert.equal(p.data.products[p.data.product].id,'rice');
+    assert.equal(p.data.stations[p.data.station],'海棠站');
+    p.onHide();p.onShow();ok(req[2],menu());await tick();
+    const submit=p.submit(purchaseEvent);
+    assert.equal(req[3].data.product,'rice');assert.equal(req[3].data.station,'海棠站');
+    ok(req[3],{id:'M-lunch'});await tick();ok(req[4],menu());await submit;
+  });
+});
 const order={id:'M001',store:'禾田',station:'南门站',amount:2200,stage:'ready',version:6,pickup_code:'x'};
 
 test('回执丢失后主动核对，由服务端回执确定已下单，再下新单使用新编号',async()=>{

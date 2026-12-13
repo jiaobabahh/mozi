@@ -9,6 +9,10 @@ function origin(){
   throw Error('请先配置配送服务的 HTTPS 域名');
 }
 interface Product {id:string;name:string;store:string;price:number}
+function meal(p:Product){
+  return {...p,priceText:'¥'+(p.price/100).toFixed(2),
+    photo:p.id==='noodle'&&p.name==='时蔬拌面'?'noodle':p.id==='rice'&&p.name==='香菇鸡肉饭'?'rice':''};
+}
 interface Order {id:string;stage:string;label:string;item:string;store:string;station:string;amount:number;
   reason:string;hint:string;pickup_code?:string;pickup_reported?:boolean;version:number;scheduled:number|null;actions?:string[]}
 interface View {name:string;products:Product[];stations:string[];orders:Order[];page:number;page_size:number;total:number;receipt?:string|null;receipt_scope:string}
@@ -54,10 +58,12 @@ const emptyDetail={
   cancelVersion:0,supportKind:'' as SupportKind|'',supportText:'',support:[] as (Support&{time:string})[],
   canRefund:false,canComplain:false,detailNotice:''
 };
+const immediate={scheduleOpen:false,date:'',time:''};
 const initial={
-  ...emptyDetail,wechatEnabled,
-  signed:false,name:'',products:[] as Product[],stations:[] as string[],orders:[] as Ticket[],
-  product:0,station:0,date:'',time:'',keyInput:'',history:false,busy:false,error:'',notice:'',
+  ...emptyDetail,...immediate,wechatEnabled,
+  signed:false,name:'',products:[] as ReturnType<typeof meal>[],stations:[] as string[],orders:[] as Ticket[],
+  productId:null as string|null,stationId:null as string|null,
+  product:0,station:0,today:'',keyInput:'',history:false,busy:false,error:'',notice:'',
   uncertain:false,pendingText:'',storageError:'',corrupt:false,page:1,pages:1,emptyText:'',detailId:'',detail:null as Ticket|null,
   journal:[] as {label:string;time:string}[]
 };
@@ -85,11 +91,15 @@ function failed(p:Instance,error:unknown){
   p.setData({error:errorText(error),uncertain:!!p.pending,pendingText:summary(p.pending,p.data.products)});
 }
 function requestKey(){return Date.now().toString(36)+'-'+Math.random().toString(36).slice(2)}
+function localDate(){
+  const d=new Date();
+  return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
+}
 function newIntent(d:typeof initial):Intent{
   const p=d.products[d.product],station=d.stations[d.station];
   if(!p||!station)throw Error('请选择餐品和取餐站');
   const scheduled=d.date&&d.time?new Date(d.date.replace(/-/g,'/')+' '+d.time+':00').getTime()/1000:null;
-  if((d.date||d.time)&&(!scheduled||scheduled<=Date.now()/1000))throw Error('请选择未来的预约日期和时间');
+  if((d.scheduleOpen||d.date||d.time)&&(!scheduled||scheduled<=Date.now()/1000))throw Error('请选择未来的预约日期和时间');
   return {product:p.id,station,scheduled,request_key:requestKey()};
 }
 Page({
@@ -182,11 +192,14 @@ Page({
       }
       if(intent&&intent===this.pending&&v.receipt){
         settle(this,intent);
-        this.setData({notice:'已核对，下单成功 · '+v.receipt,date:'',time:''});
+        this.setData({notice:'已核对，下单成功 · '+v.receipt,...immediate});
       }
+      // A fresh snapshot can reorder the catalog. Keep the customer's choice across hide/show too.
+      const productId=this.data.productId??v.products[0]?.id??null;
+      const stationId=this.data.stationId??v.stations[0]??null;
       this.setData({
-        signed:true,name:v.name,products:v.products.map(p=>({...p,title:p.name+' · ¥'+(p.price/100).toFixed(2)+' · '+p.store,
-          priceText:'¥'+(p.price/100).toFixed(2)})),
+        signed:true,name:v.name,products:v.products.map(meal),productId,stationId,today:localDate(),
+        product:v.products.findIndex(p=>p.id===productId),station:stationId===null?-1:v.stations.indexOf(stationId),
         stations:v.stations,orders:v.orders.map(display),page:v.page||1,pages:Math.max(1,Math.ceil((v.total||0)/(v.page_size||10))),
         emptyText:v.orders.length?'':history?'暂无历史订单':'暂无进行中的订单',error:'',uncertain:!!this.pending,
         pendingText:summary(this.pending,v.products),storageError,corrupt:!!this.brokenKey
@@ -197,14 +210,23 @@ Page({
       failed(this,error);
     }finally{if(live(this,epoch)&&this.key)this.timer=setTimeout(()=>void this.refresh(),4000)}
   },
-  select(this:Instance,e:EventValue&{currentTarget:{dataset:{field:string}}}){
+  select(this:Instance,e:{detail?:{value?:string|number};currentTarget:{dataset:{field:string;id?:string}}}){
     if(this.pending||this.data.busy)return;
-    const field=e.currentTarget.dataset.field;
-    if(['product','station','date','time'].includes(field)){
-      this.setData({[field]:['product','station'].includes(field)?Number(e.detail.value):e.detail.value,notice:''});
+    const {field,id}=e.currentTarget.dataset,value=e.detail?.value;
+    if(field==='product'){
+      const product=id===undefined?Number(value):this.data.products.findIndex(p=>p.id===id);
+      const choice=this.data.products[product];
+      if(choice)this.setData({product,productId:choice.id,notice:'',error:''});
+    }else if(field==='station'){
+      const station=Number(value),stationId=this.data.stations[station];
+      if(stationId)this.setData({station,stationId,notice:'',error:''});
+    }else if(field==='schedule'){
+      this.setData({scheduleOpen:true,notice:'',today:localDate(),error:''});
+    }else if((field==='date'||field==='time')&&typeof value==='string'){
+      this.setData({[field]:value,notice:'',error:''});
     }
   },
-  clearDate(this:Instance){if(!this.pending&&!this.data.busy)this.setData({date:'',time:''})},
+  clearDate(this:Instance){if(!this.pending&&!this.data.busy)this.setData({...immediate,notice:'',error:''})},
   list(this:Instance,history:boolean,page:number){
     if(this.data.busy)return;
     this.supportIntent=null;
@@ -276,7 +298,7 @@ Page({
         // A hidden page may settle its own intent, never a later login or purchase.
         settle(this,intent);
         if(!live(this,epoch))return;
-        this.setData({notice:'下单成功 · '+receipt.id,history:false,page:1,orders:[],emptyText:'',uncertain:false,date:'',time:''});
+        this.setData({notice:'下单成功 · '+receipt.id,history:false,page:1,orders:[],emptyText:'',uncertain:false,...immediate});
       }
     }catch(error){
       if(!live(this,epoch))return;
@@ -287,6 +309,7 @@ Page({
       }
       if(!id&&this.pending&&error instanceof Failure&&error.status===422)settle(this,this.pending);
       failed(this,error);
+      if(!id&&this.data.uncertain)wx.pageScrollTo?.({scrollTop:0,duration:0});
       if(live(this,epoch))this.timer=setTimeout(()=>void this.refresh(),4000);
       return;
     }finally{if(live(this,epoch))this.setData({busy:false})}

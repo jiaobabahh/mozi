@@ -1,20 +1,33 @@
-<view class="screen">
-  <view class="bar">
-    <button wx:if="{{detailId}}" class="plain back" bindtap="back" disabled="{{busy}}">‹ 返回订单</button>
-    <view wx:else class="title">点餐与配送</view>
-    <button wx:if="{{signed}}" class="plain" bindtap="reset">{{name}} · 退出</button>
+<view class="{{detailId ? 'screen' : 'home'}}">
+  <view wx:if="{{detailId}}" class="bar">
+    <button class="plain back" bindtap="back" disabled="{{busy}}">‹ 返回订单</button>
+    <button class="plain" bindtap="reset">{{name}} · 退出</button>
   </view>
-  <view wx:if="{{error}}" class="notice" role="alert">{{error}}</view>
-  <view wx:if="{{!signed}}" class="panel welcome">
-    <view class="brand">MOZI　/　到站自取</view>
-    <view class="section">选好餐，等站点通知</view>
-    <view class="muted">登录后可查配送进度，站点确认收餐后再出示取餐码。</view>
-    <button wx:if="{{wechatEnabled}}" loading="{{busy}}" disabled="{{busy}}" bindtap="wechatLogin">微信登录</button>
+  <view wx:else class="sky">
+    <image class="skyline" src="./skyline.svg" mode="scaleToFill" aria-hidden="true"/>
+    <image class="courier" src="./courier.svg" mode="aspectFit" aria-hidden="true"/>
+    <view class="mast">
+      <image src="./wordmark.svg" mode="aspectFit" class="wordmark" aria-label="MOZI"/>
+      <text class="service">低空配送</text>
+      <button wx:if="{{signed}}" class="account" hover-class="pressed" bindtap="reset" aria-label="{{name}}，退出账号">
+        <text class="account-name">{{name}}</text><text class="exit">退出</text>
+      </button>
+    </view>
+    <view class="headline">{{signed ? '今天吃点什么？' : '下一站，开饭！'}}</view>
+    <view class="subline">选站下单，凭码取餐</view>
+  </view>
+  <view wx:if="{{detailId && error}}" class="notice" role="alert">{{error}}</view>
+  <view wx:if="{{!signed}}" class="landing">
+    <image class="tasting" src="./menu.png" mode="aspectFit" aria-hidden="true"/>
+    <view class="section">欢迎来点餐</view>
+    <view class="muted">登录后可以选餐、预约和查看配送进度。</view>
+    <view wx:if="{{error}}" class="notice" role="alert">{{error}}</view>
+    <button wx:if="{{wechatEnabled}}" class="primary" hover-class="pressed" loading="{{busy}}" disabled="{{busy}}" bindtap="wechatLogin">微信登录</button>
     <block wx:else>
-      <input password value="{{keyInput}}" bindinput="inputKey" bindconfirm="login" placeholder="输入顾客访问码" aria-label="顾客访问码" />
-      <button bindtap="login">进入点餐</button>
+      <input class="access" password value="{{keyInput}}" bindinput="inputKey" bindconfirm="login" confirm-type="done" placeholder="输入顾客访问码" aria-label="顾客访问码" />
+      <button class="primary" hover-class="pressed" bindtap="login" disabled="{{!keyInput || busy}}">进入点餐</button>
     </block>
-    <button class="plain" disabled="{{busy}}" bindtap="demo">浏览仿真配送示例 ›</button>
+    <button class="plain demo" disabled="{{busy}}" bindtap="demo">浏览仿真配送示例 ›</button>
   </view>
   <block wx:elif="{{detailId}}">
     <block wx:if="{{detail}}">
@@ -75,50 +88,110 @@
     <button wx:else class="secondary" bindtap="refresh">重新读取</button>
   </block>
   <block wx:else>
-    <view wx:if="{{uncertain}}" class="panel">
-      <view class="section">正在核对上一单</view>
-      <view wx:if="{{pendingText}}" class="next">{{pendingText}}</view>
-      <view class="muted">暂时没有收到回执，请先核对。重试将使用原来的餐品、站点和下单编号。</view>
-      <button bindtap="refresh" disabled="{{busy}}">核对上一单</button>
-      <button class="secondary" bindtap="submit" disabled="{{busy}}">重试原订单</button>
-    </view>
-    <view wx:elif="{{!history}}" class="panel">
-      <view class="line"><text class="section">选餐</text><text class="brand">{{date || time ? '预约受理' : '到站自取'}}</text></view>
-      <picker class="meal" disabled="{{busy}}" range="{{products}}" range-key="title" value="{{product}}" bindchange="select" data-field="product">
-        <view class="line"><view><view class="meal-title">{{products[product].name || '选择餐品'}}</view>
-          <view class="muted">{{products[product].store}}</view></view>
-          <text class="money">{{products[product].priceText}} ›</text></view>
-      </picker>
-      <picker disabled="{{busy}}" range="{{stations}}" value="{{station}}" bindchange="select" data-field="station"><view class="line"><text class="muted">取餐站</text><text>{{stations[station] || '选择站点'}} ›</text></view></picker>
-      <view class="schedule">
-        <picker disabled="{{busy}}" mode="date" bindchange="select" data-field="date"><view>{{date || '预约日期'}} ›</view></picker>
-        <picker disabled="{{busy}}" mode="time" bindchange="select" data-field="time"><view>{{time || '预约时间'}} ›</view></picker>
-        <button wx:if="{{date || time}}" class="plain" bindtap="clearDate">改为立即下单</button>
+    <view class="home-body">
+      <view wx:if="{{uncertain}}" class="panel recovery">
+        <view class="section">核对上一单</view>
+        <view wx:if="{{pendingText}}" class="next">{{pendingText}}</view>
+        <view class="muted">暂时没有收到回执，请先核对。重试会沿用原来的餐品、站点和下单编号。</view>
+        <button bindtap="refresh" disabled="{{busy}}">核对上一单</button>
+        <button class="secondary" bindtap="submit" disabled="{{busy}}">重试原订单</button>
       </view>
-      <view wx:if="{{storageError}}" class="notice">{{storageError}}</view>
-      <button wx:if="{{corrupt}}" class="secondary" bindtap="clearCorrupt">已核对订单，清除损坏记录</button>
-      <button disabled="{{busy || !products.length || storageError}}" bindtap="submit">{{busy ? '正在提交…' : date || time ? '提交预约' : notice ? '再下一单' : '立即下单'}}</button>
-      <view wx:if="{{notice}}" class="next">{{notice}}</view>
+      <block wx:else>
+        <view class="preferences">
+          <view class="pref-line">
+            <picker class="station" disabled="{{busy || !stations.length}}" range="{{stations}}" value="{{station < 0 ? 0 : station}}" bindchange="select" data-field="station">
+              <view class="pref-choice">
+                <image class="small-icon" src="./pin.svg" aria-hidden="true"/>
+                <view><view class="pref-label">取餐站</view><view class="pref-value">{{stationId && station >= 0 ? stationId : '选择站点'}}<text class="chevron"></text></view></view>
+              </view>
+            </picker>
+            <view class="divider"></view>
+            <button wx:if="{{!scheduleOpen}}" class="pref-choice timing" hover-class="pressed" disabled="{{busy}}" bindtap="select" data-field="schedule">
+              <image class="small-icon" src="./clock.svg" aria-hidden="true"/>
+              <view><view class="pref-label">受理时间</view><view class="pref-value">立即受理<text class="change-time">预约</text></view></view>
+            </button>
+            <button wx:else class="pref-choice timing" hover-class="pressed" disabled="{{busy}}" bindtap="clearDate">
+              <image class="small-icon" src="./clock.svg" aria-hidden="true"/>
+              <view><view class="pref-label">预约受理</view><view class="pref-value">改为立即</view></view>
+            </button>
+          </view>
+          <view wx:if="{{scheduleOpen}}" class="schedule">
+            <picker disabled="{{busy}}" mode="date" value="{{date || today}}" start="{{today}}" bindchange="select" data-field="date">
+              <view>{{date || '选择日期'}}<text class="chevron"></text></view>
+            </picker>
+            <picker disabled="{{busy}}" mode="time" value="{{time}}" bindchange="select" data-field="time">
+              <view>{{time || '选择时间'}}<text class="chevron"></text></view>
+            </picker>
+            <view class="schedule-tip">商家会在预约时间收到订单。</view>
+          </view>
+        </view>
+        <view class="row-title">
+          <text class="heading">今日菜单</text><text class="fine">每次选一份，图片仅供参考</text>
+        </view>
+        <view wx:if="{{products.length}}" class="menu" aria-role="radiogroup" aria-label="选择一份餐品">
+          <button wx:for="{{products}}" wx:key="id" class="dish {{item.id === productId ? 'chosen' : ''}}" data-field="product" data-id="{{item.id}}" bindtap="select" disabled="{{busy}}" hover-class="press-dish" hover-stay-time="90" aria-role="radio" aria-checked="{{item.id === productId}}" aria-label="{{item.name}}，{{item.store}}，{{item.priceText}}">
+            <view class="dish-art {{item.photo}}">
+              <view wx:if="{{item.photo}}" class="cutout">
+                <image class="serving" src="./menu.png" mode="scaleToFill" aria-hidden="true"/>
+              </view>
+              <image wx:else class="unknown-meal" src="../orders/pickup-bag.svg" mode="aspectFit" aria-hidden="true"/>
+            </view>
+            <view class="dish-caption">
+              <view class="dish-title">{{item.name}}</view>
+              <view class="restaurant">{{item.store}}</view>
+              <view class="price-line">
+                <text class="dish-price">{{item.priceText}}</text>
+                <view class="radio"><view class="tick"></view></view>
+              </view>
+            </view>
+          </button>
+        </view>
+        <view wx:else class="menu-empty">暂无可选餐品，可以先查看订单。</view>
+        <view wx:if="{{!stations.length || station < 0 || (products.length && product < 0)}}" class="notice" role="alert">{{!stations.length ? '暂无可用取餐站' : station < 0 ? '原取餐站已不可用，请重选站点。' : '原餐品已下架，请重新选餐。'}}</view>
+        <view wx:if="{{storageError}}" class="notice" role="alert">{{storageError}}</view>
+        <button wx:if="{{corrupt}}" class="secondary" bindtap="clearCorrupt">已核对订单，清除损坏记录</button>
+      </block>
+      <view wx:if="{{error && (uncertain || !products.length)}}" class="notice" role="alert">{{error}}</view>
+      <view class="row-title order-head">
+        <text class="heading">我的订单</text>
+        <view class="order-filters">
+          <button class="phase {{!history ? 'on' : ''}}" hover-class="pressed" disabled="{{busy}}" data-tab="current" bindtap="filter" aria-selected="{{!history}}">进行中</button>
+          <button class="phase {{history ? 'on' : ''}}" hover-class="pressed" disabled="{{busy}}" data-tab="history" bindtap="filter" aria-selected="{{history}}">历史订单</button>
+        </view>
+      </view>
+      <button wx:for="{{orders}}" wx:key="id" class="ticket {{item.pickup_code ? 'waiting' : ''}}" hover-class="pressed" disabled="{{busy}}" data-id="{{item.id}}" bindtap="openOrder">
+        <view class="line">
+          <text class="stage">{{item.label}}</text><text class="ticket-link">{{item.pickup_code ? '查看取餐码' : '查看详情'}} ›</text>
+        </view>
+        <view class="line order-meal"><text class="meal-title">{{item.item}}</text><text class="money">¥{{item.price}}</text></view>
+        <view class="muted">{{item.store}} → {{item.station}}</view>
+        <view class="number">{{item.id}}</view>
+        <view wx:if="{{item.scheduledText}}">预约受理 {{item.scheduledText}}</view>
+        <view wx:if="{{item.hint || item.reason}}" class="notice">{{item.hint || item.reason}}</view>
+      </button>
+      <view wx:if="{{emptyText}}" class="order-empty">
+        <image src="../orders/pickup-bag.svg" mode="aspectFit" aria-hidden="true"/><text>{{emptyText}}</text>
+      </view>
+      <view wx:elif="{{!orders.length && !error}}" class="order-empty">正在读取订单…</view>
+      <view wx:if="{{orders.length && pages > 1}}" class="tabs">
+        <button class="secondary" data-step="-1" disabled="{{busy || page === 1}}" bindtap="turn">上一页</button>
+        <text>{{page}} / {{pages}}</text>
+        <button class="secondary" data-step="1" disabled="{{busy || page === pages}}" bindtap="turn">下一页</button>
+      </view>
     </view>
-    <view class="tabs">
-      <button class="{{history ? 'secondary' : ''}}" disabled="{{busy}}" data-tab="current" bindtap="filter">进行中</button>
-      <button class="{{history ? '' : 'secondary'}}" disabled="{{busy}}" data-tab="history" bindtap="filter">历史订单</button>
-    </view>
-    <view wx:for="{{orders}}" wx:key="id" class="panel">
-      <view class="line"><text class="stage">{{item.label}}</text><text class="money">¥{{item.price}}</text></view>
-      <view class="meal-title">{{item.item}}</view>
-      <view class="muted">{{item.store}} → {{item.station}}</view>
-      <view class="muted number">{{item.id}}</view>
-      <view wx:if="{{item.scheduledText}}">预约受理 {{item.scheduledText}}</view>
-      <view wx:if="{{item.hint || item.reason}}" class="notice">{{item.hint || item.reason}}</view>
-      <button class="{{item.pickup_code ? '' : 'secondary'}}" disabled="{{busy}}" data-id="{{item.id}}" bindtap="openOrder">{{item.pickup_code ? '查看取餐码和详情' : '查看配送详情'}} ›</button>
-    </view>
-    <view wx:if="{{emptyText}}" class="empty muted">{{emptyText}}</view>
-    <view wx:elif="{{!orders.length && !error}}" class="empty muted">正在读取订单…</view>
-    <view wx:if="{{orders.length && pages > 1}}" class="tabs">
-      <button class="secondary" data-step="-1" disabled="{{busy || page === 1}}" bindtap="turn">上一页</button>
-      <text>{{page}} / {{pages}}</text>
-      <button class="secondary" data-step="1" disabled="{{busy || page === pages}}" bindtap="turn">下一页</button>
+    <view wx:if="{{!uncertain && products.length}}" class="checkout">
+      <view wx:if="{{error}}" class="notice" role="alert">{{error}}</view>
+      <view wx:elif="{{notice}}" class="receipt" aria-live="polite"><view class="receipt-mark"><view class="tick"></view></view>{{notice}}</view>
+      <view class="summary">
+        <view class="selection">
+          <block wx:if="{{product >= 0}}">
+            <view class="total"><text>合计</text><text class="amount">{{products[product].priceText}}</text></view>
+            <view class="selection-line">{{products[product].name}} · {{station >= 0 ? stationId : '请选择站点'}}</view>
+          </block>
+          <view wx:else>请选择餐品</view>
+        </view>
+        <button class="place-order primary" hover-class="pressed" loading="{{busy}}" disabled="{{busy || product < 0 || station < 0 || storageError || (scheduleOpen && (!date || !time))}}" bindtap="submit">{{busy ? '提交中' : scheduleOpen ? '提交预约' : notice ? '再下一单' : '立即下单'}}</button>
+      </view>
     </view>
   </block>
 </view>

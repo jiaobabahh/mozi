@@ -49,7 +49,7 @@ async function check(){
   p.onLoad();p.onShow();
   try{
     p.inputKey({detail:{value:accounts['顾客甲']}});p.login();await deliver();
-    p.select({currentTarget:{dataset:{field:'product'}},detail:{value:p.data.products.findIndex(o=>o.id==='rice')}});
+    p.select(tap({field:'product',id:'rice'}));
     p.select({currentTarget:{dataset:{field:'station'}},detail:{value:p.data.stations.indexOf('海棠站')}});
     const first=p.submit(tap({}));
     p.onHide();const {id}=await deliver();await first;
