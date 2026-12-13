@@ -36,6 +36,10 @@
         <view class="section">{{detail.label}}</view>
         <view class="line"><text>{{detail.item}}</text><text class="money">¥{{detail.price}}</text></view>
         <view class="muted">{{detail.store}} → {{detail.station}}</view>
+        <view wx:if="{{detail.etaText}}" class="arrival {{detail.etaLate ? 'late' : ''}}">
+          <view>{{detail.etaText}}</view>
+          <text>{{detail.etaNote}}</text>
+        </view>
         <view wx:if="{{detail.scheduledText}}">预约受理 {{detail.scheduledText}}</view>
         <view wx:if="{{detail.hint || detail.reason}}" class="notice">{{detail.hint || detail.reason}}</view>
         <view wx:if="{{detail.pickup_code}}" class="pickup">
@@ -167,6 +171,7 @@
         <view class="muted">{{item.store}} → {{item.station}}</view>
         <view class="number">{{item.id}}</view>
         <view wx:if="{{item.scheduledText}}">预约受理 {{item.scheduledText}}</view>
+        <view wx:if="{{item.etaText}}" class="arrival brief {{item.etaLate ? 'late' : ''}}">{{item.etaText}} · 模拟预估</view>
         <view wx:if="{{item.hint || item.reason}}" class="notice">{{item.hint || item.reason}}</view>
       </button>
       <view wx:if="{{emptyText}}" class="order-empty">

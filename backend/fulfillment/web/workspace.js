@@ -19,7 +19,7 @@ let playback = null;
 function closePlayer(){
   playback?.dispose();
   playback=null;
-  dialog.classList.remove('playback','smart-dialog');
+  dialog.classList.remove('playback','smart-dialog','route-dialog');
 }
 dialog.addEventListener('close',()=>{if(!dialog.open)closePlayer()});
 
@@ -240,6 +240,8 @@ function note(issue) {
 function openDispatchPanel(panel) {
   editor(panel.title,panel.fields,panel.submit);
   dialog.classList.add('smart-dialog');
+  if(panel.dispose)playback=panel;
+  if(panel.className)dialog.classList.add(panel.className);
   const ticket=dialogTicket;
   syncDialog=model=>panel.refresh(model,()=>ticket===dialogTicket&&dialog.open&&!saving);
   syncDialog(latest);
@@ -374,10 +376,14 @@ async function track(order) {
 if (key) {
   if(isTrial())$('logout').textContent='切换角色';
   if (portal === 'dispatch') {
-    const {createDispatchDesk} = await import('./dispatch.js?v=5');
+    const {createDispatchDesk} = await import('./dispatch.js?v=6');
+    const {flightPanel}=await import('./flight.js');
+    const {chargePanel}=await import('./energy.js');
+    const plan=order=>openDispatchPanel(flightPanel(latest,order,api));
+    const charge=(action,id)=>openDispatchPanel(chargePanel(latest,action,id,api));
     $('change-policy').onclick=()=>openDispatchPanel(modePanel(latest.policy,api));
     $('show-decisions').onclick=()=>openDispatchPanel(decisionPanel(api));
-    desk = createDispatchDesk({act:action, history, issueHistory, note, refresh, track});
+    desk = createDispatchDesk({act:action, history, issueHistory, note, refresh, track, plan, charge});
   } else {
     const {createPartnerDesk}=await import('./partner.js?v=4');
     desk=createPartnerDesk({act:action,labels,report,refresh});

@@ -1,22 +1,15 @@
 """Order dispatch decisions. Never sends commands to physical equipment."""
-from math import asin, cos, radians, sin, sqrt
-
+from math import ceil
+from .routing import energy_budget, km, route
 from .geography import geography
 from .store import log, now
-from .workflow import device_issue, require, resources, sync
+from .workflow import FRESH, device_issue, require, resources, sync
 
 MODE_NAMES={'recommend':'智能推荐','manual':'手动派单','auto':'全自动'}
 
 
 def policy(db):
     return dict(db.execute('SELECT mode,version FROM dispatch_policy WHERE id=1').fetchone())
-
-
-def km(a,b):
-    lat1,lat2=radians(a['latitude']),radians(b['latitude'])
-    lon=radians(b['longitude']-a['longitude'])
-    chord=sin((lat2-lat1)/2)**2+cos(lat1)*cos(lat2)*sin(lon/2)**2
-    return 12742*asin(sqrt(min(1,chord)))
 
 
 class Planner:
@@ -30,6 +23,23 @@ class Planner:
         geo=geography(stores,stations)
         self.demo=geo['demo']
         self.points={(p['field'],p['name']):p for p in geo['sites']}
+        self.settings={r['order_id']:dict(r) for r in db.execute("""SELECT p.* FROM order_routes p
+            JOIN orders o ON o.id=p.order_id WHERE o.stage IN ('queued','assigned','transit')""")}
+        self.fleet={d['id']:d for d in self.devices}
+
+    def planned(self,order,origin=None):
+        prefs=self.settings.get(order['id'],{})
+        return route(origin or self.points.get(('store',order['store'])),
+                     self.points.get(('station',order['station'])),self.weights.get(order['product']),
+                     prefs.get('goal','time'),prefs.get('closed',''))
+
+    def reserve_issue(self,order,device,at_store=False):
+        planned=self.planned(order)
+        if not planned or not device['telemetry_fresh']:
+            return ''
+        pickup=0 if at_store else km(device,planned['path'][0])
+        budget=energy_budget(device,planned,pickup)
+        return reserve_block(budget)
 
     def compare(self,order):
         station=self.stations[order['station']]
@@ -37,6 +47,7 @@ class Planner:
         origin=self.points.get(('store',order['store']))
         target=self.points.get(('station',order['station']))
         weight=self.weights.get(order['product'])
+        planned=self.planned(order)
         choices=[]
         for d in self.devices:
             item={k:d[k] for k in ('id','carrier','battery','charging','max_payload_g','telemetry_at')}
@@ -46,6 +57,13 @@ class Planner:
             elif full:
                 block='站点已满'
             item.update(selectable=not block,score=None,pickup_km=None)
+            if planned:
+                pickup=km(d,origin) if d['telemetry_fresh'] else 0
+                item['seconds']=planned['seconds']+120+ceil(pickup*130)
+                if not block and pickup+km(origin,target)<=10:
+                    item['energy']=energy_budget(d,planned,pickup)
+                    block=reserve_block(item['energy'])
+                    item['selectable']=not block
             if block:
                 reason=block
             elif not d['telemetry_at']:
@@ -87,6 +105,10 @@ class Planner:
         return '、'.join(list(reasons)[:2]) or '尚未登记配送设备'
 
 
+def reserve_block(budget):
+    return f"预计到站余电不足 {budget['reserve']}%" if budget and budget['risk'] else ''
+
+
 def selection(plan,device):
     item=next((d for d in plan['devices'] if d['id']==device),None)
     require(item,'目标设备不存在')
@@ -106,6 +128,7 @@ def assign(db,order,item,actor,source,stamp):
                       WHERE id=? AND version=? AND stage IN ('queued','assigned')""",
                      (item['id'],stamp,order['id'],order['version']))
     require(saved.rowcount==1,'订单已更新，请刷新')
+    begin_leg(db,order['id'],stamp,stamp+item['seconds'] if 'seconds' in item else None)
     score='' if item['score'] is None else f"{item['score']:.1f} 分 · "
     detail=f"{source} · {previous or '待分配'} → {item['id']} · {score}{item['reason']}"
     log(db,actor,'重新分配' if previous else '分配任务',detail,order['id'])
@@ -115,7 +138,32 @@ def reconcile(db,actor='系统'):
     """Execute only on writes and scanner ticks, never while a client reads a snapshot."""
     if policy(db)['mode']=='auto':
         dispatch_pending(db,now())
-    sync(db,actor)
+    sync_alerts(db,actor)
+
+
+def sync_alerts(db,actor='系统'):
+    active=db.execute("SELECT * FROM orders WHERE stage IN ('assigned','transit')").fetchall()
+    risks=set()
+    if active:
+        stamp=now()
+        planner=Planner(db,stamp)
+        previous={(r[0],r[1]) for r in db.execute(
+            "SELECT order_id,device FROM incidents WHERE kind='reserve' AND closed IS NULL")}
+        for order in active:
+            device=planner.fleet[order['device']]
+            oid=order['id']
+            loaded=order['stage']=='transit'
+            fix=latest_fix(db,order,planner.settings.get(oid,{})) if loaded else None
+            planned=planner.planned(order,fix)
+            if not device['online'] or not device['telemetry_fresh'] or not planned or planned['cost_pct'] is None:
+                # A missing measurement cannot prove that a previously low reserve recovered.
+                if (oid,device['id']) in previous:
+                    risks.add(oid)
+                continue
+            pickup=0 if loaded else km(device,planned['path'][0])
+            if energy_budget(device,planned,pickup)['risk']:
+                risks.add(oid)
+    sync(db,actor,risks)
 
 
 def dispatch_pending(db,stamp):
@@ -132,7 +180,8 @@ def dispatch_pending(db,stamp):
             break
         old=order['device']
         if old:
-            problem=device_issue(fleet[old],planner.weights.get(order['product']))
+            problem=(device_issue(fleet[old],planner.weights.get(order['product'])) or
+                     planner.reserve_issue(order,fleet[old]))
             if not problem:
                 continue
             source='自动改派 · '+problem
@@ -157,3 +206,68 @@ def dispatch_pending(db,stamp):
                 idle.add(old)
         else:
             planner.stations[order['station']]['load']+=1
+
+
+def begin_leg(db,oid,stamp,due=None):
+    # Reports from an earlier phase must not advance a newly loaded or reassigned job.
+    db.execute("""INSERT INTO order_routes(order_id,anchor,due,after_report)
+        VALUES(?,?,?,coalesce((SELECT max(id) FROM position_reports WHERE order_id=?),0))
+        ON CONFLICT(order_id) DO UPDATE SET anchor=excluded.anchor,
+        due=coalesce(order_routes.due,excluded.due),after_report=excluded.after_report""",
+        (oid,stamp,due,oid))
+
+
+def latest_fix(db,order,prefs):
+    return db.execute("""SELECT latitude,longitude,at FROM position_reports
+        WHERE order_id=? AND device=? AND id>? AND at>=? ORDER BY id DESC LIMIT 1""",
+        (order['id'],order['device'],prefs.get('after_report',0),prefs.get('anchor') or order['changed'])).fetchone()
+
+
+def attach_forecasts(db,orders,role,stamp,planner=None):
+    active={o['id']:o for o in orders if o['stage'] in ('assigned','transit')}
+    internal=role in ('dispatch','observer')
+    if not active and not (internal and any(o['stage']=='queued' for o in orders)):
+        return
+    planner=planner or Planner(db,stamp)
+    if internal:
+        for item in orders:
+            pref=planner.settings.get(item['id'])
+            if pref:
+                item['plan']={key:pref[key] for key in ('goal','closed')}
+    # Work only on visible active orders. No routes, device reports or power data in customer views.
+    for oid,item in active.items():
+        order=db.execute('SELECT * FROM orders WHERE id=?',(oid,)).fetchone()
+        prefs=planner.settings.get(oid,{})
+        device=planner.fleet[order['device']]
+        loaded=order['stage']=='transit'
+        fix=latest_fix(db,order,prefs)
+        origin=fix if loaded else None
+        flight=planner.planned(order,origin)
+        observed=fix['at'] if fix else (prefs.get('anchor') or order['changed'])
+        stale=not device['online'] or stamp-observed>FRESH
+        eta={'state':'stale' if stale else 'unavailable','at':None,'minutes':None}
+        if flight:
+            pickup=0
+            if not loaded:
+                position=fix or (device if device['fix_at'] and stamp-device['fix_at']<=FRESH else None)
+                if position:
+                    pickup=km(position,flight['path'][0])
+                    if pickup>10:
+                        stale=True
+                    elif pickup>.01:
+                        flight['path'].insert(0,{k:position[k] for k in ('latitude','longitude')})
+                else:
+                    stale=True
+                flight['seconds']+=120+ceil(pickup*130)
+                flight['km']=round(flight['km']+pickup,3)
+            at=observed+flight['seconds']
+            due=prefs.get('due') or at
+            late=stamp>at or max(stamp,at)>due+60
+            if not stale:
+                eta=dict(state='delayed' if late else 'on_time',at=at,minutes=max(0,ceil((at-stamp)/60)))
+            if internal:
+                flight['energy']=energy_budget(device,flight,pickup) if not stale else None
+                flight['closed']=prefs.get('closed','')
+                flight['simulation']=True
+                item['flight']=flight
+        item['eta']=eta

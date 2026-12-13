@@ -14,6 +14,7 @@ function meal(p:Product){
     photo:p.id==='noodle'&&p.name==='时蔬拌面'?'noodle':p.id==='rice'&&p.name==='香菇鸡肉饭'?'rice':''};
 }
 interface Order {id:string;stage:string;label:string;item:string;store:string;station:string;amount:number;
+  eta?:{state:string;at:number|null;minutes:number|null};
   reason:string;hint:string;pickup_code?:string;pickup_reported?:boolean;version:number;scheduled:number|null;actions?:string[]}
 interface View {name:string;products:Product[];stations:string[];orders:Order[];page:number;page_size:number;total:number;receipt?:string|null;receipt_scope:string}
 class Failure extends Error {constructor(message:string,readonly status:number){super(message)}}
@@ -49,8 +50,13 @@ function localTime(stamp:number){
   return (d.getMonth()+1)+'月'+d.getDate()+'日 '+d.toTimeString().slice(0,5);
 }
 function display(o:Order){
+  const eta=o.eta,etaLate=eta?.state==='delayed';
+  const etaText=!eta?'':eta.minutes==null?'到站时间待更新':
+    (etaLate?'配送延误 · ':'')+(eta.minutes?'约 '+eta.minutes+' 分钟到站':'等待到站确认');
+  const etaNote=eta?.at?'模拟预计 '+localTime(eta.at)+' 到站，取餐请等站点确认。':
+    eta?.state==='stale'?'配送信息暂未更新，我们会在收到新进度后重新估算。':'收到配送信息后将重新估算。';
   const next=o.stage==='ready'&&o.pickup_reported?'请等待站点核验。如有误，可以撤回反馈。':instructions[o.stage];
-  return {...o,canCancel:o.actions?.includes('cancel')??false,
+  return {...o,etaText,etaNote,etaLate,canCancel:o.actions?.includes('cancel')??false,
     scheduledText:o.scheduled?localTime(o.scheduled):'',price:(o.amount/100).toFixed(2),next};
 }
 type Ticket=ReturnType<typeof display>;

@@ -5,7 +5,33 @@ import {readFile} from 'node:fs/promises';
 const code=await readFile(new URL('../fulfillment/web/session.js',import.meta.url),'utf8');
 const session=await import('data:text/javascript;base64,'+Buffer.from(code).toString('base64'));
 const data=await readFile(new URL('../fulfillment/web/map-data.js',import.meta.url),'utf8');
-const {continuous,segments,coordinateState,timeline}=await import('data:text/javascript;base64,'+Buffer.from(data).toString('base64'));
+const {continuous,segments,coordinateState,timeline,heading,sampleRoute}=await import('data:text/javascript;base64,'+Buffer.from(data).toString('base64'));
+
+test('独立推演按路段进度插值，切换电量不污染方案，结束时与后端估算一致',()=>{
+  const row={seconds:300,cost_pct:18,path:[{longitude:0,latitude:0},{longitude:.01,latitude:0},{longitude:.01,latitude:.02}]};
+  const halfway=sampleRoute(row,150,86);
+  assert.equal(halfway.left,150);
+  assert.equal(halfway.battery,77);
+  assert.equal(halfway.longitude,.01);
+  assert.ok(Math.abs(halfway.latitude-.005)<1e-7);
+  const end=sampleRoute(row,400,23);
+  assert.equal(end.left,0);
+  assert.equal(end.battery,5);
+  assert.equal(end.latitude,.02);
+  assert.equal(sampleRoute(row,-1,86).battery,86);
+  assert.equal(row.cost_pct,18);
+});
+
+test('设备方向取最近连续的上报位置，改派和断档时不猜方向',()=>{
+  const a={longitude:114,latitude:22,at:1,device:'A'};
+  const b={...a,longitude:114.001,at:2};
+  assert.equal(heading([a,b]),90);
+  assert.equal(heading([a,b,b]),90);
+  assert.equal(heading([b,a]),null);
+  assert.equal(heading([a,{...b,device:'B'}]),null);
+  assert.equal(heading([a,{...b,at:302}]),null);
+  assert.equal(heading([a,{...a,latitude:21.99}]),180);
+});
 
 test('刷新推荐不代替人工选择，失效设备或新模式必须重新确认',async()=>{
   const js=await readFile(new URL('../fulfillment/web/dispatch-choice.js',import.meta.url),'utf8');

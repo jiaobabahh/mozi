@@ -297,6 +297,202 @@ class FulfillmentTests(unittest.TestCase):
             with self.assertRaises(HTTPException):
                 enter(name)
 
+    def test_route_preview_compares_algorithms_objectives_and_simulated_closure(self):
+        from backend.fulfillment.app import preview_route
+        def preview(**args):
+            return preview_route(store='禾田厨房',station='海棠站',
+                                 authorization=self.keys['运维观察员'],**args)
+        plan=preview()
+        self.assertTrue(plan['simulation'])
+        by_goal={r['goal']:r for r in plan['alternatives']}
+        self.assertEqual({'time','distance','energy'},set(by_goal))
+        self.assertLess(by_goal['time']['seconds'],by_goal['distance']['seconds'])
+        self.assertLess(by_goal['distance']['km'],by_goal['energy']['km'])
+        self.assertLess(by_goal['energy']['cost_pct'],by_goal['time']['cost_pct'])
+        for r in by_goal.values():
+            self.assertEqual(r['dijkstra']['cost'],r['astar']['cost'])
+            self.assertGreaterEqual(r['dijkstra']['expanded'],r['astar']['expanded'])
+            self.assertEqual(114.0524,r['path'][0]['longitude'])
+            self.assertEqual(114.0847,r['path'][-1]['longitude'])
+            self.assertGreater(len(r['path']),3)
+        detour=preview(closed='express')
+        self.assertNotEqual(by_goal['time']['path'],next(r['path'] for r in detour['alternatives'] if r['goal']=='time'))
+        with self.assertRaises(HTTPException):
+            preview_route(store='禾田厨房',station='海棠站',authorization=self.keys['顾客甲'])
+        with patch.dict(os.environ,MOZI_DISPATCH_MAP='no-map.json'):
+            with self.assertRaises(HTTPException):
+                preview()
+
+    def test_selected_plan_and_eta_follow_the_order_without_sharing_the_route(self):
+        from backend.fulfillment.app import choose_route,RouteChoice,progress,preview_route
+        key=self.keys['调度员']
+        self.telemetry()
+        oid=self.queued()
+        def select(who,**kwargs):
+            return choose_route(oid,RouteChoice(version=self.order(oid)['version'],**kwargs),self.keys[who])
+        def customer():
+            return progress(oid,self.keys['顾客甲'])['order']
+        with self.assertRaises(HTTPException):
+            select('运维观察员',goal='energy')
+        select('调度员',goal='energy')
+        self.act('调度员',oid,'assign',device='D-01')
+        before=customer()
+        self.assertGreater(before['eta']['minutes'],0)
+        self.assertNotIn('flight',before)
+        self.assertEqual(before['eta'],self.view('禾田店员','partner')['orders'][0]['eta'])
+        self.assertEqual('energy',workspace('dispatch',key,compact=True)['orders'][0]['flight']['goal'])
+        self.act('东区配送员',oid,'load')
+        select('调度员',goal='time',closed='express')
+        first=customer()['eta']
+        self.assertLess(first['minutes'],before['eta']['minutes'])
+        self.telemetry(order_id=oid,longitude=114.078,latitude=22.549)
+        updated=workspace('dispatch',key,compact=True)['orders'][0]
+        self.assertLess(updated['eta']['minutes'],first['minutes'])
+        self.assertEqual(114.078,updated['flight']['path'][0]['longitude'])
+        self.assertNotEqual('express',updated['flight']['lane'])
+        self.assertEqual(114.078,preview_route(store='',station='',oid=oid,authorization=key)['alternatives'][0]['path'][0]['longitude'])
+        with patch('time.time',return_value=now()+301):
+            self.assertEqual('stale',customer()['eta']['state'])
+            self.assertIsNone(customer()['eta']['minutes'])
+        with patch('time.time',return_value=now()+1200):
+            self.telemetry(order_id=oid,longitude=114.077)
+            self.assertEqual('delayed',customer()['eta']['state'])
+        self.act('东区配送员',oid,'arrive')
+        self.assertNotIn('eta',customer())
+        with self.assertRaises(HTTPException):
+            select('调度员',goal='time')
+
+    def test_projected_reserve_blocks_new_jobs_and_rechecks_before_handover(self):
+        from backend.fulfillment.app import candidates,choose_route,RouteChoice,PolicyChange,set_policy
+        ops=self.keys['调度员']
+        self.telemetry(battery=23)
+        oid=self.queued()
+        plan=candidates(oid,ops)
+        low=next(r for r in plan['devices'] if r['id']=='D-01')
+        self.assertLess(low['energy']['arrival_pct'],10)
+        self.assertFalse(low['selectable'])
+        self.assertIn('余电',low['reason'])
+        with self.assertRaises(HTTPException):
+            self.act('调度员',oid,'assign',device='D-01')
+        choose_route(oid,RouteChoice(version=self.order(oid)['version'],goal='energy'),ops)
+        self.assertEqual('D-01',candidates(oid,ops)['recommended'])
+        self.act('调度员',oid,'assign',device='D-01')
+        self.telemetry('D-02',longitude=114.055)
+        set_policy(PolicyChange(version=1,mode='auto'),ops)
+        choose_route(oid,RouteChoice(version=self.order(oid)['version'],goal='time'),ops)
+        current=workspace('dispatch',ops,compact=True)['orders'][0]
+        self.assertEqual('D-02',current['device'])
+        self.assertGreater(current['flight']['energy']['arrival_pct'],10)
+        self.act('西区配送员',oid,'load')
+        self.telemetry('D-02',order_id=oid,battery=12)
+        flying=workspace('dispatch',ops,compact=True)['orders'][0]
+        self.assertTrue(flying['flight']['energy']['risk'])
+        self.assertEqual('D-02',flying['device'])
+
+    def test_charge_queue_is_serialized_separate_from_pickup_and_only_released_by_confirmation(self):
+        from backend.fulfillment.app import ChargeChange, manage_charge,PolicyChange,set_policy
+        ops=self.keys['调度员']
+        def resources():
+            return workspace('dispatch',ops,screen='resources',compact=True)
+        def charge(action,who=ops,**params):
+            params.setdefault('version',resources()['energy']['version'])
+            return manage_charge(ChargeChange(action=action,**params),who)
+        self.telemetry(battery=14)
+        self.telemetry('D-02',battery=60)
+        with self.assertRaises(HTTPException):
+            charge('enqueue',self.keys['运维观察员'],device='D-01')
+        old=resources()['energy']['version']
+        charge('enqueue',device='D-01')
+        with self.assertRaises(HTTPException):
+            charge('enqueue',device='D-02',version=old)
+        charge('enqueue',device='D-02',station='海棠站')
+        energy=resources()['energy']
+        station=next(s for s in energy['sites'] if s['id']=='海棠站')
+        self.assertEqual((1,1,1),(station['slots'],station['used'],station['waiting']))
+        self.assertEqual(['D-01','D-02'],[q['device'] for q in station['queue']])
+        self.assertFalse(any(d['available'] for d in resources()['devices']))
+        self.assertFalse(any(s['load'] for s in resources()['stations']))
+        self.telemetry(charging=True,battery=55)
+        with patch('time.time',return_value=now()+7200):
+            sweep()
+            self.assertFalse(any(d['available'] for d in resources()['devices']))
+            self.assertTrue(next(s for s in resources()['energy']['sites'] if s['id']=='海棠站')['queue'][0]['overdue'])
+        oid=self.queued()
+        set_policy(PolicyChange(mode='auto',version=1),ops)
+        self.assertEqual('queued',self.order(oid)['stage'])
+        self.telemetry(battery=90)
+        self.assertEqual('assigned',self.order(oid)['stage'])
+        self.assertEqual('D-01',resources()['orders'][0]['device'])
+        with self.assertRaises(HTTPException):
+            charge('enqueue',device='D-01')
+        site=next(s for s in resources()['energy']['sites'] if s['id']=='海棠站')
+        self.assertEqual(('D-02',0),(site['queue'][0]['device'],site['waiting']))
+        charge('capacity',station='海棠站',slots=2)
+        charge('cancel',device='D-02')
+        self.assertTrue(resources()['devices'][1]['available'])
+
+    def test_in_transit_energy_alarm_is_private_and_requires_a_new_reading_to_clear(self):
+        ops=self.keys['调度员']
+        self.telemetry()
+        oid=self.queued()
+        self.act('调度员',oid,'assign',device='D-01')
+        self.act('东区配送员',oid,'load')
+        self.telemetry(order_id=oid,battery=23)
+        def alarms():
+            return [i for i in workspace('dispatch',ops)['incidents'] if i['kind']=='reserve']
+        self.assertEqual(1,len(alarms()))
+        self.assertNotIn('电',self.order(oid)['hint'])
+        with patch('time.time',return_value=now()+305):
+            sweep()
+            self.assertEqual(1,len(alarms()))
+        self.telemetry(order_id=oid,battery=21,longitude=114.08)
+        self.assertEqual([],alarms())
+
+    def test_route_simulation_matrix_consistency_and_projection(self):
+        from backend.fulfillment.routing import GOALS,LANES,route
+        from backend.fulfillment.geography import EXAMPLE
+        def point(pair):
+            return dict(longitude=pair[0],latitude=pair[1])
+        for a in EXAMPLE['stores'].values():
+            for b in EXAMPLE['stations'].values():
+                for closed in ('',*LANES):
+                    for goal in GOALS:
+                        with self.subTest(origin=a,end=b,closed=closed,goal=goal):
+                            r=route(point(a),point(b),500,goal,closed,True)
+                            self.assertEqual(r['astar']['cost'],r['dijkstra']['cost'])
+                            self.assertNotEqual(closed,r['lane'])
+                            self.assertEqual(point(a),r['path'][0])
+                            self.assertEqual(point(b),r['path'][-1])
+                            self.assertGreater(r['seconds'],45)
+                            heavier=route(point(a),point(b),1500,goal,closed)
+                            self.assertGreater(heavier['cost_pct'],r['cost_pct'])
+                            self.assertEqual(heavier['km'],r['km'])
+        self.assertIsNone(route(point([110,22]),point([114,22]),500))
+        self.assertIsNone(route(point([114,22]),None,500))
+
+    def test_smart_charging_accounts_for_wait_time_and_cannot_shrink_below_occupancy(self):
+        from backend.fulfillment.app import ChargeChange,manage_charge
+        ops=self.keys['调度员']
+        def update(action,**params):
+            v=workspace('dispatch',ops,screen='resources')['energy']['version']
+            return manage_charge(ChargeChange(action=action,version=v,**params),ops)
+        self.telemetry(battery=14)
+        self.telemetry('D-02',battery=15)
+        first=update('enqueue',device='D-01')['station']
+        second=update('enqueue',device='D-02')['station']
+        self.assertNotEqual(first,second)
+        update('cancel',device='D-02')
+        update('enqueue',station=first,device='D-02')
+        update('capacity',station=first,slots=2)
+        with self.assertRaises(HTTPException):
+            update('capacity',station=first,slots=1)
+        self.telemetry(charging=True,battery=75)
+        with self.assertRaises(HTTPException):
+            update('cancel',device='D-01')
+        self.assertNotIn('energy',self.view('顾客甲','customer'))
+        with transaction() as db:
+            self.assertEqual(2,db.execute('SELECT count(admitted) FROM charge_requests').fetchone()[0])
+
     def test_web_login_routes_roles_and_preserves_workspace_permissions(self):
         for who,portal in [('顾客甲','customer'),('禾田店员','partner'),('东区配送员','partner'),
                            ('海棠站员','partner'),('调度员','dispatch'),('运维观察员','dispatch')]:

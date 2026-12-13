@@ -28,6 +28,25 @@ const model=name=>({name,receipt_scope:(name==='甲'?'a':'b').repeat(24),product
 const ok=(req,data)=>req.success({statusCode:200,data});
 const login=(p,key)=>{p.inputKey({detail:{value:key}});p.login()};
 
+test('送达预估随订单更新，延误提示、过期与到站会结束倒计时',async()=>{
+  await pageTest(async(p,req)=>{
+    function view(eta,stage='transit'){
+      return {...model('甲'),orders:[{id:'A',stage,amount:200,eta}]};
+    }
+    login(p,'customer-a');
+    ok(req[0],view({state:'on_time',minutes:4,at:1780000000}));await tick();
+    assert.match(p.data.orders[0].etaText,/4 分钟/);
+    const update=async data=>{const task=p.refresh();ok(req.at(-1),data);await task};
+    await update(view({state:'delayed',minutes:0,at:1780000000}));
+    assert.match(p.data.orders[0].etaText,/延误/);
+    assert.doesNotMatch(p.data.orders[0].etaText,/0 分钟/);
+    await update(view({state:'stale',minutes:null,at:null}));
+    assert.match(p.data.orders[0].etaText,/更新/);
+    await update(view(undefined,'arrived'));
+    assert.equal(p.data.orders[0].etaText,'');
+  });
+});
+
 test('切换账号同步清空视图，旧请求迟到成功或拒绝均不能覆盖当前客户',async()=>{
   await pageTest(async(p,req)=>{
     login(p,'customer-a');ok(req[0],{...model('甲'),orders:[{id:'A',stage:'ready',amount:200,pickup_code:'A1'}]});await tick();

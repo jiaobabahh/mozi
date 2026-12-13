@@ -1,4 +1,4 @@
-import {button,el,time,pager} from './workspace-ui.js?v=2';
+import {button,el,time,pager,etaText} from './workspace-ui.js?v=2';
 
 const $ = id => document.getElementById(id);
 const titles = {merchant:'门店接单',station:'站点交接',carrier:'配送任务'};
@@ -11,6 +11,7 @@ function orderRow(order, act, labels) {
   details.append(el('h3',order.item),el('p',order.store+' → '+order.station),
     el('small',order.id+'　'+(order.device || '')));
   if (order.scheduled) details.append(el('p','预约 '+time(order.scheduled)));
+  if (order.eta) details.append(el('p',etaText(order.eta)+' · 模拟预估',order.eta.state==='on_time'?'':'warn'));
   if (order.hint || order.reason) details.append(el('p',order.hint || order.reason,'warn'));
   const actions = el('div',null,'actions');
   for (const key of order.actions) {
@@ -25,6 +26,7 @@ function deviceRow(d, report, labels) {
   info.append(el('h3',d.id+' · '+d.carrier+' · '+(d.online?'在线':'离线')),
     el('small','心跳 '+time(d.heartbeat)+'　位置 '+time(d.position_at)));
   if (d.order_id) info.append(el('p','当前订单 '+d.order_id));
+  if (d.charge_station) info.append(el('p',d.charge_station+' · '+d.blocked+' · 充电结束后请上报最新状态'));
   if (d.battery!=null){
     info.append(el('p','电量 '+d.battery+'% · 最大载荷 '+d.max_payload_g+' g · '+(d.charging?'充电中':'未充电')),
       el('small','状态 '+time(d.telemetry_at)+(d.telemetry_fresh?'':' · 请重新上报')));

@@ -3,6 +3,16 @@ import {mappable,segments} from './map-data.js';
 
 const coord=p=>[p.latitude,p.longitude];
 
+export function droneIcon(angle){
+  const beacon=el('span',null,'beacon');
+  beacon.innerHTML='<svg aria-hidden="true" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M8 8L24 24M8 24L24 8"/><circle cx="8" cy="8" r="4.4"/><circle cx="24" cy="8" r="4.4"/><circle cx="8" cy="24" r="4.4"/><circle cx="24" cy="24" r="4.4"/><rect x="13" y="10" width="6" height="12" rx="3" fill="currentColor"/></svg>';
+  if(angle!=null){
+    beacon.classList.add('moving');
+    beacon.style.transform='rotate('+angle+'deg)';
+  }
+  return beacon;
+}
+
 export function createAtlas(host,tiles){
   const L=window.L;
   const reduced=window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -53,8 +63,9 @@ export function createAtlas(host,tiles){
     const visible=points.filter(mappable);
     if(!visible.length){map.setView([0,0],2,{animate:false});return}
     const small=host.clientWidth<500;
+    const compactOverview=small&&host.id==='street-map';
     map.fitBounds(L.latLngBounds(visible.map(coord)),{
-      maxZoom:16,animate:false,paddingTopLeft:[small?47:68,58],paddingBottomRight:[small?52:72,62]
+      maxZoom:16,animate:false,paddingTopLeft:[small?47:68,58],paddingBottomRight:compactOverview?[82,94]:[small?52:72,62]
     });
   }
   return {map,fit,

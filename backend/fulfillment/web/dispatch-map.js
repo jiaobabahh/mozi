@@ -1,24 +1,25 @@
-import {el,button} from './workspace-ui.js?v=2';
-import {createAtlas,drawPath,stampText} from './atlas.js';
-import {continuous,coordinateState,mappable} from './map-data.js';
+import {el,button,etaText} from './workspace-ui.js?v=2';
+import {createAtlas,drawPath,stampText,droneIcon} from './atlas.js';
+import {continuous,coordinateState,mappable,heading} from './map-data.js';
 import {executing} from './dispatch-network.js?v=3';
 
 const $=id=>document.getElementById(id);
 const stageName={assigned:'待接货',transit:'配送中',arrived:'待交接'};
 const pinKey=p=>p.field+'/'+p.name;
 
-export function createMapPanel({openOrders,track,network}){
+const pathFor=job=>job.order.flight?.path||[];
+export function createMapPanel({openOrders,track,network,plan,openFleet}){
   let atlas,group,model,tileKey,selected=null,sites=[],jobs=[],previous=new Map();
   let mode=window.L?'geo':'network', signature='', manual=false, lastScope='', disconnected=false;
   const counts=$('geo-counts'),info=$('geo-inspector'),list=$('movements');
   const controls=[...$('map-mode').querySelectorAll('button')];
   const switches=$('map-mode');
   function visiblePoints(){
-    return [...sites,...jobs.flatMap(j=>j.points)].filter(mappable);
+    return [...sites,...jobs.flatMap(j=>[...j.points,...pathFor(j)])].filter(mappable);
   }
   function fit(){
     const job=jobs.find(j=>j.order.id===selected);
-    const points=job?.points.filter(mappable);
+    const points=job&&[...job.points,...pathFor(job)].filter(mappable);
     const ends=job&&sites.filter(p=>p.name===job.order[p.field]);
     atlas.fit(points?.length?points:ends?.length?ends:visiblePoints());
     manual=false;
@@ -42,13 +43,21 @@ export function createMapPanel({openOrders,track,network}){
     const node=marker(p,(station?'取餐站 ':'发货点 ')+p.name,p.field,()=>choose(key),selected===key?1200:0);
     node.setAttribute('aria-pressed',String(selected===key));
     node.append(el('span',station?'收':'发','geo-badge'),el('strong',p.name,'geo-label'));
+    if(p.charging){
+      const charge=p.charging;
+      const badge=el('span','ϟ '+charge.used+'/'+charge.slots,'charge-pin');
+      badge.classList.toggle('full',charge.used===charge.slots);
+      node.append(badge);
+      node.title=p.name+' · 充电位已用 '+charge.used+' / '+charge.slots;
+    }
   }
   function vehiclePin(job,muted){
     const {order,last,state}=job;
     const node=marker(last,'定位 '+order.device+' '+order.id,'vehicle '+state,()=>choose(order.id),muted?100:900);
     node.setAttribute('aria-pressed',String(selected===order.id));
-    node.append(el('span',null,'beacon'),el('strong',order.device,'geo-label'));
-    node.title=order.device+' · '+stampText(last.at)+' 上报';
+    const angle=state==='fresh'?heading(job.points):null;
+    node.append(droneIcon(angle),el('strong',order.device,'geo-label'));
+    node.title=order.device+' · '+stampText(last.at)+' 上报'+(angle==null?'':' · 方向 '+angle+'°');
     const old=previous.get(order.id);
     if(state==='fresh'&&continuous(old,last)&&
        !matchMedia('(prefers-reduced-motion: reduce)').matches){
@@ -74,12 +83,23 @@ export function createMapPanel({openOrders,track,network}){
       const count=station?s.load+' / '+s.capacity+' 位占用':
         model.routes.filter(r=>r.store===site.name).reduce((sum,r)=>sum+r.waiting,0)+' 单待派';
       text.append(el('strong',site.name),el('span',count));
+      if(site.charging){
+        const c=site.charging;
+        text.append(el('span','充电位 '+c.used+' / '+c.slots+' · 等候 '+c.waiting+' 台'));
+        actions.append(button('充电调度',()=>openFleet()));
+      }
       actions.append(button('关联订单',()=>openOrders('all',{field:site.field,value:site.name})));
     }else if(job){
       const {order,last,state}=job;
       const label=!last?'暂未上报坐标':state==='invalid'?'坐标超出投影范围':
         stampText(last.at)+' 上报 · '+last.longitude.toFixed(5)+'，'+last.latitude.toFixed(5);
       text.append(el('strong',order.store+' → '+order.station),el('span',label));
+      if(order.eta){
+        const f=order.flight,e=f?.energy;
+        text.append(el('span',(disconnected?'同步中断':etaText(order.eta))+(f?' · 计划剩余 '+f.km.toFixed(2)+' km':'')));
+        if(e&&!disconnected)text.append(el('span','模拟耗电 '+e.cost_pct+'% · 到站余电 '+e.arrival_pct+'%'+(e.risk?' · 余电预警':''),e.risk?'risk':''));
+        actions.append(button('比较航线',()=>plan(order)));
+      }
       actions.append(button('轨迹回放',()=>track(order)),button('查看订单',()=>openOrders('all',{field:'id',value:order.id})));
     }
     actions.append(button('收起',()=>choose(null)));
@@ -92,7 +112,14 @@ export function createMapPanel({openOrders,track,network}){
     const following=!!selected&&jobs.some(j=>j.order.id===selected);
     for(const job of jobs){
       const muted=following&&job.order.id!==selected;
-      drawPath(group,job.points,job.state==='old'||disconnected,muted);
+      const path=pathFor(job),stale=job.order.eta?.state==='stale'||disconnected;
+      if(path.length&&path.every(mappable)&&$('toggle-plan').getAttribute('aria-pressed')==='true'){
+        const coords=path.map(p=>[p.latitude,p.longitude]);
+        const opts={interactive:false,opacity:muted ? .22 : .93};
+        window.L.polyline(coords,{...opts,color:'#fff',weight:6}).addTo(group);
+        window.L.polyline(coords,{...opts,color:stale?'#64748b':'#3454c1',weight:3.5,dashArray:'8 8'}).addTo(group);
+      }
+      if($('toggle-trace').getAttribute('aria-pressed')==='true')drawPath(group,job.points,job.state==='old'||disconnected,muted);
     }
     for(const site of sites)sitePin(site);
     const buttons=[];
@@ -107,6 +134,7 @@ export function createMapPanel({openOrders,track,network}){
       const tag=state==='empty'?'未报坐标':state==='invalid'?'坐标超界':
         disconnected?'同步中断':state==='old'?'位置过期':stampText(last.at);
       control.append(el('strong',order.device),el('span',stageName[order.stage]),el('time',tag));
+      if(order.eta&&!disconnected)control.append(el('span',etaText(order.eta),order.eta.state==='on_time'?'':'risk'));
       buttons.push(control);
     }
     list.replaceChildren(...(buttons.length?buttons:[el('span','暂无执行中任务，分配设备后可在这里跟踪。')]));
@@ -148,7 +176,7 @@ export function createMapPanel({openOrders,track,network}){
       activity+(missing?' · '+missing+' 处未定位':' · 每 4 秒同步');
     $('map-source').textContent=config.invalid?'点位配置有误':config.demo&&sites.length?'深圳 · 试用点位':
       visiblePoints().length?'WGS84':'尚未配置点位';
-    const scope=JSON.stringify([sites,jobs.filter(j=>mappable(j.last)).map(j=>j.order.id)]);
+    const scope=JSON.stringify([sites,jobs.map(j=>[j.order.id,j.order.plan,mappable(j.last)])]);
     if(!manual){
       const job=jobs.find(j=>j.order.id===selected);
       const targets=job?[job.last]:jobs.map(j=>j.last);
@@ -190,6 +218,13 @@ export function createMapPanel({openOrders,track,network}){
     draw();
   };
   if(!window.L)controls[0].disabled=true;
+  for(const id of ['toggle-plan','toggle-trace']){
+    const toggle=$(id);
+    toggle.onclick=()=>{
+      toggle.setAttribute('aria-pressed',String(toggle.getAttribute('aria-pressed')!=='true'));
+      if(group)paint();
+    };
+  }
   $('fit-map').onclick=()=>choose(null);
   $('wide-map').onclick=()=>{
     const expanded=$('delivery-map').classList.toggle('wide');

@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="/assets/dispatch-map.css?v=1">
   <script defer src="/assets/vendor/leaflet/leaflet.js"></script>
   <link rel="stylesheet" href="/assets/dispatch-controls.css">
+  <link rel="stylesheet" href="/assets/flight.css">
   <script type="module" src="/assets/workspace.js?v=6"></script>
 </head>
 <body data-portal="dispatch">
@@ -31,7 +32,7 @@
     <div id="workspace" hidden>
       <section id="policy-strip" aria-label="派单策略">
         <strong id="mode-label"></strong><span id="mode-note"></span>
-        <div><button id="change-policy" hidden>切换模式</button><button id="show-decisions">决策记录</button></div>
+        <div><button id="simulate-route" hidden>航线推演</button><button id="change-policy" hidden>切换模式</button><button id="show-decisions">决策记录</button></div>
       </section>
       <section data-screen="overview" aria-label="运行总览">
         <div id="metrics" class="metrics"></div>
@@ -54,7 +55,8 @@
               <div class="geo-key">
                 <span><i class="origin-key"></i>发货点</span>
                 <span><i class="station-key"></i>取餐站</span>
-                <span><i class="trace-key"></i>上报点连线</span>
+                <button id="toggle-plan" aria-pressed="true"><i class="plan-key"></i>计划航线</button>
+                <button id="toggle-trace" aria-pressed="true"><i class="trace-key"></i>上报轨迹</button>
                 <span><i class="past-key"></i>位置过期</span>
               </div>
               <div id="movements" aria-label="按执行中订单定位"></div>
@@ -99,6 +101,11 @@
         <div id="orders-table"></div><div id="order-pages" class="pager"></div>
       </section>
       <section data-screen="resources" hidden aria-label="运力与站点">
+        <section class="panel power-panel">
+          <header class="panel-head"><div><h2>充电调度</h2><p id="charge-summary"></p></div><button id="schedule-charge" class="primary" hidden>安排充电</button></header>
+          <div id="energy-board" class="stations"></div>
+          <p class="power-note">按登记顺序分配充电位。预计时间仅供模拟，设备上报已停止充电且电量达到 80% 后自动释放。</p>
+        </section>
         <section class="panel"><header class="panel-head"><h2>站点负载</h2><span class="muted">占用 / 容量</span></header><div id="stations" class="stations"></div></section>
         <section class="panel space-top"><header class="panel-head"><h2>配送机队</h2><label class="compact-label">设备状态<select id="fleet-filter"><option value="all">全部</option><option value="available">可用</option><option value="busy">占用中</option><option value="offline">离线</option></select></label></header>
           <button id="device-scope" class="scope" hidden></button><div id="devices-table"></div></section>

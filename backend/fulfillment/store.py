@@ -34,6 +34,13 @@ CREATE TABLE IF NOT EXISTS dispatch_policy (
   id INTEGER PRIMARY KEY CHECK(id=1), mode TEXT NOT NULL CHECK(mode IN ('manual','recommend','auto')),
   version INTEGER NOT NULL);
 INSERT OR IGNORE INTO dispatch_policy VALUES(1,'recommend',1);
+CREATE TABLE IF NOT EXISTS charge_sites (
+  station TEXT PRIMARY KEY REFERENCES stations(id), slots INTEGER NOT NULL DEFAULT 1 CHECK(slots BETWEEN 1 AND 8));
+CREATE TABLE IF NOT EXISTS charge_requests (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, device TEXT NOT NULL UNIQUE REFERENCES devices(id),
+  station TEXT NOT NULL REFERENCES charge_sites(station), created INTEGER NOT NULL, admitted INTEGER);
+CREATE TABLE IF NOT EXISTS charge_revision (id INTEGER PRIMARY KEY CHECK(id=1), version INTEGER NOT NULL);
+INSERT OR IGNORE INTO charge_revision VALUES(1,1);
 CREATE TABLE IF NOT EXISTS orders (
   id TEXT PRIMARY KEY, customer TEXT NOT NULL REFERENCES actors(name), request_key TEXT NOT NULL,
   product TEXT NOT NULL REFERENCES products(id), store TEXT NOT NULL, amount INTEGER NOT NULL,
@@ -48,6 +55,9 @@ CREATE TABLE IF NOT EXISTS position_reports (
   id INTEGER PRIMARY KEY, order_id TEXT NOT NULL REFERENCES orders(id), device TEXT NOT NULL REFERENCES devices(id),
   latitude REAL NOT NULL, longitude REAL NOT NULL, at INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS positions_order ON position_reports(order_id,id);
+CREATE TABLE IF NOT EXISTS order_routes (
+  order_id TEXT PRIMARY KEY REFERENCES orders(id), goal TEXT NOT NULL DEFAULT 'time',
+  closed TEXT NOT NULL DEFAULT '', due INTEGER, anchor INTEGER, after_report INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS track_breaks (
   order_id TEXT NOT NULL REFERENCES orders(id), after_report INTEGER NOT NULL,
   PRIMARY KEY(order_id,after_report));
@@ -99,6 +109,7 @@ def initialize():
         db.executescript(SCHEMA)
         # executescript commits its caller's transaction. Serialize the additive migration.
         db.execute('BEGIN IMMEDIATE')
+        db.execute('INSERT OR IGNORE INTO charge_sites(station) SELECT id FROM stations')
         columns={r['name'] for r in db.execute('PRAGMA table_info(orders)')}
         for flag in ('pickup_reported','manual_hold'):
             if flag not in columns:
@@ -124,6 +135,7 @@ def seed():
         # Trial packed weights. Do not invent values for other items or replace site data.
         db.executemany('INSERT OR IGNORE INTO parcel_weights VALUES(?,?)',[('rice',500),('noodle',400)])
         db.executemany('INSERT OR IGNORE INTO stations VALUES(?,?)', [('海棠站',2),('南门站',1)])
+        db.execute('INSERT OR IGNORE INTO charge_sites(station) SELECT id FROM stations')
         db.executemany('INSERT OR IGNORE INTO devices(id,carrier) VALUES(?,?)',
                        [('D-01','东区配送'),('D-02','西区配送')])
         for name, role, scope in TRIAL_ACTORS:

@@ -15,11 +15,14 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from .store import digest, initialize, log, now, transaction
 from .workflow import (ISSUES, ROLES, SUPPORT_KINDS, actions, device_issue, find_order,
-                       manually_offline, project_orders, require, resources, sync)
+                       manually_offline, project_orders, require, resources)
 from .views import daily_view, dispatch_overview, incident_view, order_view
 from .wechat import credentials, exchange_code
 from .geography import geography
-from .dispatching import MODE_NAMES, Planner, assign, policy, reconcile, selection
+from .routing import GOALS, RESERVE, energy_budget, km, remaining_range, route
+from .charging import charge_sites, change_charge, confirm_charge, energy_snapshot
+from .dispatching import (MODE_NAMES, Planner, assign, attach_forecasts, begin_leg, latest_fix,
+                          policy, reconcile, selection, sync_alerts)
 
 WEB = Path(__file__).with_name('web')
 SWEEP_SECONDS = 5
@@ -164,6 +167,18 @@ class PolicyChange(Body):
     mode: Literal['manual','recommend','auto']
     version: int = Field(ge=1,strict=True)
 
+class RouteChoice(Body):
+    version: int = Field(ge=1,strict=True)
+    goal: Literal['time','distance','energy']
+    closed: Literal['','direct','express','eco']=''
+
+class ChargeChange(Body):
+    action: Literal['enqueue','cancel','capacity']
+    version: int = Field(ge=1,strict=True)
+    device: str = ''
+    station: str = ''
+    slots: int | None = Field(default=None,ge=1,le=8,strict=True)
+
 class DeviceReport(Body):
     action: Literal['online','offline','position','heartbeat','telemetry']
     battery: int | None = Field(default=None,ge=0,le=100,strict=True)
@@ -206,6 +221,7 @@ def workspace(portal: Literal['customer','partner','dispatch'], authorization: s
     with transaction(write=False) as db:
         actor=identify(db,authorization,PORTALS[portal])
         stamp=now()
+        planner=None
         if portal=='dispatch' and screen=='overview' and compact:
             view=dispatch_overview(db,actor)
             view['daily']=daily_view(db,stamp)
@@ -237,12 +253,21 @@ def workspace(portal: Literal['customer','partner','dispatch'], authorization: s
                         order['dispatch_note']=planner.waiting_reason(order)
             if screen!='overview':
                 view['map_tiles']=geography([],[])['tiles']
+            if screen=='resources':
+                view['energy']=energy_snapshot(db,stamp)
+                for device in devices:
+                    device['range_km']=remaining_range(device)
             if screen=='overview':
                 view['stores']=[row['store'] for row in db.execute('SELECT DISTINCT store FROM products ORDER BY store')]
                 if compact:
                     view['geography']=geography(view['stores'],stations)
+                    charging={s['id']:s for s in charge_sites(db)}
+                    for site in view['geography']['sites']:
+                        if site['field']=='station' and site['name'] in charging:
+                            site['charging']=charging[site['name']]
                 if not compact:
                     view['backlog']=sum(o['stage'] in ('pending','preparing','queued') for o in view['orders'])
+        attach_forecasts(db,view['orders'],actor['role'],stamp,planner)
         return view
 
 @app.get('/api/incidents/{issue}/history')
@@ -294,8 +319,67 @@ def decisions(authorization: str=Header(default='')):
     with transaction(write=False) as db:
         identify(db,authorization,PORTALS['dispatch'])
         return [dict(r) for r in db.execute("""SELECT order_id,actor,action,detail,at FROM events
-                WHERE action IN ('派单模式','分配任务','重新分配','人工接管','恢复调度')
+                WHERE action IN ('派单模式','分配任务','重新分配','人工接管','恢复调度',
+                    '调整模拟航线','预约充电','充电达标','取消充电预约','调整充电位')
                 ORDER BY id DESC LIMIT 30""")]
+
+@app.post('/api/dispatch/charging')
+def manage_charge(body: ChargeChange,authorization: str=Header(default='')):
+    with transaction() as db:
+        actor=identify(db,authorization,('dispatch',))
+        stamp=now()
+        result=change_charge(db,actor['name'],body,Planner(db,stamp),stamp)
+        reconcile(db,actor['name'])
+        return result
+
+@app.get('/api/dispatch/preview')
+def preview_route(store: str='',station: str='',closed: Literal['','direct','express','eco']='',oid: str='',
+                  authorization: str=Header(default='')):
+    with transaction(write=False) as db:
+        actor=identify(db,authorization,PORTALS['dispatch'])
+        planner=Planner(db,now())
+        fix=None
+        weight=500
+        if oid:
+            order=find_order(db,actor,oid)
+            require(order['stage'] in ('queued','assigned','transit'),'当前订单已结束航线规划')
+            store,station=order['store'],order['station']
+            weight=planner.weights.get(order['product'])
+            if order['stage']=='transit':
+                fix=latest_fix(db,order,planner.settings.get(oid,{}))
+        start=fix or planner.points.get(('store',store))
+        end=planner.points.get(('station',station))
+        options=[route(start,end,weight,g,closed,True) for g in GOALS]
+        require(all(options),'需要已配置的本地配送点，且两点距离不超过 10 km')
+        if oid and order['device']:
+            device=planner.fleet[order['device']]
+            if device['online'] and device['telemetry_fresh']:
+                pickup=km(device,start) if order['stage']=='assigned' else 0
+                for opt in options:
+                    opt['energy']=energy_budget(device,opt,pickup)
+        return dict(simulation=True,alternatives=options,closed=closed,weight_g=weight,reserve=RESERVE,
+                    version=order['version'] if oid else None,
+                    from_fix=bool(fix),fix_at=fix['at'] if fix else None)
+
+@app.post('/api/orders/{oid}/route')
+def choose_route(oid: str,body: RouteChoice,authorization: str=Header(default='')):
+    with transaction() as db:
+        actor=identify(db,authorization,('dispatch',))
+        order=find_order(db,actor,oid)
+        require(order['version']==body.version and order['stage'] in ('queued','assigned','transit'),
+                '订单已更新，请重新预览')
+        planner=Planner(db,now())
+        fix=latest_fix(db,order,planner.settings.get(oid,{})) if order['stage']=='transit' else None
+        require(planner.planned(order,fix),'当前点位无法生成模拟航线')
+        db.execute("""INSERT INTO order_routes(order_id,goal,closed) VALUES(?,?,?)
+                    ON CONFLICT(order_id) DO UPDATE SET goal=excluded.goal,closed=excluded.closed""",
+                   (oid,body.goal,body.closed))
+        db.execute('UPDATE orders SET version=version+1 WHERE id=?',(oid,))
+        label={'time':'最快','distance':'最短','energy':'节能'}[body.goal]
+        closure={'':'全部开放','direct':'直连关闭','eco':'经济线关闭','express':'快线关闭'}[body.closed]
+        log(db,actor['name'],'调整模拟航线',label+' · '+closure,oid)
+        reconcile(db,actor['name'])
+        return {'id':oid}
 
 @app.get('/api/orders/{oid}/candidates')
 def candidates(oid: str, authorization: str=Header(default='')):
@@ -309,7 +393,7 @@ def candidates(oid: str, authorization: str=Header(default='')):
 def change(oid: str, body: Change, authorization: str=Header(default='')):
     with transaction() as db:
         actor=identify(db,authorization)
-        sync(db)
+        sync_alerts(db)
         order=find_order(db,actor,oid)
         require(body.version==order['version'],'订单已更新，请刷新',409)
         action=body.action
@@ -370,12 +454,15 @@ def change(oid: str, body: Change, authorization: str=Header(default='')):
             require(current['carrier']==actor['scope'] and current['order_id']==oid,'当前配送任务已变化')
             parcel=db.execute('SELECT grams FROM parcel_weights WHERE product=?',(order['product'],)).fetchone()
             problem=device_issue(current,parcel and parcel['grams'])
+            problem=problem or Planner(db,stamp).reserve_issue(order,current,at_store=True)
             require(not problem,problem+'，请更新设备状态或联系调度改派')
         if action=='record_load':
             detail=body.reason.strip()
             require(detail,'请填写接货核实情况及补录原因',422)
         if action=='handover':
             code=secrets.token_hex(3).upper()
+        if action in ('load','record_load'):
+            begin_leg(db,oid,stamp)
         db.execute("""UPDATE orders SET stage=?,device=?,priority=?,code=?,reason=?,version=version+1,
                     changed=?,pickup_reported=? WHERE id=?""",(stage,device,priority,code,reason,stamp,reported,oid))
         log(db,actor['name'],label,detail,oid)
@@ -451,7 +538,9 @@ def progress(oid: str, authorization: str=Header(default='')):
             """SELECT i.id,i.kind,i.opened,i.closed,s.message,s.reply FROM order_support s
                 JOIN incidents i ON i.id=s.issue WHERE s.order_id=? ORDER BY i.id DESC""",(oid,))]
         options=[] if any(c['closed'] is None for c in cases) else support_kinds(order['stage'])
-        return {'order':project_orders(db,actor,[order])[0],'milestones':milestones,
+        projected=project_orders(db,actor,[order])
+        attach_forecasts(db,projected,'customer',now())
+        return {'order':projected[0],'milestones':milestones,
                 'support':cases,'support_kinds':options}
 
 @app.get('/api/orders/{oid}/history')
@@ -505,6 +594,7 @@ def report(device: str, body: DeviceReport, authorization: str=Header(default=''
             if telemetry:
                 db.execute("""UPDATE device_status SET battery=?,max_payload_g=?,charging=?,telemetry_at=?
                             WHERE device=?""",(*status,stamp,device))
+                confirm_charge(db,device,body.battery,body.charging,stamp)
         if body.action=='offline':
             db.execute('UPDATE device_status SET telemetry_at=NULL WHERE device=?',(device,))
         db.execute('UPDATE devices SET enabled=?, heartbeat=?, position_at=? WHERE id=?',

@@ -1,4 +1,5 @@
-import {button, el, time, pager} from './workspace-ui.js?v=2';
+import {button, el, time, pager, etaText} from './workspace-ui.js?v=2';
+import {renderEnergy} from './energy.js';
 import {createNetwork, executing} from './dispatch-network.js?v=3';
 import {createMapPanel} from './dispatch-map.js';
 import {createTrend} from './trend.js';
@@ -31,6 +32,7 @@ function capacity(station) {
 function deviceState(device) {
   if (!device.online) return tag('离线', 'danger');
   if (device.charging) return tag('充电中','warn');
+  if (device.charge_station) return tag(device.blocked,'warn');
   if (device.blocked) return tag('电量低','danger');
   if (device.available&&!device.telemetry_fresh) return tag('待核实','warn');
   return device.available ? tag('可用', 'good') : tag('占用中', 'moving');
@@ -86,13 +88,13 @@ function link(text, handler) {
 }
 
 // Keep filters, pagination, graph selection and form drafts across snapshot polling.
-export function createDispatchDesk({act, history, issueHistory, note, refresh, track}) {
+export function createDispatchDesk({act, history, issueHistory, note, refresh, track, plan, charge}) {
   let model = null, previousData = '';
   let view = location.hash.slice(1);
   if (!views.has(view)) view = 'overview';
   let orderScope = null, deviceScope = null, orderPage = 1, issuePage = 1;
   const network = createNetwork((scope, phase = 'all') => openOrders(phase, scope));
-  const atlas = createMapPanel({openOrders,track,network});
+  const atlas = createMapPanel({openOrders,track,network,plan,openFleet});
   const trend = createTrend();
 
   function query() {
@@ -213,12 +215,16 @@ export function createDispatchDesk({act, history, issueHistory, note, refresh, t
       actions.append(button(o.device ? '改派任务' : '分配运力', () => act(o, 'assign'), true));
     }
     if (o.actions.includes('priority')) actions.append(button('调整优先级', () => act(o, 'priority')));
+    if (['queued','assigned','transit'].includes(o.stage)) actions.append(link('比较航线',()=>plan(o)));
     if (o.actions.includes('takeover')) actions.append(link('人工接管',()=>act(o,'takeover')));
     if (o.actions.includes('resume')) actions.append(link('恢复调度',()=>act(o,'resume')));
     if (o.actions.includes('record_load')) actions.append(button('补录接货', () => act(o, 'record_load')));
     if (o.actions.includes('resolve_pickup')) actions.append(button('复核已取餐', () => act(o, 'resolve_pickup'), true));
     actions.append(link('操作记录', () => history(o)));
     const status = cell(stageTag(o));
+    if (o.eta) status.append(el('span',etaText(o.eta),'cell-sub'+(o.eta.state==='on_time'?'':' attention')));
+    const energy=o.flight?.energy;
+    if (energy) status.append(el('span','预计到站余电 '+energy.arrival_pct+'%'+(energy.risk?' · 余电预警':''),'cell-sub'+(energy.risk?' attention':'')));
     if (o.manual_hold) status.append(el('span','人工接管中','cell-sub attention'));
     if (['pending','queued','assigned','arrived','ready'].includes(o.stage)) {
       const age = el('span','','cell-sub age');
@@ -267,16 +273,20 @@ export function createDispatchDesk({act, history, issueHistory, note, refresh, t
       const orderLink=link(order.id, () => history(order));
       orderLink.classList.add('order-id');
       task.append(orderLink,link('上报轨迹',()=>track(order)));
-    } else task.append(el('span', d.order_id || '暂无任务', 'muted'));
+    } else task.append(el('span', d.order_id || d.charge_station || '暂无任务', 'muted'));
+    if (!d.order_id&&!d.charge_station&&model.role==='dispatch') task.append(link('安排充电',()=>charge('enqueue',d.id)));
     const alerts = model.incidents.filter(i => !i.closed && i.device === d.id).length;
     const power=d.battery==null?'未报状态':d.battery+'% · '+d.max_payload_g+' g';
     const updated=d.telemetry_at?((d.telemetry_fresh?'':'已过期 · ')+time(d.telemetry_at)):'等待上报';
-    tr.append(cell(d.id, d.carrier), cell(deviceState(d)),cell(power,updated), cell(task),
+    const battery=cell(power,updated);
+    if (d.range_km!=null) battery.append(el('span','模拟续航 '+d.range_km+' km','cell-sub'));
+    tr.append(cell(d.id, d.carrier), cell(deviceState(d)),battery, cell(task),
       cell(time(d.heartbeat)), cell(time(d.position_at)), cell(alerts ? link(alerts + ' 项未结', () => openIssues(d.id)) : '—'));
     return tr;
   }
 
   function resources() {
+    renderEnergy(model,charge);
     $('stations').replaceChildren(...(model.stations.length ? model.stations.map(stationTile)
       : [empty('暂无取餐站', '登记后可在这里查询容量。')]));
     $('device-scope').hidden = !deviceScope;
@@ -313,6 +323,7 @@ export function createDispatchDesk({act, history, issueHistory, note, refresh, t
 
   function renderView() {
     $('view-title').textContent = views.get(view);
+    $('simulate-route').hidden=view!=='overview';
     for (const node of document.querySelectorAll('nav [data-view]')) {
       if (node.dataset.view === view) node.setAttribute('aria-current', 'page');
       else node.removeAttribute('aria-current');
@@ -336,6 +347,7 @@ export function createDispatchDesk({act, history, issueHistory, note, refresh, t
     refresh();
   });
   $('refresh').onclick = refresh;
+  $('simulate-route').onclick = () => plan(null);
   $('all-queued').onclick = () => openOrders('queued');
   $('all-resources').onclick = () => openFleet();
   $('all-open').onclick = () => openIssues();

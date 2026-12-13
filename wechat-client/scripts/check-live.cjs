@@ -116,7 +116,12 @@ async function check(){
     await act('禾田店员','accept');
     await act('禾田店员','ready');
     const state={action:'telemetry',longitude:114.0524,latitude:22.5475,battery:86,max_payload_g:1000,charging:false};
+    const fleet=()=>api('调度员','workspace/dispatch?screen=resources&compact=true');
+    await api('西区配送员','devices/D-02/report',{...state,battery:14});
+    const booked=await api('调度员','dispatch/charging',{action:'enqueue',device:'D-02',version:(await fleet()).energy.version});
+    assert.equal((await fleet()).energy.sites.find(s=>s.id===booked.station).used,1);
     await api('西区配送员','devices/D-02/report',state);
+    assert.ok((await fleet()).energy.sites.every(s=>s.used===0));
     await api('东区配送员','devices/D-01/report',{...state,longitude:114.065});
     const plan=await api('调度员','orders/'+id+'/candidates');
     assert.equal(plan.policy.mode,'recommend');
@@ -130,7 +135,17 @@ async function check(){
     assert.equal((await api('东区配送员','workspace/partner')).devices[0].order_id,id);
     assert.ok((await api('运维观察员','dispatch/decisions')).some(e=>e.order_id===id&&e.detail.includes('自动改派')));
     await act('东区配送员','load');
-    await api('东区配送员','devices/D-01/report',{action:'position',order_id:id,longitude:114.1,latitude:22.4});
+    await api('东区配送员','devices/D-01/report',{action:'position',order_id:id,longitude:114.074,latitude:22.5479});
+    const preview=await api('调度员','dispatch/preview?oid='+id);
+    assert.equal(preview.alternatives.length,3);
+    assert.ok(preview.from_fix);
+    await api('调度员','orders/'+id+'/route',{version:preview.version,goal:'energy',closed:'express'});
+    const chosen=(await fleet()).orders.find(o=>o.id===id).flight;
+    assert.equal(chosen.goal,'energy');
+    assert.equal(chosen.closed,'express');
+    const flightRefresh=p.refresh();await deliver();await flightRefresh;
+    assert.match(p.data.detail.etaText,/分钟/);
+    assert.ok(!('flight' in p.data.detail));
     assert.equal((await api('调度员','orders/'+id+'/positions')).length,1);
     await act('东区配送员','arrive');
     await act('海棠站员','handover');
@@ -172,7 +187,7 @@ async function check(){
     const logout=requests.shift();assert.equal((await logout.response).status,204);
     logout.opt.success({statusCode:204,data:null});
     assert.equal(requests.length,0);
-    console.log('PASS  丢回执恢复、智能推荐、人工接管、自动改派、坐标上报、取餐核验、售后答复、取消归档、微信登录模拟与注销');
+    console.log('PASS  丢回执恢复、充电预约与释放、智能推荐、人工接管、自动改派、坐标上报、航线推演与改线、顾客到站预估、取餐核验、售后答复、取消归档、微信登录模拟与注销');
   }finally{p.onUnload()}
 }
 check().catch(error=>{console.error(error);process.exitCode=1});

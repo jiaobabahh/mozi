@@ -9,6 +9,7 @@ STAGES = {
     'collected':'已取餐','rejected':'商家已拒单','cancelled':'已取消订单'}
 ISSUES = {
     'equipment':'设备状态不适合接货',
+    'reserve':'预计到站余电不足，请核实',
     'accept':'长时间未接单','fleet':'无可用运力','capacity':'站点容量已满',
     'offline':'设备离线','position':'位置长时间未更新','handover':'到站后交接超时',
     'load':'接货超时','pickup':'取餐核验超时','refund':'退款申请','complaint':'订单申诉'}
@@ -52,8 +53,9 @@ def resources(db, stamp):
         "SELECT device,id FROM orders WHERE stage IN ('assigned','transit','arrived')")}
     devices = []
     for row in db.execute("""SELECT d.*,s.latitude,s.longitude,s.fix_at,s.battery,
-            s.max_payload_g,s.charging,s.telemetry_at
-            FROM devices d LEFT JOIN device_status s ON s.device=d.id ORDER BY d.id"""):
+            s.max_payload_g,s.charging,s.telemetry_at,q.station charge_station,q.admitted
+            FROM devices d LEFT JOIN device_status s ON s.device=d.id
+            LEFT JOIN charge_requests q ON q.device=d.id ORDER BY d.id"""):
         device = dict(row)
         if device['charging'] is not None:
             device['charging']=bool(device['charging'])
@@ -61,6 +63,10 @@ def resources(db, stamp):
         device['online'] = online(row,stamp)
         device['order_id'] = busy.get(row['id'])
         device['blocked'] = power_block(device)
+        if device['charge_station']:
+            device['blocked'] = '已预约充电位' if device['admitted'] is not None else '充电排队中'
+        else:
+            del device['charge_station'],device['admitted']
         device['telemetry_fresh']=bool(device['telemetry_at'] and stamp-device['telemetry_at']<=FRESH)
         device['available'] = device['online'] and not device['order_id'] and not device['blocked']
         devices.append(device)
@@ -69,7 +75,7 @@ def resources(db, stamp):
         GROUP BY s.id ORDER BY s.id""")]
     return devices, stations
 
-def sync(db, actor='系统'):
+def sync(db, actor='系统', reserve_risks=()):
     stamp = now()
     for row in db.execute("SELECT id FROM orders WHERE stage='reserved' AND scheduled<=?",(stamp,)).fetchall():
         db.execute("UPDATE orders SET stage='pending',changed=?,version=version+1 WHERE id=?",(stamp,row['id']))
@@ -89,6 +95,8 @@ def sync(db, actor='系统'):
             current.add((kind,o['id'],device))
         if o['stage']=='pending' and stamp-o['changed']>=600:
             flag('accept')
+        if o['id'] in reserve_risks:
+            flag('reserve',o['device'])
         if o['stage']=='assigned' and stamp-o['changed']>=600:
             flag('load')
         if o['stage']=='assigned':

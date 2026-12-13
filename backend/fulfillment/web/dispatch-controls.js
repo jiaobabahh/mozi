@@ -55,7 +55,7 @@ export function modePanel(policy,api){
 export function decisionPanel(api){
   const list=el('div','正在读取…','decision-list');
   let request=0,signature=null;
-  return {title:'调度决策记录',fields:[el('small','最近 30 条模式切换、人工接管与派单记录','muted'),list],
+  return {title:'调度决策记录',fields:[el('small','最近 30 条派单、接管、航线和充电记录','muted'),list],
     async refresh(model,current){
       const id=++request;
       try{
@@ -100,6 +100,7 @@ function deviceCard(item,index,plan,choose){
   battery.append(item.battery==null?'电量未知':item.battery+'%'+(item.charging?' · 充电中':''));
   facts.append(battery,el('span',item.max_payload_g?('载荷上限 '+item.max_payload_g+' g'):'载荷未知'));
   if(item.pickup_km!=null)facts.prepend(el('span','距商家 '+item.pickup_km.toFixed(2)+' km'));
+  if(item.energy)facts.append(el('span','模拟 '+Math.ceil(item.seconds/60)+' 分钟 · 耗电 '+item.energy.cost_pct+'% · 到站余电 '+item.energy.arrival_pct+'%'));
   const foot=el('div',item.reason,'candidate-reason');
   if(item.telemetry_at)foot.append(el('time',new Date(item.telemetry_at*1000).toLocaleTimeString('zh-CN',{hour12:false})+' 上报'));
   node.append(identity,status,facts,foot);
