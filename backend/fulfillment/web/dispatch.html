@@ -3,8 +3,11 @@
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <title>低空配送调度台 · MOZI</title>
-  <link rel="stylesheet" href="/assets/dispatch.css?v=2">
-  <script type="module" src="/assets/workspace.js?v=3"></script>
+  <link rel="stylesheet" href="/assets/vendor/leaflet/leaflet.css">
+  <link rel="stylesheet" href="/assets/dispatch.css?v=4">
+  <link rel="stylesheet" href="/assets/dispatch-map.css?v=1">
+  <script defer src="/assets/vendor/leaflet/leaflet.js"></script>
+  <script type="module" src="/assets/workspace.js?v=4"></script>
 </head>
 <body data-portal="dispatch">
   <a class="skip-link" href="#main">跳到工作区</a>
@@ -27,26 +30,57 @@
     <div id="workspace" hidden>
       <section data-screen="overview" aria-label="运行总览">
         <div id="metrics" class="metrics"></div>
-        <div class="daily" aria-label="今日运营数据">
-          <strong>今日履约</strong><span id="daily-summary"></span>
-          <button type="button" id="support-queue" class="text-button"></button>
-        </div>
         <div class="overview-grid">
-          <section class="network panel" aria-labelledby="network-title">
-            <header class="panel-head"><div><h2 id="network-title">配送网络</h2><p id="network-counts"></p></div>
-              <div id="layers" class="segmented" aria-label="连接范围"><button data-layer="all" aria-pressed="true">全网</button><button data-layer="active" aria-pressed="false">执行中</button></div>
+          <section id="delivery-map" class="network panel" aria-labelledby="network-title">
+            <header class="panel-head"><div><h2 id="network-title">配送地图</h2><p id="geo-counts"></p></div>
+              <div id="map-mode" class="segmented" aria-label="配送视图">
+                <button data-map="geo" aria-pressed="true">地理底图</button>
+                <button data-map="network" aria-pressed="false">关系图</button>
+              </div>
             </header>
+            <div id="geography">
+              <div class="atlas">
+                <div id="street-map" class="street-map" role="region" aria-label="配送位置，可用方向键平移和加减号缩放"></div>
+                <div class="map-actions"><button id="fit-map">全图</button>
+                  <button id="wide-map" aria-pressed="false">展开地图</button>
+                </div>
+                <div id="map-source"></div>
+              </div>
+              <div class="geo-key">
+                <span><i class="origin-key"></i>发货点</span>
+                <span><i class="station-key"></i>取餐站</span>
+                <span><i class="trace-key"></i>上报点连线</span>
+                <span><i class="past-key"></i>位置过期</span>
+              </div>
+              <div id="movements" aria-label="按执行中订单定位"></div>
+              <div id="geo-inspector" hidden></div>
+            </div>
+            <div id="schematic" hidden>
+              <div class="network-scope"><p id="network-counts"></p>
+              <div id="layers" class="segmented" aria-label="连接范围"><button data-layer="all" aria-pressed="true">全网</button><button data-layer="active" aria-pressed="false">执行中</button></div>
+              </div>
             <div class="chart-viewport">
               <div id="network-stage"><canvas id="lines" aria-hidden="true"></canvas><div id="network-nodes" role="group" aria-label="发货点与取餐站"></div></div>
             </div>
             <div class="map-key"><span><i class="line idle"></i>可选连接</span><span><i class="line waiting"></i>待分配</span><span><i class="line active"></i>执行中</span><small>配送关系示意</small></div>
             <div id="active-routes" class="active-routes" aria-label="执行连接与绑定设备" hidden></div>
             <div id="network-inspector" class="map-inspector" hidden></div>
+            </div>
           </section>
+          <div class="watch-column">
+            <section class="panel trend" aria-label="今日运营数据">
+              <header class="panel-head"><h2>今日履约</h2><button type="button" id="support-queue" class="text-button"></button></header>
+              <div id="trend-summary"></div>
+              <div id="hour-chart" role="group" aria-label="北京时间每小时下单和取餐量"></div>
+              <div id="hour-axis" aria-hidden="true"></div>
+              <div id="hour-readout"></div>
+              <div id="daily-summary"></div>
+            </section>
           <section class="panel watch" aria-labelledby="watch-title">
             <header class="panel-head"><h2 id="watch-title">资源值守</h2><button id="all-resources" class="text-button">查看全部</button></header>
             <div id="resource-watch"></div>
           </section>
+          </div>
         </div>
         <div class="inbox-grid">
           <section class="panel"><header class="panel-head"><h2>待派队列 <span id="queue-count"></span></h2><button id="all-queued" class="text-button">查看队列</button></header><div id="queue-preview"></div></section>

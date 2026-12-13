@@ -637,6 +637,83 @@ class FulfillmentTests(unittest.TestCase):
             report('D-01',DeviceReport(action='position',order_id=oid,latitude=22.1,longitude=114.2),carrier)
         self.assertEqual([],positions(new,dispatch))
 
+    def test_geographic_sites_are_explicit_and_bad_config_never_silently_places_examples(self):
+        def geo():
+            return workspace('dispatch',self.keys['调度员'],compact=True)['geography']
+        with patch.dict(os.environ,MOZI_DISPATCH_MAP=''):
+            self.assertTrue(geo()['demo'])
+            self.assertEqual(4,len(geo()['sites']))
+        path=Path(os.environ['MOZI_FULFILLMENT_DB']).with_suffix('.json')
+        with patch.dict(os.environ,MOZI_DISPATCH_MAP=str(path)):
+            self.assertEqual([],geo()['sites'])
+            path.write_text('{"stores":{"禾田厨房":[114,22],"未登记":[110,23]},"tiles":"off"}',encoding='utf8')
+            result=geo()
+            self.assertFalse(result['demo'])
+            self.assertEqual([dict(field='store',name='禾田厨房',latitude=22,longitude=114)],result['sites'])
+            self.assertIsNone(result['tiles'])
+            def replay_tiles():
+                return workspace('dispatch',self.keys['运维观察员'],screen='resources',compact=True)['map_tiles']
+            self.assertIsNone(replay_tiles())
+            path.write_text('{"tiles":{"url":"https://tiles.example.org/{z}/{x}/{y}.png","credit":"Area"}}',encoding='utf8')
+            self.assertEqual({'url':'https://tiles.example.org/{z}/{x}/{y}.png','credit':'Area'},replay_tiles())
+            for bad in ['{"stations":{"海棠站":[22,114]}}','{"stores":{"禾田厨房":[1,NaN]}}',
+                        '{"tiles":{"url":"javascript:test","credit":"x"}}','[]']:
+                path.write_text(bad,encoding='utf8')
+                invalid=geo()
+                self.assertTrue(invalid['invalid'])
+                self.assertFalse(invalid['demo'])
+                self.assertEqual([],invalid['sites'])
+                self.assertIsNone(invalid['tiles'])
+
+    def test_live_overview_keeps_only_current_assignment_coordinate_samples(self):
+        self.online()
+        oid=self.queued()
+        self.act('调度员',oid,'assign',device='D-01')
+        def snapshot():
+            return workspace('dispatch',self.keys['运维观察员'],compact=True)
+        def point(i):
+            report('D-01',DeviceReport(action='position',order_id=oid,longitude=114+i/1000,latitude=22.54),
+                   self.keys['东区配送员'])
+        self.assertEqual({},snapshot()['tracks'])
+        for i in range(34):
+            point(i)
+        report('D-01',DeviceReport(action='position'),self.keys['东区配送员'])
+        samples=snapshot()['tracks'][oid]
+        self.assertEqual(32,len(samples))
+        self.assertEqual([114.002,114.033],[samples[0]['longitude'],samples[-1]['longitude']])
+        self.assertEqual('D-01',samples[-1]['device'])
+        for who,portal in [('顾客甲','customer'),('东区配送员','partner')]:
+            view=workspace(portal,self.keys[who],compact=True)
+            self.assertTrue({'tracks','geography','daily'}.isdisjoint(view))
+        report('D-02',DeviceReport(action='online'),self.keys['西区配送员'])
+        for device in ('D-02','D-01'):
+            self.act('调度员',oid,'assign',device=device)
+            self.assertEqual({},snapshot()['tracks'])
+        point(37)
+        new_samples=snapshot()['tracks'][oid]
+        self.assertEqual(1,len(new_samples))
+        self.assertNotEqual(samples[-1]['leg'],new_samples[0]['leg'])
+        self.act('东区配送员',oid,'load')
+        self.act('东区配送员',oid,'arrive')
+        self.act('海棠站员',oid,'handover')
+        self.assertEqual({},snapshot()['tracks'])
+
+    def test_hourly_series_uses_beijing_midnight_and_does_not_mix_creation_with_pickup(self):
+        midnight=1767196800  # 2026-01-01 00:00 in Beijing
+        before,a,b,c,after=[self.place() for _ in range(5)]
+        with transaction() as db:
+            db.executemany("UPDATE orders SET created=?,changed=?,stage=? WHERE id=?",[
+                (midnight-90,midnight,'collected',before),
+                (midnight,midnight+3600,'collected',a),
+                (midnight+1,midnight+100,'cancelled',b),
+                (midnight+3670,midnight+3670,'pending',c),
+                (midnight+3999,midnight+3999,'collected',after)])
+        with patch('backend.fulfillment.app.now',return_value=midnight+3900):
+            stats=workspace('dispatch',self.keys['调度员'],compact=True)['daily']
+        self.assertEqual([2,1],stats['placed_by_hour'])
+        self.assertEqual([1,1],stats['picked_by_hour'])
+        self.assertEqual((2,1),(stats['collected'],stats['cancelled']))
+
     def test_daily_summary_counts_actual_handoffs_and_open_cases(self):
         from backend.fulfillment.app import Support, open_support
         a=self.keys['顾客甲']

@@ -12,6 +12,13 @@ const labels = {
 };
 let key = sessionToken(), epoch = 0, sequence = 0, latest = null, timer = null, desk = null;
 let submit = null, syncDialog = null, dialogTicket = 0, saving = false, feedbackTimer = null;
+let playback = null;
+function closePlayer(){
+  playback?.dispose();
+  playback=null;
+  dialog.classList.remove('playback');
+}
+dialog.addEventListener('close',()=>{if(!dialog.open)closePlayer()});
 
 function api(path, data) {
   return requestJson('/api/' + path, {
@@ -23,6 +30,8 @@ function api(path, data) {
 
 function clear() {
   epoch++;
+  desk?.dispose?.();
+  closePlayer();
   key = '';
   latest = null;
   clearTimeout(timer);
@@ -86,6 +95,7 @@ $('logout').onclick = async () => {
 $('cancel').onclick = () => dialog.close();
 
 function editor(title, content, onSubmit) {
+  closePlayer();
   dialogTicket++;
   $('dialog-title').textContent = title;
   $('fields').replaceChildren(...content);
@@ -310,7 +320,7 @@ function report(d,action) {
   const body={action}, fields=[el('p',d.id)];
   const inputs=[];
   if (action==='position' && d.order_id) {
-    fields.push(el('small','当前订单 '+d.order_id+'。坐标均可留空，留空只更新时间。','muted'));
+    fields.push(el('small','当前订单 '+d.order_id+'。请填写 WGS84 经纬度，两项均留空只更新时间。','muted'));
     for (const [name,label,max] of [['longitude','经度',180],['latitude','纬度',90]]) {
       const input=el('input'), wrap=el('label',label+'（可选）');
       input.type='number';input.min=-max;input.max=max;input.step='any';input.name=name;
@@ -328,19 +338,28 @@ function report(d,action) {
 
 async function track(order) {
   const chart=el('div','正在读取本单位置…');
-  editor('上报轨迹',[el('strong',order.id),chart],null);
+  const message=el('p','','muted');
+  editor('上报轨迹',[el('strong',order.id),chart,message],null);
+  dialog.classList.add('playback');
   const ticket=dialogTicket;
   let loading=false;
   syncDialog=async()=>{
     if(loading)return;
     loading=true;
     try{
-      const [{renderTrack},points]=await Promise.all([
-        import('./track.js'),api('orders/'+encodeURIComponent(order.id)+'/positions')
+      const [{createPlayback},points]=await Promise.all([
+        import('./track.js?v=2'),api('orders/'+encodeURIComponent(order.id)+'/positions')
       ]);
-      if(ticket===dialogTicket && dialog.open)renderTrack(chart,points);
+      if(ticket!==dialogTicket || !dialog.open)return;
+      const tiles=latest.geography ? latest.geography.tiles : latest.map_tiles;
+      playback??=createPlayback(chart,tiles);
+      playback.update(points);
+      message.textContent='';
     }catch{
-      if(ticket===dialogTicket && dialog.open)chart.textContent='读取上报位置失败，稍后自动重试。';
+      if(ticket===dialogTicket && dialog.open){
+        if(!playback)chart.replaceChildren();
+        message.textContent='读取上报位置失败，稍后自动重试。';
+      }
     }finally{loading=false}
   };
   await syncDialog();
@@ -348,7 +367,7 @@ async function track(order) {
 
 if (key) {
   if (portal === 'dispatch') {
-    const {createDispatchDesk} = await import('./dispatch.js?v=3');
+    const {createDispatchDesk} = await import('./dispatch.js?v=4');
     desk = createDispatchDesk({act:action, history, issueHistory, note, refresh, track});
   } else {
     const {createPartnerDesk}=await import('./partner.js?v=3');

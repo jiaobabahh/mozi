@@ -1,0 +1,120 @@
+/* The map is the main work surface. Keep map-owned stacking contexts below dialogs and navigation. */
+.overview-grid {grid-template-columns:minmax(0,2.2fr) minmax(304px,1fr)}
+.network {isolation:isolate}
+#geography,#schematic {flex:1;display:flex;flex-flow:column;min-width:0}
+.network .panel-head {padding:13px 17px}
+.network-scope {display:flex;align-items:center;justify-content:space-between;padding:8px 15px;color:#c0d6ce;font-size:.8rem}
+.atlas {position:relative;isolation:isolate;flex:1;min-height:333px;overflow:hidden}
+.street-map {position:absolute;inset:0;z-index:0;font:inherit;color:#153436;
+  background-color:#e2eee9;background-image:linear-gradient(#c5ddd4 1px,transparent 1px),linear-gradient(90deg,#c5ddd4 1px,transparent 1px);background-size:40px 40px}
+.street-map:focus-visible {outline:3px solid #c8771c;outline-offset:-3px}
+.street-map .leaflet-tile-pane {filter:saturate(.54) contrast(.89) brightness(1.04)}
+.street-map .leaflet-control-attribution {font-size:11px;padding:2px 6px;color:#294742;background:#fffe}
+.street-map .leaflet-control-attribution a {color:#125b55;text-decoration:underline}
+.street-map .leaflet-control-scale-line{font-size:11px}
+.street-map .leaflet-bar {border:1px solid #a5b4ad;box-shadow:0 1px 7px #183b4022;border-radius:8px;overflow:hidden}
+.street-map .leaflet-bar a {color:#234543}
+#map-source,.map-tool,.tile-note{position:absolute;z-index:1;top:12px;padding:6px 10px;border:1px solid #c8d7d1;background:#fffffff5;color:#183b40;border-radius:7px;font:600 12px/18px system-ui;box-shadow:0 1px 7px #163a3a15}
+#map-source{left:12px;pointer-events:none}
+.map-tool{right:12px}
+.map-actions{position:absolute;z-index:1;top:12px;right:12px;display:flex;gap:5px}
+.map-actions button{color:#153d38;background:#fffe;border:1px solid #c8d7d1;box-shadow:0 1px 7px #163a3a15;padding:6px 10px;font-weight:600;font-size:12px}
+.network.wide{grid-column:1/-1}
+.wide .atlas{min-height:clamp(420px,63svh,840px)}
+.wide .chart-viewport{min-height:50svh}
+@media(min-width:651px){
+ .network.wide + .watch-column{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-column:1/-1}
+}
+.tile-note{top:auto;bottom:32px;left:10px;z-index:800;color:#813e17;background:#fff2d8;max-width:calc(100% - 66px);display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.tile-note button{padding:5px 7px;color:#763411;border-color:#ecbe83}
+.geo-pin,.geo-pin:hover:not(:disabled) {position:absolute;left:0;top:0;transform:translate(-50%,-50%);display:grid;place-items:center;
+  color:white;padding:0;background:none;border:0;width:38px;height:38px;cursor:pointer;overflow:visible}
+.geo-badge,.beacon {box-sizing:border-box;display:grid;place-items:center;width:31px;height:31px;background:#115b49;color:#fff;border:2px solid #fff;border-radius:100%;
+  font:700 14px/1 system-ui;box-shadow:0 2px 6px #052e39a0}
+.geo-pin.station .geo-badge{background:#b9581b;border-radius:8px}
+.geo-pin[aria-pressed=true] .geo-badge,.geo-pin:hover .geo-badge,.geo-pin[aria-pressed=true] .beacon{outline:3px solid #143838;outline-offset:2px}
+.geo-label {position:absolute;top:calc(100% + 1px);color:#153936;background:#fffffff5;font-size:12px;line-height:17px;white-space:nowrap;padding:2px 6px;max-width:118px;overflow:hidden;text-overflow:ellipsis;border-radius:4px;box-shadow:0 1px 4px #1c453d59}
+.vehicle .geo-label{top:auto;bottom:100%;background:#103843;color:#fff}
+.beacon {height:25px;width:25px;background:#067a6a;border:3px solid #fff;box-shadow:0 0 0 6px #12a99640,0 2px 7px #174d49}
+.beacon:before {content:"";width:8px;height:8px;background:white;border-radius:50%}
+.vehicle.old .beacon{background:#b25a1c;box-shadow:0 0 0 6px #ffc07266}
+.vehicle.old .geo-label{background:#86401a}
+.geo-key,#movements,#geo-inspector{display:flex;align-items:center;flex-wrap:wrap;gap:9px 16px;padding:10px 16px;font-size:.8rem}
+.geo-key{color:#cde0dd;background:#143437}
+.geo-key span{display:flex;align-items:center;gap:6px}
+.geo-key i {display:inline-block;border:1.5px solid white;width:12px;height:12px}
+.origin-key{border-radius:50%;background:#187958}
+.station-key{border-radius:3px;background:#bc5116}
+.geo-key .trace-key{width:21px;height:3px;background:#74d7c8;border:0}
+.geo-key .past-key{border-radius:50%;background:#e39340}
+#movements {border-top:1px solid #375455;max-height:112px;overflow:auto;color:#bcceca}
+.trip{display:flex;align-items:center;gap:10px;background:#23484a;border-color:#456a6b;color:#fff;padding:6px 10px;font-variant-numeric:tabular-nums}
+.trip time{color:#9fe2cf}
+.trip:not([data-state=fresh]) time{color:#ffd196}
+.trip:hover:not(:disabled),.trip[aria-pressed=true]{background:#305e5b;border-color:#a4e6bf}
+#geo-inspector{background:#eef6f0;color:#1d4039;justify-content:space-between;overflow-wrap:anywhere}
+#geo-inspector span{display:block;color:#48645c;margin-top:4px;font-variant-numeric:tabular-nums}
+#geo-inspector .actions{flex-wrap:wrap;gap:6px}
+#geo-inspector button{padding:6px 9px;color:#175547}
+
+/* One column shares the load chart with resource status. */
+.watch-column{min-width:0;display:flex;flex-flow:column;gap:14px}
+.watch-column .panel-head{padding:10px 16px}
+#trend-summary,#daily-summary,#hour-readout,#hour-chart{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 16px}
+#trend-summary{padding:10px 0;font-size:.8rem;color:#556960}
+#trend-summary strong{font-size:1.3rem;color:var(--ink);margin-left:6px;font-variant-numeric:tabular-nums}
+#hour-chart{height:74px;align-items:stretch;gap:0;position:relative;border-bottom:1px solid #cfd9d3;
+  background:repeating-linear-gradient(to top,transparent 0 calc(33.333% - 1px),#e4ece7 calc(33.333% - 1px) 33.333%)}
+#hour-chart button{flex:1;display:flex;align-items:flex-end;justify-content:center;gap:1px;padding:0 1px;border:0;border-radius:3px 3px 0 0;background:transparent;min-width:0}
+#hour-chart .highlight,#hour-chart button:hover:not(:disabled){background:#dfeee7}
+#hour-chart button i {width:38%;max-width:11px;min-width:1px;border-radius:2px 2px 0 0}
+#hour-chart i:first-child,.placed::before{background:#19745d}
+#hour-chart i:last-child,.picked::before{background:#e29541}
+#hour-axis{position:relative;margin:0 16px;height:18px;font-size:.69rem;color:#566f67}
+#hour-axis span{position:absolute;white-space:nowrap;transform:translateX(-50%);top:3px}
+#hour-chart.no-volume::after{content:'今天还没有下单或取餐记录';position:absolute;inset:0;display:grid;place-content:center;pointer-events:none;background:#ffffffa8;font-size:.78rem;color:#526967}
+#hour-readout,#daily-summary{font-size:.77rem;color:#466259;font-variant-numeric:tabular-nums;flex-wrap:wrap}
+#hour-readout{padding:8px 0}
+#hour-readout time{margin-right:auto}
+#hour-readout span::before{content:"";display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:5px}
+#daily-summary{padding:8px 0;border-top:1px solid #e2e9e5}
+#daily-summary strong{font-size:.86rem;color:#2a493f}
+.watch{flex:1}
+.watch-block{padding:9px 16px}
+.watch-block h3{margin-bottom:2px}
+.watch-row.station-row{row-gap:3px}
+.watch-row{padding-block:4px}
+#delivery-map .chart-viewport{max-height:none}
+dialog.playback{width:min(750px,94vw)}
+.playback .atlas{min-height:clamp(235px,41vh,380px);border-radius:10px;margin:14px 0 9px}
+.playback .map-tool{top:10px}
+.player{display:flex;align-items:center;gap:7px;margin:12px 0}
+.player input{flex:1;width:20px;min-width:32px;padding:0;accent-color:var(--green)}
+.player button{font-size:.88rem;padding:7px 10px;flex:none}
+#fields .track-meta{font-variant-numeric:tabular-nums;display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 15px;margin-bottom:6px;font-size:.86rem}
+@media(max-width:1020px){
+ .overview-grid{grid-template-columns:minmax(0,1fr) 260px}
+ .geo-key{padding-inline:10px;gap:7px 9px}
+ .network .panel-head{padding-inline:12px}
+ #trend-summary,#hour-readout,#hour-chart,#daily-summary{margin-inline:12px}
+ #hour-readout{gap:4px}
+}
+@media(max-width:905px) and (min-width:811px),(max-width:730px){
+ .overview-grid{grid-template-columns:minmax(0,1fr)}
+ .watch-column{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:650px){
+ .watch-column{display:flex}
+ .atlas{min-height:322px}
+ .geo-key{font-size:.72rem}
+ .trip,.map-tool,#geo-inspector button,.map-actions button{min-height:38px}
+ .map-actions{right:8px}
+ .map-actions button{padding:5px 8px}
+ #map-source{left:8px;top:15px;padding-inline:7px}
+ .player button{padding-inline:7px;min-height:40px}
+ .geo-label{max-width:94px}
+ .network .panel-head{flex-wrap:wrap}
+ .network .panel-head p{font-size:.73rem}
+ #hour-chart{height:96px}
+ .playback form{padding:15px}
+}

@@ -217,5 +217,5 @@ export function createNetwork(openOrders) {
   });
   const observer = new ResizeObserver(draw);
   observer.observe(stage);
-  return {render};
+  return {render,dispose:()=>observer.disconnect()};
 }

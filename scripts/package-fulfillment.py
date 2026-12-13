@@ -8,6 +8,10 @@ ROOT = Path(__file__).resolve().parents[1]
 FILES = (
     'backend/fulfillment/app.py', 'backend/fulfillment/local.py', 'backend/fulfillment/store.py',
     'backend/fulfillment/wechat.py','backend/fulfillment/secure.py','backend/fulfillment/accounts.py',
+    'backend/fulfillment/geography.py', 'backend/fulfillment/web/vendor/leaflet/LICENSE',
+    'backend/fulfillment/web/vendor/leaflet/images/layers.png',
+    'backend/fulfillment/web/vendor/leaflet/images/layers-2x.png',
+    'backend/fulfillment/web/vendor/leaflet/images/marker-icon.png',
     'backend/fulfillment/views.py', 'backend/fulfillment/workflow.py', 'backend/fulfillment/requirements.txt',
     'backend/tests/test_fulfillment.py', 'backend/tests/fulfillment-web.test.mjs', 'docs/fulfillment-phase1.md',
     'scripts/check-fulfillment.py', 'scripts/package-fulfillment.py',

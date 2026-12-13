@@ -1,0 +1,206 @@
+import {el,button} from './workspace-ui.js?v=2';
+import {createAtlas,drawPath,stampText} from './atlas.js';
+import {continuous,coordinateState,mappable} from './map-data.js';
+import {executing} from './dispatch-network.js?v=3';
+
+const $=id=>document.getElementById(id);
+const stageName={assigned:'待接货',transit:'配送中',arrived:'待交接'};
+const pinKey=p=>p.field+'/'+p.name;
+
+export function createMapPanel({openOrders,track,network}){
+  let atlas,group,model,tileKey,selected=null,sites=[],jobs=[],previous=new Map();
+  let mode=window.L?'geo':'network', signature='', manual=false, lastScope='', disconnected=false;
+  const counts=$('geo-counts'),info=$('geo-inspector'),list=$('movements');
+  const controls=[...$('map-mode').querySelectorAll('button')];
+  const switches=$('map-mode');
+  function visiblePoints(){
+    return [...sites,...jobs.flatMap(j=>j.points)].filter(mappable);
+  }
+  function fit(){
+    const job=jobs.find(j=>j.order.id===selected);
+    const points=job?.points.filter(mappable);
+    const ends=job&&sites.filter(p=>p.name===job.order[p.field]);
+    atlas.fit(points?.length?points:ends?.length?ends:visiblePoints());
+    manual=false;
+  }
+  function choose(id){
+    selected=id===selected?null:id;
+    manual=false;
+    paint();
+    if(!selected||jobs.some(j=>j.order.id===selected))fit();
+  }
+  function marker(pos,label,name,click,priority){
+    const node=button('',click);
+    node.className='geo-pin '+name;
+    node.setAttribute('aria-label',label);
+    const icon=window.L.divIcon({className:'map-anchor',html:node,iconSize:[0,0],iconAnchor:[0,0]});
+    window.L.marker([pos.latitude,pos.longitude],{icon,keyboard:false,zIndexOffset:priority}).addTo(group);
+    return node;
+  }
+  function sitePin(p){
+    const station=p.field==='station',key=pinKey(p);
+    const node=marker(p,(station?'取餐站 ':'发货点 ')+p.name,p.field,()=>choose(key),selected===key?1200:0);
+    node.setAttribute('aria-pressed',String(selected===key));
+    node.append(el('span',station?'收':'发','geo-badge'),el('strong',p.name,'geo-label'));
+  }
+  function vehiclePin(job,muted){
+    const {order,last,state}=job;
+    const node=marker(last,'定位 '+order.device+' '+order.id,'vehicle '+state,()=>choose(order.id),muted?100:900);
+    node.setAttribute('aria-pressed',String(selected===order.id));
+    node.append(el('span',null,'beacon'),el('strong',order.device,'geo-label'));
+    node.title=order.device+' · '+stampText(last.at)+' 上报';
+    const old=previous.get(order.id);
+    if(state==='fresh'&&continuous(old,last)&&
+       !matchMedia('(prefers-reduced-motion: reduce)').matches){
+      const start=atlas.map.latLngToLayerPoint([old.latitude,old.longitude]);
+      const end=atlas.map.latLngToLayerPoint([last.latitude,last.longitude]);
+      const delta=start.subtract(end);
+      if((delta.x||delta.y)&&Math.hypot(delta.x,delta.y)<450){
+        node.animate?.([{translate:delta.x+'px '+delta.y+'px'},{translate:'0 0'}],
+          {duration:500,easing:'ease-out'});
+      }
+    }
+  }
+  function showDetails(){
+    info.hidden=!selected;
+    info.replaceChildren();
+    if(!selected)return;
+    const site=sites.find(p=>pinKey(p)===selected);
+    const job=jobs.find(j=>j.order.id===selected);
+    const actions=el('div',null,'actions'),text=el('div');
+    if(site){
+      const station=site.field==='station';
+      const s=model.stations.find(s=>s.id===site.name);
+      const count=station?s.load+' / '+s.capacity+' 位占用':
+        model.routes.filter(r=>r.store===site.name).reduce((sum,r)=>sum+r.waiting,0)+' 单待派';
+      text.append(el('strong',site.name),el('span',count));
+      actions.append(button('关联订单',()=>openOrders('all',{field:site.field,value:site.name})));
+    }else if(job){
+      const {order,last,state}=job;
+      const label=!last?'暂未上报坐标':state==='invalid'?'坐标超出投影范围':
+        stampText(last.at)+' 上报 · '+last.longitude.toFixed(5)+'，'+last.latitude.toFixed(5);
+      text.append(el('strong',order.store+' → '+order.station),el('span',label));
+      actions.append(button('轨迹回放',()=>track(order)),button('查看订单',()=>openOrders('all',{field:'id',value:order.id})));
+    }
+    actions.append(button('收起',()=>choose(null)));
+    info.append(text,actions);
+  }
+  function paint(){
+    const focus=document.activeElement;
+    const key=focus?.closest('#geography')&&focus.getAttribute('aria-label');
+    group.clearLayers();
+    const following=!!selected&&jobs.some(j=>j.order.id===selected);
+    for(const job of jobs){
+      const muted=following&&job.order.id!==selected;
+      drawPath(group,job.points,job.state==='old'||disconnected,muted);
+    }
+    for(const site of sites)sitePin(site);
+    const buttons=[];
+    for(const job of jobs){
+      const {order,last,state}=job;
+      if(mappable(last))vehiclePin({...job,state:disconnected?'old':state},!!selected&&selected!==order.id);
+      const control=button('',()=>choose(order.id));
+      control.setAttribute('aria-label','定位任务 '+order.device+' '+order.id);
+      control.setAttribute('aria-pressed',String(selected===order.id));
+      control.className='trip';
+      control.dataset.state=disconnected?'old':state;
+      const tag=state==='empty'?'未报坐标':state==='invalid'?'坐标超界':
+        disconnected?'同步中断':state==='old'?'位置过期':stampText(last.at);
+      control.append(el('strong',order.device),el('span',stageName[order.stage]),el('time',tag));
+      buttons.push(control);
+    }
+    list.replaceChildren(...(buttons.length?buttons:[el('span','暂无执行中任务，分配设备后可在这里跟踪。')]));
+    showDetails();
+    previous=new Map(jobs.filter(j=>mappable(j.last)).map(j=>[j.order.id,j.last]));
+    if(key&&!focus.isConnected){
+      [...$('geography').querySelectorAll('button')].find(n=>n.getAttribute('aria-label')===key)?.focus({preventScroll:true});
+    }
+  }
+
+  function draw(){
+    if(!model)return;
+    const geo=mode==='geo';
+    $('geography').hidden=!geo;
+    $('schematic').hidden=geo;
+    $('network-title').textContent=geo?'配送地图':'配送网络';
+    for(const b of controls)b.setAttribute('aria-pressed',String(b.dataset.map===mode));
+    if(!geo){
+      counts.textContent=window.L?'按发货点或取餐站筛选订单':'地图组件未加载，已显示关系图';
+      network.render(model);
+      return;
+    }
+    const config=model.geography, provider=JSON.stringify(config.tiles);
+    if(!atlas||provider!==tileKey){
+      atlas?.destroy();
+      atlas=createAtlas($('street-map'),config.tiles);
+      tileKey=provider;
+      group=window.L.layerGroup().addTo(atlas.map);
+      atlas.map.on('dragstart zoomstart',()=>{manual=true});
+      atlas.map.on('resize',()=>{if(!manual&&$('street-map').clientWidth)fit()});
+      lastScope='';
+    }
+    atlas.resize();
+    const total=model.stations.length+model.stores.length;
+    const missing=total-sites.length;
+    const fresh=jobs.filter(j=>j.state==='fresh').length;
+    const activity=jobs.length?fresh+' / '+jobs.length+' 台有近期坐标':sites.length+' 个配送点';
+    counts.textContent=disconnected?'同步中断 · 显示上次记录':
+      activity+(missing?' · '+missing+' 处未定位':' · 每 4 秒同步');
+    $('map-source').textContent=config.invalid?'点位配置有误':config.demo&&sites.length?'深圳 · 试用点位':
+      visiblePoints().length?'WGS84':'尚未配置点位';
+    const scope=JSON.stringify([sites,jobs.filter(j=>mappable(j.last)).map(j=>j.order.id)]);
+    if(!manual){
+      const job=jobs.find(j=>j.order.id===selected);
+      const targets=job?[job.last]:jobs.map(j=>j.last);
+      if(lastScope!==scope||targets.some(p=>mappable(p)&&
+        !atlas.map.getBounds().pad(-.07).contains([p.latitude,p.longitude])))fit();
+    }
+    lastScope=scope;
+    paint();
+  }
+  function tick(stamp){
+    if(!model)return;
+    const recovered=disconnected;
+    disconnected=false;
+    const states=jobs.map(j=>coordinateState(j.points,stamp));
+    if(!recovered&&jobs.every((j,i)=>j.state===states[i]))return;
+    jobs.forEach((job,i)=>job.state=states[i]);
+    if(mode==='geo')draw();
+  }
+  function render(next){
+    model=next;
+    const active=model.orders.filter(executing);
+    const nextSignature=JSON.stringify([model.geography,active,model.tracks,model.stations,model.routes,model.stores]);
+    if(signature===nextSignature)return;
+    sites=model.geography.sites;
+    jobs=active.map(order=>{
+      const points=model.tracks[order.id]||[];
+      return {order,points,last:points.at(-1),state:coordinateState(points,model.as_of)};
+    });
+    if(selected&&!jobs.some(j=>j.order.id===selected)&&!sites.some(s=>pinKey(s)===selected)){
+      selected=null;manual=false;lastScope='';
+    }
+    draw();
+    signature=nextSignature;
+  }
+  switches.onclick=event=>{
+    const control=event.target.closest('button[data-map]');
+    if(!control||!model)return;
+    mode=control.dataset.map;
+    draw();
+  };
+  if(!window.L)controls[0].disabled=true;
+  $('fit-map').onclick=()=>choose(null);
+  $('wide-map').onclick=()=>{
+    const expanded=$('delivery-map').classList.toggle('wide');
+    $('wide-map').textContent=expanded?'收起地图':'展开地图';
+    $('wide-map').setAttribute('aria-pressed',String(expanded));
+    $('delivery-map').scrollIntoView({block:'nearest'});
+  };
+  function stale(){
+    if(!model||!atlas||mode!=='geo'||disconnected)return;
+    disconnected=true;
+    draw();
+  }
+  return {render,tick,stale,dispose(){atlas?.destroy();network.dispose()}};
+}

@@ -35,15 +35,41 @@ def page_slice(total, page):
 def daily_view(db, stamp):
     # The local trial reports calendar days in China Standard Time.
     start=stamp-(stamp+8*3600)%86400
-    counts=dict(db.execute("""SELECT stage,count(*) FROM orders
-        WHERE stage IN ('collected','cancelled') AND changed BETWEEN ? AND ? GROUP BY stage""",(start,stamp)))
+    hours=1+(stamp-start)//3600
+    placed=[0]*hours
+    picked=[0]*hours
+    for hour,count in db.execute("""SELECT (created-?)/3600,count(*) FROM orders
+            WHERE created BETWEEN ? AND ? GROUP BY 1""",(start,start,stamp)):
+        placed[hour]=count
+    for hour,count in db.execute("""SELECT (changed-?)/3600,count(*) FROM orders
+            WHERE stage='collected' AND changed BETWEEN ? AND ? GROUP BY 1""",(start,start,stamp)):
+        picked[hour]=count
+    cancelled=db.execute("""SELECT count(*) FROM orders WHERE stage='cancelled'
+                           AND changed BETWEEN ? AND ?""",(start,stamp)).fetchone()[0]
     delivery=db.execute("""SELECT avg(arrival.at-load.at) FROM events arrival JOIN events load
         ON arrival.order_id=load.order_id AND load.action IN ('配送方接货','调度补录接货')
         WHERE arrival.action='配送到站' AND arrival.at BETWEEN ? AND ? AND arrival.at>=load.at""",(start,stamp)).fetchone()[0]
     pending=db.execute("""SELECT count(*) FROM incidents WHERE kind IN ('complaint','refund')
                           AND closed IS NULL""").fetchone()[0]
-    return dict(collected=counts.get('collected',0),cancelled=counts.get('cancelled',0),
+    return dict(collected=sum(picked),cancelled=cancelled,placed_by_hour=placed,picked_by_hour=picked,
                 delivery_seconds=delivery,support_open=pending)
+
+
+def active_tracks(db):
+    # Indexed tail per active job. Never include a device's previous assignments or the archive.
+    tracks={}
+    rows=db.execute(f"""SELECT p.order_id,p.device,p.latitude,p.longitude,p.at,
+        (SELECT max(after_report) FROM track_breaks WHERE order_id=o.id) AS leg
+        FROM orders o JOIN position_reports p ON p.id IN (
+          SELECT r.id FROM position_reports r WHERE r.order_id=o.id AND r.device=o.device
+          AND r.id>coalesce((SELECT max(after_report) FROM track_breaks WHERE order_id=o.id),0)
+          ORDER BY r.id DESC LIMIT 32
+        ) WHERE {PHASES['active']} ORDER BY p.id""")
+    for row in rows:
+        point=dict(row)
+        oid=point.pop('order_id')
+        tracks.setdefault(oid,[]).append(point)
+    return tracks
 
 
 def dispatch_overview(db, actor):
@@ -55,7 +81,7 @@ def dispatch_overview(db, actor):
     rows=db.execute(f"""{ORDER_SELECT} WHERE o.stage='queued'
                         ORDER BY o.priority DESC,o.created,o.id LIMIT ?""",(PREVIEW_SIZE,)).fetchall()
     rows.extend(db.execute(f"{ORDER_SELECT} WHERE {PHASES['active']} ORDER BY o.id"))
-    return dict(orders=project_orders(db,actor,rows), routes=routes, backlog=queued+waiting,
+    return dict(orders=project_orders(db,actor,rows), tracks=active_tracks(db), routes=routes, backlog=queued+waiting,
                 queued_count=queued, page=1, page_size=PAGE_SIZE)
 
 

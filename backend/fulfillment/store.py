@@ -39,6 +39,10 @@ CREATE TABLE IF NOT EXISTS position_reports (
   id INTEGER PRIMARY KEY, order_id TEXT NOT NULL REFERENCES orders(id), device TEXT NOT NULL REFERENCES devices(id),
   latitude REAL NOT NULL, longitude REAL NOT NULL, at INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS positions_order ON position_reports(order_id,id);
+CREATE TABLE IF NOT EXISTS track_breaks (
+  order_id TEXT NOT NULL REFERENCES orders(id), after_report INTEGER NOT NULL,
+  PRIMARY KEY(order_id,after_report));
+CREATE INDEX IF NOT EXISTS orders_created ON orders(created);
 CREATE INDEX IF NOT EXISTS orders_queue ON orders(priority DESC,created,id) WHERE stage='queued';
 CREATE INDEX IF NOT EXISTS orders_store_stage ON orders(store,stage,changed DESC);
 CREATE INDEX IF NOT EXISTS orders_station_stage ON orders(station,stage,changed DESC);

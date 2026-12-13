@@ -17,6 +17,7 @@ from .store import digest, initialize, log, now, transaction
 from .workflow import ISSUES, ROLES, SUPPORT_KINDS, actions, find_order, manually_offline, project_orders, require, resources, sync
 from .views import daily_view, dispatch_overview, incident_view, order_view
 from .wechat import credentials, exchange_code
+from .geography import geography
 
 WEB = Path(__file__).with_name('web')
 SWEEP_SECONDS = 5
@@ -217,8 +218,12 @@ def workspace(portal: Literal['customer','partner','dispatch'], authorization: s
             view.update(incident_view(db,screen,status,page,q.strip(),compact))
             view.update(devices=devices,stations=stations,screen=screen,
                         scanner=getattr(app.state,'scanner',None))
+            if screen!='overview':
+                view['map_tiles']=geography([],[])['tiles']
             if screen=='overview':
                 view['stores']=[row['store'] for row in db.execute('SELECT DISTINCT store FROM products ORDER BY store')]
+                if compact:
+                    view['geography']=geography(view['stores'],stations)
                 if not compact:
                     view['backlog']=sum(o['stage'] in ('pending','preparing','queued') for o in view['orders'])
         return view
@@ -299,6 +304,11 @@ def change(oid: str, body: Change, authorization: str=Header(default='')):
             station=next(s for s in stations if s['id']==order['station'])
             require(device or station['load']<station['capacity'],'取餐站容量已满')
             detail=f'{device or "待分配"} → {body.device}'
+            if device:
+                # Reassignments can share a timestamp, including A -> B -> A without a report from B.
+                db.execute("""INSERT OR IGNORE INTO track_breaks(order_id,after_report)
+                               SELECT order_id,id FROM position_reports WHERE order_id=?
+                               ORDER BY id DESC LIMIT 1""",(oid,))
             device=body.device
         if action=='priority':
             # A priority edit must not restart the wait for pickup.
@@ -405,8 +415,10 @@ def positions(oid: str, authorization: str=Header(default='')):
     with transaction(write=False) as db:
         actor=identify(db,authorization,PORTALS['dispatch'])
         find_order(db,actor,oid)
-        rows=db.execute("""SELECT device,latitude,longitude,at FROM position_reports
-                           WHERE order_id=? ORDER BY id DESC LIMIT 200""",(oid,)).fetchall()
+        rows=db.execute("""SELECT device,latitude,longitude,at,
+                           (SELECT max(after_report) FROM track_breaks b
+                            WHERE b.order_id=p.order_id AND b.after_report<p.id) AS leg
+                           FROM position_reports p WHERE order_id=? ORDER BY id DESC LIMIT 200""",(oid,)).fetchall()
         return [dict(r) for r in reversed(rows)]
 
 @app.post('/api/devices/{device}/report')

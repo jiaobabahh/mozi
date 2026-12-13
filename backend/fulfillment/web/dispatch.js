@@ -1,5 +1,7 @@
 import {button, el, time, pager} from './workspace-ui.js?v=2';
 import {createNetwork, executing} from './dispatch-network.js?v=3';
+import {createMapPanel} from './dispatch-map.js';
+import {createTrend} from './trend.js';
 
 const $ = id => document.getElementById(id);
 const views = new Map([
@@ -86,6 +88,8 @@ export function createDispatchDesk({act, history, issueHistory, note, refresh, t
   if (!views.has(view)) view = 'overview';
   let orderScope = null, deviceScope = null, orderPage = 1, issuePage = 1;
   const network = createNetwork((scope, phase = 'all') => openOrders(phase, scope));
+  const atlas = createMapPanel({openOrders,track,network});
+  const trend = createTrend();
 
   function query() {
     const params = new URLSearchParams({screen:view,compact:true});
@@ -176,17 +180,14 @@ export function createDispatchDesk({act, history, issueHistory, note, refresh, t
     const open = model.incidents.filter(i => !i.closed);
     const available = model.devices.filter(d => d.available).length;
     const online = model.devices.filter(d => d.online).length;
-    const daily=model.daily;
-    const duration=daily.delivery_seconds==null?'暂无到站记录':'接货到站平均 '+(daily.delivery_seconds/60).toFixed(1)+' 分钟';
-    $('daily-summary').textContent='已取餐 '+daily.collected+' 单 · 已取消 '+daily.cancelled+' 单 · '+duration;
-    $('support-queue').textContent='售后待答复 '+daily.support_open+' 项 ›';
+    trend(model.daily);
     $('metrics').replaceChildren(
       metric('订单积压', model.backlog, '其中待分配 ' + model.queued_count + ' 单', () => openOrders('backlog')),
       metric('执行中任务', active.length, '到站待交接 ' + active.filter(o => o.stage === 'arrived').length + ' 单', () => openOrders('active')),
       metric('可用运力', available, '在线 ' + online + ' / ' + model.devices.length + ' 台', () => openFleet('available')),
       metric('未结异常', model.open_count, '待受理 ' + model.unhandled_count + ' 项', () => openIssues(), model.open_count > 0)
     );
-    network.render(model);
+    atlas.render(model);
     watchResources();
     $('queue-count').textContent = model.queued_count;
     $('open-count').textContent = model.open_count;
@@ -339,20 +340,21 @@ export function createDispatchDesk({act, history, issueHistory, note, refresh, t
   function render(next) {
     model = next;
     const date = new Date(next.as_of * 1000);
-    $('work-date').textContent = date.toLocaleDateString('zh-CN', {month:'long', day:'numeric', weekday:'long'});
+    $('work-date').textContent = date.toLocaleDateString('zh-CN', {month:'long', day:'numeric', weekday:'long',timeZone:'Asia/Shanghai'})+' · 北京时间';
     $('sync-state').dataset.state = 'ok';
-    $('sync-state').textContent = '同步于 ' + date.toLocaleTimeString('zh-CN', {hour12:false});
+    $('sync-state').textContent = '同步于 ' + date.toLocaleTimeString('zh-CN', {hour12:false,timeZone:'Asia/Shanghai'});
     $('identity').textContent = next.name;
     $('role').textContent = next.role === 'observer' ? '运维 · 只读' : next.role_label;
     const count = next.open_count;
     $('issue-count').textContent = count;
     $('issue-count').hidden = !count;
     $('workspace').hidden = false;
-    const signature = JSON.stringify({...next, as_of:0, scanner:null, query:String(query())});
+    const signature = JSON.stringify({...next, as_of:0, scanner:null, tracks:null, query:String(query())});
     if (signature !== previousData) {
-      previousData = signature;
       renderView();
-    }
+      previousData = signature;
+    }else if(view==='overview')atlas.render(next);
+    if (view==='overview') atlas.tick(next.as_of);
     if (view==='tasks') {
       for (const age of document.querySelectorAll('#orders-table .age')) {
         const minutes=Math.max(0,Math.floor((next.as_of-Number(age.dataset.since))/60));
@@ -362,9 +364,10 @@ export function createDispatchDesk({act, history, issueHistory, note, refresh, t
   }
 
   function stale() {
+    atlas.stale();
     const status = $('sync-state');
     status.dataset.state = 'stale';
-    status.textContent = model ? '上次同步 ' + new Date(model.as_of * 1000).toLocaleTimeString('zh-CN', {hour12:false}) : '尚未同步';
+    status.textContent = model ? '上次同步 ' + new Date(model.as_of * 1000).toLocaleTimeString('zh-CN', {hour12:false,timeZone:'Asia/Shanghai'}) : '尚未同步';
   }
-  return {render, query, stale, focusOrder:id => openOrders('all', {field:'id', value:id}), focusDevice:id => openFleet('all', id)};
+  return {render, query, stale, dispose:atlas.dispose, focusOrder:id => openOrders('all', {field:'id', value:id}), focusDevice:id => openFleet('all', id)};
 }

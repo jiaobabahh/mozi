@@ -4,6 +4,32 @@ import {readFile} from 'node:fs/promises';
 
 const code=await readFile(new URL('../fulfillment/web/session.js',import.meta.url),'utf8');
 const session=await import('data:text/javascript;base64,'+Buffer.from(code).toString('base64'));
+const data=await readFile(new URL('../fulfillment/web/map-data.js',import.meta.url),'utf8');
+const {continuous,segments,coordinateState,timeline}=await import('data:text/javascript;base64,'+Buffer.from(data).toString('base64'));
+
+test('位置断档、改派、跨越日期变更线以及无效经纬度不画连续轨迹',()=>{
+  const point={latitude:22,longitude:114,device:'D',at:101};
+  const track=[point,{...point,longitude:115},{...point,leg:7},{...point,leg:7,device:'B'},
+    {...point,leg:7,device:'B',at:402},{...point,leg:7,device:'B',at:403,longitude:-179},
+    {...point,latitude:91},point];
+  assert.deepEqual(segments(track).map(s=>s.length),[2,1,1,1,1,1]);
+  assert.equal(continuous(track[0],track[1]),true);
+  assert.equal(continuous(track[1],track[2]),false);
+  assert.equal(continuous(null,track[0]),false);
+  assert.equal(coordinateState([],401),'empty');
+  assert.equal(coordinateState([point],401),'fresh');
+  assert.equal(coordinateState([point],402),'old');
+  assert.equal(coordinateState([{...point,latitude:89}],401),'invalid');
+});
+
+test('拖动历史回放时不跳到新上报点，返回最新后再跟随快照',()=>{
+  const points=[1,2,3].map(at=>({device:'A',latitude:22,longitude:114,at}));
+  const play=timeline();
+  play.update(points);assert.equal(play.index,2);
+  play.seek(1);play.update([...points,{...points[0],at:4}]);
+  assert.equal(play.index,1);assert.equal(play.points.length,3);
+  play.live();assert.equal(play.index,3);assert.equal(play.points.length,4);
+});
 const storage=new Map();
 globalThis.sessionStorage={getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)};
 globalThis.location={replace(){}};
