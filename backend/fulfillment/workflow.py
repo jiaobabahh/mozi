@@ -1,6 +1,7 @@
 from fastapi import HTTPException
 
 from .store import log, now
+from .batch import QUEUE_WARN
 
 STAGES = {
     'reserved':'已预约','pending':'等待商家接单','preparing':'商家已接单，正在备餐',
@@ -10,6 +11,7 @@ STAGES = {
 ISSUES = {
     'equipment':'设备状态不适合接货',
     'reserve':'预计到站余电不足，请核实',
+    'queue_time':'待派时间预警','eta_delay':'预计到站延误',
     'accept':'长时间未接单','fleet':'无可用运力','capacity':'站点容量已满',
     'offline':'设备离线','position':'位置长时间未更新','handover':'到站后交接超时',
     'load':'接货超时','pickup':'取餐核验超时','refund':'退款申请','complaint':'订单申诉'}
@@ -75,13 +77,15 @@ def resources(db, stamp):
         GROUP BY s.id ORDER BY s.id""")]
     return devices, stations
 
-def sync(db, actor='系统', reserve_risks=()):
+def sync(db, actor='系统', reserve_risks=(), delays=()):
     stamp = now()
     for row in db.execute("SELECT id FROM orders WHERE stage='reserved' AND scheduled<=?",(stamp,)).fetchall():
         db.execute("UPDATE orders SET stage='pending',changed=?,version=version+1 WHERE id=?",(stamp,row['id']))
         log(db,'系统','预约进入接单队列',order=row['id'])
     devices, stations = resources(db,stamp)
-    free = any(d['available'] for d in devices)
+    free = [d for d in devices if d['available']]
+    payload_limit=max((d['max_payload_g'] if d['max_payload_g'] is not None else float('inf')
+                       for d in free),default=0)
     full = {s['id'] for s in stations if s['load']>=s['capacity']}
     current = set()
     for d in devices:
@@ -97,6 +101,8 @@ def sync(db, actor='系统', reserve_risks=()):
             flag('accept')
         if o['id'] in reserve_risks:
             flag('reserve',o['device'])
+        if o['id'] in delays:
+            flag('eta_delay',o['device'])
         if o['stage']=='assigned' and stamp-o['changed']>=600:
             flag('load')
         if o['stage']=='assigned':
@@ -107,7 +113,9 @@ def sync(db, actor='系统', reserve_risks=()):
             flag('pickup')
         if o['stage']=='queued':
             queued.add(o['id'])
-            if not free:
+            if stamp-o['changed']>=QUEUE_WARN:
+                flag('queue_time')
+            if not free or weights.get(o['product'],0)>payload_limit:
                 flag('fleet')
             if o['station'] in full:
                 flag('capacity')

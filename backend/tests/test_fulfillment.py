@@ -493,6 +493,257 @@ class FulfillmentTests(unittest.TestCase):
         with transaction() as db:
             self.assertEqual(2,db.execute('SELECT count(admitted) FROM charge_requests').fetchone()[0])
 
+    def mixed_queue(self):
+        light=purchase(Purchase(product='noodle',station='海棠站',request_key='batch-noodle'),self.keys['顾客甲'])['id']
+        self.act('南街店员',light,'accept')
+        self.act('南街店员',light,'ready')
+        self.act('调度员',light,'priority',priority=2)
+        heavy=self.queued()
+        self.telemetry(max_payload_g=1500)
+        self.telemetry('D-02',battery=70,max_payload_g=400)
+        return light,heavy
+
+    def coordination(self,role='调度员',**params):
+        return workspace('dispatch',self.keys[role],screen='coordination',compact=True,**params)['batch']
+
+    def test_batch_preserves_scarce_payload_and_commits_only_confirmed_recommendations(self):
+        from backend.fulfillment.app import BatchCommit,commit_batch,candidates
+        ops=self.keys['调度员']
+        light,heavy=self.mixed_queue()
+        self.assertEqual('D-01',candidates(light,ops)['recommended'])
+        plan=self.coordination()
+        self.assertEqual((2,1),(len(plan['matches']),plan['sequential']))
+        self.assertEqual({light:'D-02',heavy:'D-01'},{m['order_id']:m['device'] for m in plan['matches']})
+        self.assertEqual('queued',self.order(light)['stage'])
+        observed=self.coordination('运维观察员')
+        self.assertEqual(2,len(observed['matches']))
+        self.assertIsNone(observed['token'])
+        self.assertNotIn('batch',self.view('顾客甲','customer'))
+        with self.assertRaises(HTTPException):
+            workspace('dispatch',self.keys['顾客甲'],screen='coordination')
+        body=BatchCommit(token=plan['token'])
+        with self.assertRaises(HTTPException):
+            commit_batch(body,self.keys['运维观察员'])
+        self.telemetry('D-02',battery=9)
+        with self.assertRaises(HTTPException):
+            commit_batch(body,ops)
+        self.assertTrue(all(self.order(i)['stage']=='queued' for i in (light,heavy)))
+        self.telemetry('D-02',battery=70,max_payload_g=400)
+        body=BatchCommit(token=self.coordination()['token'])
+        def send(_):
+            try:
+                return commit_batch(body,ops)['count']
+            except HTTPException as exc:
+                return exc.status_code
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            self.assertEqual([2,409],sorted(pool.map(send,[1,2])))
+        for oid in (light,heavy):
+            self.assertEqual('assigned',self.order(oid)['stage'])
+            records=[e for e in history(oid,ops) if e['action']=='分配任务']
+            self.assertEqual(1,len(records))
+            self.assertIn('批量',records[0]['detail'])
+        self.assertEqual([],self.coordination()['matches'])
+
+    def test_auto_batch_uses_same_optimizer_and_honors_manual_control(self):
+        from backend.fulfillment.app import PolicyChange,set_policy
+        ops=self.keys['调度员']
+        light,heavy=self.mixed_queue()
+        set_policy(PolicyChange(mode='manual',version=1),ops)
+        self.assertEqual([],self.coordination()['matches'])
+        first=self.queued()
+        self.act('调度员',first,'takeover')
+        set_policy(PolicyChange(mode='auto',version=2),ops)
+        active={o['id']:o['device'] for o in workspace('dispatch',ops)['orders']}
+        self.assertEqual({first:None,light:'D-02',heavy:'D-01'},active)
+        self.assertEqual(1,self.coordination()['held'])
+        self.assertEqual([],self.coordination()['matches'])
+
+    def test_batch_load_and_aging_change_ranking_without_relaxing_capacity(self):
+        from backend.fulfillment.app import candidates
+        ops=self.keys['调度员']
+        self.telemetry()
+        self.telemetry('D-02')
+        oid=self.queued()
+        self.act('调度员',oid,'assign',device='D-01')
+        self.act('东区配送员',oid,'load')
+        self.act('东区配送员',oid,'arrive')
+        self.act('海棠站员',oid,'handover')
+        old,priority=self.queued(),self.queued()
+        self.act('调度员',priority,'priority',priority=1)
+        self.assertEqual('D-02',candidates(old,ops)['recommended'])
+        self.assertEqual(priority,self.coordination()['matches'][0]['order_id'])
+        with transaction() as db:
+            db.execute('UPDATE orders SET changed=changed-550 WHERE id=?',(old,))
+        plan=self.coordination()
+        self.assertEqual(1,len(plan['matches']))
+        self.assertEqual(old,plan['matches'][0]['order_id'])
+        self.assertEqual('D-02',plan['matches'][0]['device'])
+        self.assertEqual(1,next(d for d in plan['fleet'] if d['id']=='D-01')['recent'])
+        self.assertEqual(old,workspace('dispatch',ops,screen='tasks',phase='queued')['orders'][0]['id'])
+        self.assertEqual(old,workspace('dispatch',ops,compact=True)['orders'][0]['id'])
+        self.assertNotIn('recent',self.view('东区配送员','partner')['devices'][0])
+
+    def test_batch_matches_brute_force_with_queue_and_slot_constraints(self):
+        from backend.fulfillment.batch import optimize
+        from random import Random
+        from itertools import product
+        rng=Random(42)
+        for trial in range(80):
+            slots={'A':rng.randrange(3),'B':rng.randrange(3)}
+            rows=[(dict(id=i,station=rng.choice('AB')),
+                [dict(id=d,score=rng.randrange(20,100)) for d in range(3) if rng.randrange(3)])
+                for i in range(5)]
+            def value(pairs):
+                return len(pairs),-sum(o['id'] for o,d in pairs),sum(d['score'] for o,d in pairs)
+            def possible(pairs):
+                return (len({d['id'] for o,d in pairs})==len(pairs) and
+                        all(sum(o['station']==site for o,d in pairs)<=count for site,count in slots.items()))
+            chosen=optimize(rows,slots)
+            self.assertTrue(possible(chosen))
+            feasible=([(o,d) for (o,_),d in zip(rows,way) if d] for way in product(*[[None,*opts] for _,opts in rows]))
+            self.assertEqual(max(value(p) for p in feasible if possible(p)),value(chosen),trial)
+
+    def test_station_projection_counts_only_arrivals_and_never_frees_a_reserved_slot_by_time(self):
+        self.telemetry()
+        a=self.queued()
+        self.act('调度员',a,'assign',device='D-01')
+        self.act('东区配送员',a,'load')
+        self.telemetry(order_id=a,longitude=114.079)
+        self.telemetry('D-02')
+        b=self.queued()
+        self.act('调度员',b,'assign',device='D-02')
+        self.act('西区配送员',b,'load')
+        self.act('西区配送员',b,'arrive')
+        self.act('海棠站员',b,'handover')
+        self.queued()
+        def station():
+            return next(s for s in self.coordination()['stations'] if s['id']=='海棠站')
+        row=station()
+        self.assertEqual((2,1,1,1,0),(row['load'],row['onsite'],row['incoming'],row['gap'],row['unknown']))
+        self.assertEqual([1,2,2,2],row['forecast'])
+        with patch('time.time',return_value=now()+301):
+            row=station()
+            self.assertEqual((2,1,1),(row['load'],row['unknown'],row['gap']))
+            self.assertEqual([1,1,1,1],row['forecast'])
+            self.assertEqual([],self.coordination()['matches'])
+        self.act('海棠站员',b,'verify_pickup',pickup_code=self.order(b)['pickup_code'])
+        self.assertEqual((1,0),(station()['load'],station()['gap']))
+
+    def test_risk_escalation_recovery_and_severity_are_limited_to_dispatch(self):
+        ops=self.keys['调度员']
+        self.telemetry()
+        first=self.queued()
+        self.act('调度员',first,'assign',device='D-01')
+        self.act('东区配送员',first,'load')
+        oid=self.queued()
+        with transaction() as db:
+            db.execute('UPDATE orders SET changed=changed-485 WHERE id=?',(oid,))
+        self.assertEqual(1,self.coordination()['warning'])
+        with patch('time.time',return_value=now()+130):
+            sweep()
+            alerts=workspace('dispatch',ops,screen='incidents')['incidents']
+            delayed=next(i for i in alerts if i['kind']=='queue_time')
+            self.assertEqual('重要',delayed['severity'])
+            self.assertTrue(delayed['advice'])
+            self.assertNotIn('severity',self.order(oid))
+            report('D-01',DeviceReport(action='offline'),self.keys['东区配送员'])
+            urgent=workspace('dispatch',ops,compact=True)['incidents'][0]
+            self.assertEqual(('紧急',first),(urgent['severity'],urgent['order_id']))
+            self.assertIn('人工',urgent['advice'])
+            self.telemetry('D-02')
+            self.act('调度员',oid,'assign',device='D-02')
+            self.assertFalse(any(i['kind']=='queue_time' for i in workspace('dispatch',ops)['incidents']))
+
+    def test_peak_example_cannot_commit_or_change_live_data(self):
+        from backend.fulfillment.app import BatchCommit,commit_batch
+        from backend.fulfillment.store import db_path
+        self.mixed_queue()
+        before=db_path().read_bytes()
+        trial=self.coordination(scenario='peak')
+        self.assertEqual('peak',trial['scenario'])
+        self.assertIsNone(trial['token'])
+        self.assertGreater(len(trial['matches']),trial['sequential'])
+        self.assertTrue(any(s['gap'] for s in trial['stations']))
+        self.assertEqual(before,db_path().read_bytes())
+        with self.assertRaises(HTTPException):
+            commit_batch(BatchCommit(token='0'*64),self.keys['调度员'])
+        self.assertEqual(2,self.coordination()['total'])
+
+    def test_eta_warning_is_filterable_and_resolves_on_arrival(self):
+        key=self.keys['调度员']
+        self.telemetry()
+        oid=self.queued()
+        self.act('调度员',oid,'assign',device='D-01')
+        self.act('东区配送员',oid,'load')
+        with transaction() as db:
+            db.execute('UPDATE order_routes SET due=? WHERE order_id=?',(now()-60,oid))
+        sweep()
+        def filtered():
+            return workspace('dispatch',key,screen='incidents',level='重要')
+        warning=filtered()
+        self.assertEqual(1,warning['incident_total'])
+        self.assertEqual('eta_delay',warning['incidents'][0]['kind'])
+        self.assertEqual('delayed',self.order(oid)['eta']['state'])
+        self.act('东区配送员',oid,'arrive')
+        self.assertEqual(0,filtered()['incident_total'])
+
+    def test_held_and_oversized_jobs_do_not_block_eligible_work_later_in_queue(self):
+        self.telemetry(max_payload_g=400)
+        for _ in range(12):
+            self.queued()
+        oid=purchase(Purchase(product='noodle',station='海棠站',request_key='after-heavy-jobs'),self.keys['顾客甲'])['id']
+        self.act('南街店员',oid,'accept')
+        self.act('南街店员',oid,'ready')
+        self.act('调度员',oid,'takeover')
+        self.assertFalse(self.coordination()['matches'])
+        self.act('调度员',oid,'resume')
+        plan=self.coordination()
+        self.assertEqual(oid,plan['matches'][0]['order_id'])
+        self.assertEqual(5,len(plan['unmatched']))
+        self.assertEqual(13,plan['total'])
+        self.assertIn('载荷',plan['unmatched'][0]['reason'])
+        shortage=workspace('dispatch',self.keys['调度员'],screen='incidents',q='无可用运力')
+        self.assertEqual(12,shortage['incident_total'])
+
+    def test_batch_mid_commit_error_rolls_back_orders_reservations_and_decision_logs(self):
+        from backend.fulfillment import app as service
+        ops=self.keys['调度员']
+        ids=self.mixed_queue()
+        body=service.BatchCommit(token=self.coordination()['token'])
+        real_assign=service.assign
+        def fail_second(db,order,*args):
+            if order['id']==ids[1]:
+                raise RuntimeError('transaction rollback test')
+            real_assign(db,order,*args)
+        with patch.object(service,'assign',side_effect=fail_second),self.assertRaises(RuntimeError):
+            service.commit_batch(body,ops)
+        with transaction(write=False) as db:
+            self.assertEqual(2,db.execute("SELECT count(*) FROM orders WHERE stage='queued' AND device IS NULL").fetchone()[0])
+            self.assertEqual(0,db.execute("SELECT count(*) FROM order_routes").fetchone()[0])
+            self.assertEqual(0,db.execute("SELECT count(*) FROM events WHERE action='分配任务'").fetchone()[0])
+        self.assertEqual(2,service.commit_batch(body,ops)['count'])
+
+    def test_batch_station_pressure_and_policy_change_invalidate_proposals(self):
+        from backend.fulfillment.app import BatchCommit,commit_batch,set_policy,PolicyChange
+        light,heavy=self.mixed_queue()
+        ops=self.keys['调度员']
+        plan=self.coordination()
+        station=next(s for s in plan['stations'] if s['id']=='海棠站')
+        self.assertEqual([0,0,0,0],station['forecast'])
+        self.assertEqual(2,station['additional'][-1])
+        self.assertEqual(0,station['load'])
+        with transaction() as db:
+            db.execute("UPDATE stations SET capacity=1 WHERE id='海棠站'")
+        with self.assertRaises(HTTPException):
+            commit_batch(BatchCommit(token=plan['token']),ops)
+        changed=self.coordination()
+        self.assertEqual([light],[m['order_id'] for m in changed['matches']])
+        set_policy(PolicyChange(mode='manual',version=1),ops)
+        with self.assertRaises(HTTPException):
+            commit_batch(BatchCommit(token=changed['token']),ops)
+        self.assertEqual('queued',self.order(heavy)['stage'])
+        self.assertEqual('queued',self.order(light)['stage'])
+
     def test_web_login_routes_roles_and_preserves_workspace_permissions(self):
         for who,portal in [('顾客甲','customer'),('禾田店员','partner'),('东区配送员','partner'),
                            ('海棠站员','partner'),('调度员','dispatch'),('运维观察员','dispatch')]:

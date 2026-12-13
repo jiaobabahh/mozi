@@ -1,5 +1,7 @@
 """Snapshot queries. Queue, order archive and incident archive share the same actor scope."""
 from .workflow import ISSUES, ORDER_FROM, ORDER_SELECT, project_orders, scope
+from .batch import QUEUE_LIMIT,queue_order
+from .store import now
 
 PAGE_SIZE = 10
 PREVIEW_SIZE = 3
@@ -79,7 +81,7 @@ def dispatch_overview(db, actor):
     queued=sum(r['waiting'] for r in routes)
     waiting=db.execute("SELECT count(*) FROM orders WHERE stage IN ('pending','preparing')").fetchone()[0]
     rows=db.execute(f"""{ORDER_SELECT} WHERE o.stage='queued'
-                        ORDER BY o.priority DESC,o.created,o.id LIMIT ?""",(PREVIEW_SIZE,)).fetchall()
+                        ORDER BY {queue_order(now())} LIMIT ?""",(PREVIEW_SIZE,)).fetchall()
     rows.extend(db.execute(f"{ORDER_SELECT} WHERE {PHASES['active']} ORDER BY o.id"))
     return dict(orders=project_orders(db,actor,rows), tracks=active_tracks(db), routes=routes, backlog=queued+waiting,
                 queued_count=queued, page=1, page_size=PAGE_SIZE)
@@ -91,7 +93,7 @@ def order_view(db, actor, portal, screen, phase, page, q, oid, store, station):
     if portal == 'partner':
         counts = dict(db.execute(f'SELECT o.stage,count(*) {ORDER_FROM} WHERE {where} GROUP BY o.stage',args))
     archive = sum(counts.get(stage,0) for stage in ('collected','rejected','cancelled'))
-    if portal == 'dispatch' and screen == 'incidents':
+    if portal == 'dispatch' and screen in ('incidents','coordination'):
         return dict(orders=[],total=0,page=1,page_size=PAGE_SIZE)
     if portal == 'dispatch' and screen != 'tasks':
         phase = 'active' if screen == 'resources' else 'current'
@@ -120,7 +122,9 @@ def order_view(db, actor, portal, screen, phase, page, q, oid, store, station):
             fields = ('o.id','o.store','o.station','o.device','p.name','dev.carrier')
             where += ' AND (' + ' OR '.join(f'instr(lower({c}),lower(?))' for c in fields) + ')'
             args.extend([q]*len(fields))
-    if portal == 'customer' or phase == 'finished':
+    if portal=='dispatch' and phase=='queued':
+        sort=queue_order(now())
+    elif portal == 'customer' or phase == 'finished':
         sort='o.changed DESC,o.rowid DESC'
     else:
         sort=f'{FINISHED},o.priority DESC,o.created,o.id'
@@ -137,12 +141,63 @@ def order_view(db, actor, portal, screen, phase, page, q, oid, store, station):
                 page=page if paged else 1,page_size=PAGE_SIZE,archive_count=archive,stage_counts=counts,**extra)
 
 
-def incident_view(db, screen, status, page, q, compact=False):
-    if compact and screen=='overview':
+SEVERITY=('紧急','重要','一般','提示')
+ADVICE={
+    'queue_time':'核对站位和候选设备，可在协同调度中优先处理。',
+    'eta_delay':'核实最新位置与到站时间，联系配送方确认延误原因。',
+    'fleet':'查看机队在线状态和充电队列，等待可用运力或人工调整。',
+    'capacity':'查看取餐站预测，联系站点核实待取餐品。核验后才会释放站位。',
+    'offline':'联系配送方恢复心跳并重新上报完整状态。',
+    'load':'联系配送方核实是否接货，未接货时可比较其他设备。',
+    'equipment':'核对电量、充电状态和载荷，必要时接货前改派。',
+    'reserve':'接货前可比较节能方案或改派余电充足的设备。',
+    'accept':'联系商家核实是否收到订单。',
+    'handover':'联系配送方和站点人工核实交接，保留现有设备绑定。',
+    'pickup':'由站点核验取餐码，已领取的订单请先核实记录。',
+    'refund':'核对订单与顾客诉求后答复，答复不会触发退款。',
+    'complaint':'核实履约记录，答复顾客时请隐去调度内部信息。'}
+
+
+def urgency_sql():
+    # Determine urgency before LIMIT so a recent idle-device alert cannot hide a live trip.
+    return f"""CASE
+        WHEN closed IS NOT NULL OR status='等待分配' THEN 3
+        WHEN kind='position' OR (kind IN ('reserve','offline') AND EXISTS
+            (SELECT 1 FROM orders o WHERE o.id=incidents.order_id AND o.stage IN ('transit','arrived'))) THEN 0
+        WHEN kind IN ('equipment','reserve','eta_delay','handover','refund','complaint')
+            OR (kind='offline' AND order_id IS NOT NULL)
+            OR (kind='queue_time' AND EXISTS (SELECT 1 FROM orders o WHERE o.id=incidents.order_id
+                AND o.changed<={now()-QUEUE_LIMIT})) THEN 1
+        ELSE 2 END"""
+
+
+def incident_select():
+    return 'SELECT *, '+urgency_sql()+' AS urgency '
+
+
+def describe_issue(row):
+    issue=dict(row,label=ISSUES[row['kind']])
+    urgency=issue.pop('urgency')
+    issue['severity']=SEVERITY[urgency]
+    if row['closed'] is not None:
+        issue['advice']=''
+    elif urgency==0:
+        issue['advice']='已接货，请联系配送方人工核实位置和交接进度，保留当前设备绑定。'
+    elif urgency==3:
+        issue['advice']='资源已恢复，请重新核对候选设备和站位。'
+    elif row['kind']=='offline' and row['order_id']:
+        issue['advice']='接货前设备离线，请联系配送方或改派其他可用设备。'
+    else:
+        issue['advice']=ADVICE[row['kind']]
+    return issue
+
+
+def incident_view(db, screen, status, page, q, compact=False,level=''):
+    if screen=='coordination' or (compact and screen=='overview'):
         opened,pending=db.execute("""SELECT count(*),count(*) FILTER (WHERE status='待处理')
                                      FROM incidents WHERE closed IS NULL""").fetchone()
-        rows=db.execute('SELECT * FROM incidents WHERE closed IS NULL ORDER BY id DESC LIMIT ?',(PREVIEW_SIZE,))
-        return dict(incidents=[dict(r,label=ISSUES[r['kind']]) for r in rows],open_count=opened,unhandled_count=pending)
+        rows=db.execute(incident_select()+'FROM incidents WHERE closed IS NULL ORDER BY urgency,id DESC LIMIT ?',(PREVIEW_SIZE,))
+        return dict(incidents=[describe_issue(r) for r in rows],open_count=opened,unhandled_count=pending)
     opened = db.execute('SELECT count(*) FROM incidents WHERE closed IS NULL').fetchone()[0]
     where, args = 'closed IS NULL', []
     if compact and screen=='resources':
@@ -157,6 +212,9 @@ def incident_view(db, screen, status, page, q, compact=False):
         elif status != 'open':
             where += ' AND status=?'
             args.append(status)
+        if level and status!='closed':
+            where+=' AND closed IS NULL AND ('+urgency_sql()+')=?'
+            args.append(SEVERITY.index(level))
         if q:
             fields = ('order_id','device','owner')
             predicates = [f'instr(lower({c}),lower(?))' for c in fields]
@@ -171,7 +229,7 @@ def incident_view(db, screen, status, page, q, compact=False):
                     args.append(kind)
             where += ' AND ('+' OR '.join(predicates)+')'
     sql = f'FROM incidents WHERE {where}'
-    query = 'SELECT * '+sql+' ORDER BY closed IS NULL DESC,id DESC'
+    query = incident_select()+sql+' ORDER BY closed IS NULL DESC,urgency,id DESC'
     total = opened
     if screen == 'incidents':
         total = db.execute('SELECT count(*) '+sql,args).fetchone()[0]
@@ -180,5 +238,5 @@ def incident_view(db, screen, status, page, q, compact=False):
         args.extend([PAGE_SIZE,offset])
     elif screen == 'tasks':
         return dict(incidents=[],open_count=opened,incident_total=opened)
-    rows = [dict(r,label=ISSUES[r['kind']]) for r in db.execute(query,args)]
+    rows = [describe_issue(r) for r in db.execute(query,args)]
     return dict(incidents=rows,incident_total=total,incident_page=page,open_count=opened)

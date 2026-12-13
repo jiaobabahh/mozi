@@ -2,6 +2,20 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 
+test('协同确认仅允许实时推荐方案，角色、队列或策略变化后不能继续提交',async()=>{
+  const js=await readFile(new URL('../fulfillment/web/batch-data.js',import.meta.url),'utf8');
+  const {canSubmit,pressure}=await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'));
+  const model={role:'dispatch',policy:{mode:'recommend'},batch:{scenario:'live',token:'a',matches:[{}],total:4,held:1,stations:[{gap:2},{gap:0}]}};
+  assert.equal(canSubmit(model,'a'),true);
+  assert.equal(canSubmit(model,'b'),false);
+  assert.equal(canSubmit({...model,role:'observer'},'a'),false);
+  assert.equal(canSubmit({...model,policy:{mode:'auto'}},'a'),false);
+  for(const change of [{scenario:'peak'},{matches:[]},{token:null}]){
+    assert.equal(canSubmit({...model,batch:{...model.batch,...change}},'a'),false);
+  }
+  assert.deepEqual(pressure(model.batch),{pending:2,shortfall:2,sites:1});
+});
+
 const code=await readFile(new URL('../fulfillment/web/session.js',import.meta.url),'utf8');
 const session=await import('data:text/javascript;base64,'+Buffer.from(code).toString('base64'));
 const data=await readFile(new URL('../fulfillment/web/map-data.js',import.meta.url),'utf8');

@@ -4,10 +4,11 @@ import {createNetwork, executing} from './dispatch-network.js?v=3';
 import {createMapPanel} from './dispatch-map.js';
 import {createTrend} from './trend.js';
 import {displayPolicy} from './dispatch-controls.js';
+import {renderBatch} from './coordination.js';
 
 const $ = id => document.getElementById(id);
 const views = new Map([
-  ['overview', '低空配送调度台'], ['tasks', '任务调度'],
+  ['overview', '低空配送调度台'], ['coordination', '协同调度'], ['tasks', '任务调度'],
   ['resources', '运力与站点'], ['incidents', '异常处置']
 ]);
 const stages = {
@@ -88,8 +89,9 @@ function link(text, handler) {
 }
 
 // Keep filters, pagination, graph selection and form drafts across snapshot polling.
-export function createDispatchDesk({act, history, issueHistory, note, refresh, track, plan, charge}) {
+export function createDispatchDesk({act, history, issueHistory, note, refresh, track, plan, charge, review, rules}) {
   let model = null, previousData = '';
+  let scenario='live';
   let view = location.hash.slice(1);
   if (!views.has(view)) view = 'overview';
   let orderScope = null, deviceScope = null, orderPage = 1, issuePage = 1;
@@ -99,6 +101,7 @@ export function createDispatchDesk({act, history, issueHistory, note, refresh, t
 
   function query() {
     const params = new URLSearchParams({screen:view,compact:true});
+    if(view==='coordination')params.set('scenario',scenario);
     if (view==='tasks') {
       params.set('phase',$('order-filter').value);
       params.set('page',String(orderPage));
@@ -107,6 +110,7 @@ export function createDispatchDesk({act, history, issueHistory, note, refresh, t
       if (orderScope?.fromStore) params.set('store',orderScope.fromStore);
     } else if (view==='incidents') {
       params.set('status',$('issue-filter').value);
+      params.set('level',$('issue-level').value);
       params.set('page',String(issuePage));
       params.set('q',$('issue-query').value.trim());
     }
@@ -114,6 +118,7 @@ export function createDispatchDesk({act, history, issueHistory, note, refresh, t
   }
 
   function navigate(next) {
+    if(next!=='coordination')scenario='live';
     view = next;
     window.history.replaceState(null, '', '#' + next);
     renderView();
@@ -139,6 +144,8 @@ export function createDispatchDesk({act, history, issueHistory, note, refresh, t
   function openIssues(term = '',status='open') {
     issuePage = 1;
     $('issue-filter').value = status;
+    $('issue-level').value='';
+    $('issue-level').disabled=false;
     $('issue-query').value = term;
     navigate('incidents');
   }
@@ -200,7 +207,7 @@ export function createDispatchDesk({act, history, issueHistory, note, refresh, t
     const queueRows = queued.slice(0, 3).map(o => preview(o.store + ' → ' + o.station,
       [o.id,priorities[o.priority],o.manual_hold?'人工接管':o.dispatch_note||o.hint].filter(Boolean).join(' · '),
       o.actions.includes('assign') ? button(model.policy.mode==='manual'?'分配运力':'对比运力', () => act(o, 'assign'), true) : link('查看订单', () => history(o))));
-    const issues = open.slice(0, 3).map(i => preview(issueTitle(i),
+    const issues = open.slice(0, 3).map(i => preview(i.severity+' · '+issueTitle(i),
       [i.order_id, i.device, i.owner, i.status].filter(Boolean).join(' · '),
       link('查看异常', () => issueHistory(i))));
     $('queue-preview').replaceChildren(...(queueRows.length ? queueRows : [empty('暂无待派订单', '商家确认备餐后，订单将按优先级进入队列。')]));
@@ -307,7 +314,14 @@ export function createDispatchDesk({act, history, issueHistory, note, refresh, t
     const reply=!issue.closed && model.role==='dispatch' && ['refund','complaint'].includes(issue.kind);
     actions.append(reply ? button('查看并答复',()=>issueHistory(issue),true) : link('处理记录', () => issueHistory(issue)));
     if (!issue.closed && model.role === 'dispatch') actions.append(button('受理并记录', () => note(issue), true));
-    tr.append(cell(issueTitle(issue), time(issue.opened)), cell(related), cell(issue.owner),
+    const title=cell(issueTitle(issue),time(issue.opened));
+    if(!issue.closed){
+      const severity=tag(issue.severity,{'紧急':'danger','重要':'warn','一般':'moving'}[issue.severity]);
+      title.prepend(severity);
+      title.append(el('span',issue.advice,'cell-sub risk-advice'));
+      if(['fleet','capacity','queue_time'].includes(issue.kind))actions.append(link('协同调度',()=>navigate('coordination')));
+    }
+    tr.append(title, cell(related), cell(issue.owner),
       cell(tag(issue.status, issue.closed ? '' : issue.status === '待处理' ? 'warn' : 'moving')), cell(actions));
     return tr;
   }
@@ -321,15 +335,27 @@ export function createDispatchDesk({act, history, issueHistory, note, refresh, t
       : empty('没有匹配的异常', '可调整处理进度或搜索其他订单和设备。'));
   }
 
+  function coordination(){
+    renderBatch(model,{openOrders,openFleet,review,showExample:()=>switchScenario('peak')});
+  }
+
+  function switchScenario(next){
+    scenario=next;
+    previousData='';
+    $('review-batch').disabled=true;
+    refresh();
+  }
+
   function renderView() {
     $('view-title').textContent = views.get(view);
+    $('policy-strip').hidden=view==='coordination'&&model?.batch?.scenario==='peak';
     $('simulate-route').hidden=view!=='overview';
     for (const node of document.querySelectorAll('nav [data-view]')) {
       if (node.dataset.view === view) node.setAttribute('aria-current', 'page');
       else node.removeAttribute('aria-current');
     }
     for (const panel of document.querySelectorAll('[data-screen]')) panel.hidden = panel.dataset.screen !== view;
-    if (model?.screen===view) ({overview, tasks, resources, incidents})[view]();
+    if (model?.screen===view) ({overview, coordination, tasks, resources, incidents})[view]();
     else $('workspace').hidden=true;
   }
 
@@ -343,10 +369,14 @@ export function createDispatchDesk({act, history, issueHistory, note, refresh, t
   window.addEventListener('hashchange', () => {
     const next = location.hash.slice(1);
     view = views.has(next) ? next : 'overview';
+    if(view!=='coordination')scenario='live';
     renderView();
     refresh();
   });
   $('refresh').onclick = refresh;
+  $('live-batch').onclick=()=>switchScenario('live');
+  $('peak-batch').onclick=()=>switchScenario('peak');
+  $('batch-rules').onclick=rules;
   $('simulate-route').onclick = () => plan(null);
   $('all-queued').onclick = () => openOrders('queued');
   $('all-resources').onclick = () => openFleet();
@@ -356,7 +386,12 @@ export function createDispatchDesk({act, history, issueHistory, note, refresh, t
   $('order-scope').onclick = () => {orderScope = null; orderPage = 1; refresh();};
   $('device-scope').onclick = () => {deviceScope = null; resources();};
   $('fleet-filter').onchange = resources;
-  $('issue-query').oninput = $('issue-filter').onchange = () => {issuePage = 1; refresh();};
+  $('issue-query').oninput = $('issue-filter').onchange = $('issue-level').onchange = () => {
+    $('issue-level').disabled=$('issue-filter').value==='closed';
+    if($('issue-level').disabled)$('issue-level').value='';
+    issuePage=1;
+    refresh();
+  };
 
   function render(next) {
     model = next;
@@ -387,6 +422,8 @@ export function createDispatchDesk({act, history, issueHistory, note, refresh, t
 
   function stale() {
     atlas.stale();
+    $('review-batch').disabled=true;
+    previousData='';
     const status = $('sync-state');
     status.dataset.state = 'stale';
     status.textContent = model ? '上次同步 ' + new Date(model.as_of * 1000).toLocaleTimeString('zh-CN', {hour12:false,timeZone:'Asia/Shanghai'}) : '尚未同步';

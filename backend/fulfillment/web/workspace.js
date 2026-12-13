@@ -184,7 +184,9 @@ function issueHistory(issue) {
   const input=el('textarea');
   input.maxLength=300;
   input.required=true;
-  const fields=[links,details,timeline];
+  const guidance=el('p',issue.advice,'detail-line');
+  guidance.hidden=!issue.advice;
+  const fields=[links,details,guidance,timeline];
   if (canReply) fields.push(...field('公开答复 · 顾客可见',input),
     el('small','答复后关闭本次申请，配送状态不变。此操作不会发起支付退款。','muted'));
   editor(issue.label,fields,canReply?async()=>{
@@ -205,6 +207,8 @@ function issueHistory(issue) {
       const current=await api('incidents/'+issue.id+'/history');
       if (ticket!==dialogTicket || !dialog.open) return;
       details.textContent=current.status+' · 负责人 '+current.owner;
+      guidance.hidden=!current.advice;
+      guidance.textContent=current.severity+' · '+current.advice;
       timeline.replaceChildren(...records(current.history));
       if (canReply) {
         $('confirm').disabled=!!current.closed||saving;
@@ -376,14 +380,17 @@ async function track(order) {
 if (key) {
   if(isTrial())$('logout').textContent='切换角色';
   if (portal === 'dispatch') {
-    const {createDispatchDesk} = await import('./dispatch.js?v=6');
+    const {createDispatchDesk} = await import('./dispatch.js?v=7');
+    const {batchReview,batchRules}=await import('./coordination.js');
+    const review=()=>openDispatchPanel(batchReview(latest.batch,api));
+    const rules=()=>openDispatchPanel(batchRules());
     const {flightPanel}=await import('./flight.js');
     const {chargePanel}=await import('./energy.js');
     const plan=order=>openDispatchPanel(flightPanel(latest,order,api));
     const charge=(action,id)=>openDispatchPanel(chargePanel(latest,action,id,api));
     $('change-policy').onclick=()=>openDispatchPanel(modePanel(latest.policy,api));
     $('show-decisions').onclick=()=>openDispatchPanel(decisionPanel(api));
-    desk = createDispatchDesk({act:action, history, issueHistory, note, refresh, track, plan, charge});
+    desk = createDispatchDesk({act:action, history, issueHistory, note, refresh, track, plan, charge,review,rules});
   } else {
     const {createPartnerDesk}=await import('./partner.js?v=4');
     desk=createPartnerDesk({act:action,labels,report,refresh});

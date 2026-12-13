@@ -44,6 +44,41 @@ async function api(who,path,body){
   return res.json();
 }
 
+async function checkBatch(){
+  const desk='workspace/dispatch?screen=coordination&compact=true';
+  const {policy}=await api('调度员',desk);
+  await api('调度员','dispatch/policy',{mode:'recommend',version:policy.version});
+  await api('西区配送员','devices/D-02/report',{action:'online'});
+  const state={action:'telemetry',longitude:114.0524,latitude:22.5475,battery:90,max_payload_g:1500,charging:false};
+  await api('东区配送员','devices/D-01/report',state);
+  await api('西区配送员','devices/D-02/report',{...state,battery:69,max_payload_g:400});
+  const ids=[];
+  for(const [product,merchant] of [['noodle','南街店员'],['rice','禾田店员']]){
+    const {id}=await api('顾客乙','orders',{product,station:'海棠站',request_key:'batch-trial-'+product});
+    ids.push(id);
+    const path='orders/'+id+'/actions';
+    await api(merchant,path,{action:'accept',version:1});
+    await api(merchant,path,{action:'ready',version:2});
+    if(product==='noodle')await api('调度员',path,{action:'priority',priority:2,version:3});
+  }
+  const sample=await api('运维观察员',desk+'&scenario=peak');
+  assert.equal(sample.batch.token,null);
+  const {batch}=await api('调度员',desk);
+  assert.deepEqual(batch.matches.map(m=>m.device),['D-02','D-01']);
+  assert.equal(batch.sequential,1);
+  assert.equal((await api('调度员','dispatch/batch',{token:batch.token})).count,2);
+  const after=await api('调度员',desk);
+  assert.equal(after.batch.total,0);
+  assert.equal(after.batch.stations.find(s=>s.id==='海棠站').load,2);
+  for(const [index,carrier] of ['西区配送员','东区配送员'].entries()){
+    const {order}=await api('顾客乙','orders/'+ids[index]+'/progress');
+    assert.equal(order.stage,'assigned');
+    assert.ok(order.eta.minutes>0);
+    assert.ok(!('device' in order||'batch' in order));
+    assert.equal((await api(carrier,'workspace/partner')).orders[0].id,ids[index]);
+  }
+}
+
 async function checkPortal(){
   const page=await (await fetch(origin+'/')).text();
   const login=source=>fetch(origin+'/api/local/session',{
@@ -187,7 +222,8 @@ async function check(){
     const logout=requests.shift();assert.equal((await logout.response).status,204);
     logout.opt.success({statusCode:204,data:null});
     assert.equal(requests.length,0);
-    console.log('PASS  丢回执恢复、充电预约与释放、智能推荐、人工接管、自动改派、坐标上报、航线推演与改线、顾客到站预估、取餐核验、售后答复、取消归档、微信登录模拟与注销');
+    await checkBatch();
+    console.log('PASS  丢回执恢复、充电预约与释放、智能推荐、人工接管、自动改派、坐标上报、航线推演与改线、顾客到站预估、取餐核验、售后答复、取消归档、微信登录模拟与注销、批量派单与三端核对');
   }finally{p.onUnload()}
 }
 check().catch(error=>{console.error(error);process.exitCode=1});

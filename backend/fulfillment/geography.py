@@ -28,8 +28,8 @@ def tile_config(value):
     return {'url': url, 'credit': credit}
 
 
-def geography(stores, stations):
-    path = os.getenv('MOZI_DISPATCH_MAP', '').strip()
+def geography(stores, stations, *, example=False):
+    path = '' if example else os.getenv('MOZI_DISPATCH_MAP', '').strip()
     try:
         config = json.loads(Path(path).read_text(encoding='utf-8-sig')) if path else EXAMPLE
         if not isinstance(config, dict) or config.keys() - {'stores', 'stations', 'tiles'}:

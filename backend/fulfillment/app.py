@@ -16,11 +16,13 @@ from pydantic import BaseModel, ConfigDict, Field
 from .store import digest, initialize, log, now, transaction
 from .workflow import (ISSUES, ROLES, SUPPORT_KINDS, actions, device_issue, find_order,
                        manually_offline, project_orders, require, resources)
-from .views import daily_view, dispatch_overview, incident_view, order_view
+from .views import daily_view, describe_issue, dispatch_overview, incident_select, incident_view, order_view
 from .wechat import credentials, exchange_code
 from .geography import geography
 from .routing import GOALS, RESERVE, energy_budget, km, remaining_range, route
 from .charging import charge_sites, change_charge, confirm_charge, energy_snapshot
+from .batch import batch_plan
+from .coordination import coordination,peak_example
 from .dispatching import (MODE_NAMES, Planner, assign, attach_forecasts, begin_leg, latest_fix,
                           policy, reconcile, selection, sync_alerts)
 
@@ -172,6 +174,9 @@ class RouteChoice(Body):
     goal: Literal['time','distance','energy']
     closed: Literal['','direct','express','eco']=''
 
+class BatchCommit(Body):
+    token: str = Field(pattern='^[a-f0-9]{64}$')
+
 class ChargeChange(Body):
     action: Literal['enqueue','cancel','capacity']
     version: int = Field(ge=1,strict=True)
@@ -211,13 +216,16 @@ async def no_cache(request, call_next):
 
 @app.get('/api/workspace/{portal}')
 def workspace(portal: Literal['customer','partner','dispatch'], authorization: str=Header(default=''),
-              screen: Literal['overview','tasks','resources','incidents']='overview',
+              screen: Literal['overview','tasks','resources','incidents','coordination']='overview',
               phase: Literal['all','current','finished','active','backlog','queued','ready','pending','preparing',
                              'out','reserved','arrived','incoming']='all',
               status: Literal['open','closed','all','support','待处理','处理中','等待分配']='open',
               page: int=1, q: str='', oid: str='', store: str='', station: str='', pending_key: str='',
-              compact: bool=False):
+              compact: bool=False,scenario: Literal['live','peak']='live',
+              level: Literal['','紧急','重要','一般','提示']=''):
     require(page>=1,'页码必须为正数',422)
+    require((screen!='coordination' or portal=='dispatch') and
+            (scenario=='live' or screen=='coordination'),'此视图仅适用于协同调度',422)
     with transaction(write=False) as db:
         actor=identify(db,authorization,PORTALS[portal])
         stamp=now()
@@ -242,7 +250,7 @@ def workspace(portal: Literal['customer','partner','dispatch'], authorization: s
             view['devices']=[d for d in devices if d['carrier']==actor['scope']]
         if portal=='dispatch':
             devices,stations=resources(db,stamp)
-            view.update(incident_view(db,screen,status,page,q.strip(),compact))
+            view.update(incident_view(db,screen,status,page,q.strip(),compact,level))
             view.update(devices=devices,stations=stations,screen=screen,policy=policy(db),
                         scanner=getattr(app.state,'scanner',None))
             if view['policy']['mode']=='auto' and (compact or screen=='tasks'):
@@ -257,6 +265,14 @@ def workspace(portal: Literal['customer','partner','dispatch'], authorization: s
                 view['energy']=energy_snapshot(db,stamp)
                 for device in devices:
                     device['range_km']=remaining_range(device)
+            if screen=='coordination':
+                if scenario=='peak':
+                    view['batch']=peak_example(stamp)
+                else:
+                    planner=Planner(db,stamp,(devices,stations))
+                    view['batch']=coordination(db,planner,stamp)
+                if actor['role']!='dispatch':
+                    view['batch']['token']=None
             if screen=='overview':
                 view['stores']=[row['store'] for row in db.execute('SELECT DISTINCT store FROM products ORDER BY store')]
                 if compact:
@@ -274,10 +290,10 @@ def workspace(portal: Literal['customer','partner','dispatch'], authorization: s
 def incident_history(issue: int, authorization: str=Header(default='')):
     with transaction(write=False) as db:
         identify(db,authorization,PORTALS['dispatch'])
-        row=db.execute('SELECT * FROM incidents WHERE id=?',(issue,)).fetchone()
+        row=db.execute(incident_select()+'FROM incidents WHERE id=?',(issue,)).fetchone()
         require(row,'找不到该异常',404)
         events=db.execute('SELECT actor,action,detail,at FROM events WHERE issue=? ORDER BY id',(issue,))
-        return dict(row,label=ISSUES[row['kind']],history=[dict(e) for e in events])
+        return dict(describe_issue(row),history=[dict(e) for e in events])
 
 @app.post('/api/orders')
 def purchase(body: Purchase, authorization: str=Header(default='')):
@@ -322,6 +338,21 @@ def decisions(authorization: str=Header(default='')):
                 WHERE action IN ('派单模式','分配任务','重新分配','人工接管','恢复调度',
                     '调整模拟航线','预约充电','充电达标','取消充电预约','调整充电位')
                 ORDER BY id DESC LIMIT 30""")]
+
+@app.post('/api/dispatch/batch')
+def commit_batch(body: BatchCommit,authorization: str=Header(default='')):
+    with transaction() as db:
+        actor=identify(db,authorization,('dispatch',))
+        stamp=now()
+        planner=Planner(db,stamp)
+        require(planner.policy['mode']=='recommend','请在智能推荐模式下确认方案')
+        plan,pairs=batch_plan(db,planner,stamp)
+        require(plan['token'] and secrets.compare_digest(plan['token'],body.token),
+                '批量方案已变化，请重新核对订单、设备和站位')
+        for order,item in pairs:
+            assign(db,order,item,actor['name'],f'批量确认 {len(pairs)} 单',stamp)
+        reconcile(db,actor['name'])
+        return dict(count=len(pairs))
 
 @app.post('/api/dispatch/charging')
 def manage_charge(body: ChargeChange,authorization: str=Header(default='')):

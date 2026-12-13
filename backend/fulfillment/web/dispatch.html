@@ -9,7 +9,8 @@
   <script defer src="/assets/vendor/leaflet/leaflet.js"></script>
   <link rel="stylesheet" href="/assets/dispatch-controls.css">
   <link rel="stylesheet" href="/assets/flight.css">
-  <script type="module" src="/assets/workspace.js?v=6"></script>
+  <link rel="stylesheet" href="/assets/coordination.css">
+  <script type="module" src="/assets/workspace.js?v=7"></script>
 </head>
 <body data-portal="dispatch">
   <a class="skip-link" href="#main">跳到工作区</a>
@@ -17,6 +18,7 @@
     <div class="brand"><b lang="en">MOZI</b><span>低空物流</span></div>
     <nav aria-label="调度导航">
       <button data-view="overview" aria-current="page"><i class="icon overview" aria-hidden="true"></i>运行总览</button>
+      <button data-view="coordination"><i class="icon batch" aria-hidden="true"></i>协同调度</button>
       <button data-view="tasks"><i class="icon list" aria-hidden="true"></i>任务调度</button>
       <button data-view="resources"><i class="icon fleet" aria-hidden="true"></i>运力与站点</button>
       <button data-view="incidents"><i class="icon alert" aria-hidden="true"></i>异常处置<span id="issue-count" hidden></span></button>
@@ -94,6 +96,43 @@
           <section class="panel"><header class="panel-head"><h2>未结异常 <span id="open-count"></span></h2><button id="all-open" class="text-button">查看异常</button></header><div id="issue-preview"></div></section>
         </div>
       </section>
+      <section data-screen="coordination" id="coordination" hidden aria-label="多订单协同调度">
+        <div class="batch-toolbar">
+          <div class="batch-switch" role="group" aria-label="选择队列">
+            <button id="live-batch" aria-pressed="true">实时队列</button>
+            <button id="peak-batch" aria-pressed="false">午高峰试算</button>
+          </div>
+          <span id="batch-source"></span>
+          <button class="text-button" id="batch-rules">查看计算规则</button>
+        </div>
+        <div class="batch-layout">
+          <div class="batch-column">
+            <section class="panel match-panel">
+              <header class="match-banner">
+                <div><h2>批量匹配</h2><p id="match-note"></p></div>
+                <button id="review-batch" hidden>复核方案</button>
+                <div id="match-counts"></div>
+              </header>
+              <div id="batch-pairs"></div>
+            </section>
+            <section class="panel">
+              <header class="panel-head"><h2>待派风险</h2><button id="check-queue" class="text-button">查看队列</button></header>
+              <div id="queue-risks"></div>
+            </section>
+          </div>
+          <div class="batch-column">
+            <section class="panel">
+              <header class="panel-head"><h2>站位预测</h2><span id="capacity-gap"></span></header>
+              <div id="occupancy"></div>
+              <p class="batch-foot">根据到站预估叠加本批方案。取餐核验前保留站位，图中未扣除未来可能取走的餐品。</p>
+            </section>
+            <section class="panel">
+              <header class="panel-head"><h2>设备负载</h2><span class="muted">近 1 小时交接量</span></header>
+              <div id="fleet-load"></div>
+            </section>
+          </div>
+        </div>
+      </section>
       <section data-screen="tasks" class="panel" hidden aria-label="配送任务">
         <div class="filters"><label>订单搜索<input id="order-query" type="search" placeholder="订单号、商家、站点或设备"></label>
           <label>履约阶段<select id="order-filter"><option value="all">全部阶段</option><option value="backlog">积压订单</option><option value="queued">待分配</option><option value="active">配送执行中</option><option value="ready">待取餐</option><option value="finished">已结束</option></select></label>
@@ -112,6 +151,7 @@
       </section>
       <section data-screen="incidents" class="panel" hidden aria-label="异常处置">
         <div class="filters"><label>异常搜索<input id="issue-query" type="search" placeholder="异常、订单号、设备或负责人"></label>
+          <label>风险等级<select id="issue-level"><option value="">全部等级</option><option>紧急</option><option>重要</option><option>一般</option><option>提示</option></select></label>
           <label>处理进度<select id="issue-filter"><option value="open">所有未结异常</option><option value="support">待答复售后</option><option value="待处理">待处理</option><option value="处理中">处理中</option><option value="等待分配">等待分配</option><option value="closed">已关闭</option><option value="all">全部记录</option></select></label>
           <span id="issue-results" class="result-count"></span></div>
         <div id="issues-table"></div><div id="issue-pages" class="pager"></div>

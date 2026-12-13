@@ -4,8 +4,8 @@ import {chooseDevice} from './dispatch-choice.js';
 const $=id=>document.getElementById(id);
 const modes={
   manual:['手动派单','调度员逐单选设备，系统检查设备和站位。'],
-  recommend:['智能推荐','按取货距离、电量和载荷余量排序，由调度员确认。'],
-  auto:['全自动','自动分配待派订单，接货前设备异常时自动改派。']
+  recommend:['智能推荐','综合距离、电量、载荷与近期负载，支持批量确认。'],
+  auto:['全自动','自动批量匹配订单，接货前设备异常时优先改派。']
 };
 
 export function displayPolicy(model){
