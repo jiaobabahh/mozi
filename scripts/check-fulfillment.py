@@ -16,6 +16,7 @@ import uvicorn
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from backend.fulfillment.app import app
+from backend.fulfillment.local import app as local_app
 from backend.fulfillment.store import seed
 from backend.fulfillment.secure import tls_options
 
@@ -42,7 +43,8 @@ def main():
         keys = seed()
         sock.bind(('127.0.0.1', 0))
         options=test_tls(tmp,args.openssl) if args.https else {}
-        server = uvicorn.Server(uvicorn.Config(app, log_level='error',**options))
+        server = uvicorn.Server(uvicorn.Config(app if args.https else local_app,
+                                              log_level='error',proxy_headers=False,**options))
         thread = threading.Thread(target=server.run, kwargs={'sockets':[sock]}, daemon=True)
         thread.start()
         try:

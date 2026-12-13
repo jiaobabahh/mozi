@@ -107,6 +107,13 @@ def initialize():
 def digest(key):
     return hashlib.sha256(key.encode()).hexdigest()
 
+TRIAL_ACTORS = (
+    ('调度员','dispatch',''),('运维观察员','observer',''),
+    ('禾田店员','merchant','禾田厨房'),('南街店员','merchant','南街面馆'),
+    ('东区配送员','carrier','东区配送'),('西区配送员','carrier','西区配送'),
+    ('海棠站员','station','海棠站'),('南门站员','station','南门站'),
+    ('顾客甲','customer',''),('顾客乙','customer',''))
+
 def seed():
     """Explicitly provision local acceptance resources. Existing keys are never rotated."""
     initialize()
@@ -119,12 +126,7 @@ def seed():
         db.executemany('INSERT OR IGNORE INTO stations VALUES(?,?)', [('海棠站',2),('南门站',1)])
         db.executemany('INSERT OR IGNORE INTO devices(id,carrier) VALUES(?,?)',
                        [('D-01','东区配送'),('D-02','西区配送')])
-        for name, role, scope in [
-            ('顾客甲','customer',''),('顾客乙','customer',''),
-            ('禾田店员','merchant','禾田厨房'),('南街店员','merchant','南街面馆'),
-            ('东区配送员','carrier','东区配送'),('西区配送员','carrier','西区配送'),
-            ('海棠站员','station','海棠站'),('南门站员','station','南门站'),
-            ('调度员','dispatch',''),('运维观察员','observer','')]:
+        for name, role, scope in TRIAL_ACTORS:
             if not db.execute('SELECT 1 FROM actors WHERE name=?',(name,)).fetchone():
                 key = secrets.token_urlsafe(32)
                 db.execute('INSERT INTO actors VALUES(?,?,?,?)',(name,role,scope,digest(key)))

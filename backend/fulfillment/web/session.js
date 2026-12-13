@@ -1,15 +1,23 @@
 const storageKey = 'mozi.web.session';
+const trialKey = 'mozi.web.trial';
 
 export function sessionToken() {
   return sessionStorage.getItem(storageKey);
 }
 
-export function remember(token) {
+export function isTrial() {
+  return sessionStorage.getItem(trialKey)==='1';
+}
+
+export function remember(token, trial=false) {
   sessionStorage.setItem(storageKey, token);
+  if (trial) sessionStorage.setItem(trialKey,'1');
+  else sessionStorage.removeItem(trialKey);
 }
 
 export function forget() {
   sessionStorage.removeItem(storageKey);
+  sessionStorage.removeItem(trialKey);
 }
 
 export async function requestJson(path, options, timeout=12000) {

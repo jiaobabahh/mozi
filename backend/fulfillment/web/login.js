@@ -1,4 +1,4 @@
-import {forget, offlineExit, remember, route, sessionRequest, sessionToken, signOut} from './session.js?v=3';
+import {forget, offlineExit, remember, route, sessionRequest, sessionToken, signOut} from './session.js?v=4';
 
 const $ = id => document.getElementById(id);
 const input = $('key');

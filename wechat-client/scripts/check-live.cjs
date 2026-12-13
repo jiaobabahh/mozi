@@ -44,7 +44,34 @@ async function api(who,path,body){
   return res.json();
 }
 
+async function checkPortal(){
+  const page=await (await fetch(origin+'/')).text();
+  const login=source=>fetch(origin+'/api/local/session',{
+    method:'POST',headers:{'Content-Type':'application/json',Origin:source},body:JSON.stringify({name:'调度员'})
+  });
+  if(origin.startsWith('https://')){
+    assert.match(page,/id="login"/);
+    assert.equal((await login(origin)).status,404);
+    assert.equal((await fetch(origin+'/api/local/roles')).status,404);
+    return;
+  }
+  assert.doesNotMatch(page,/访问码|type="password"/);
+  assert.match(page,/local\.js/);
+  assert.equal((await login('https://example.org')).status,403);
+  const response=await login(origin);
+  assert.equal(response.status,200);
+  assert.equal(response.headers.get('cache-control'),'no-store');
+  const {portal,session}=await response.json();
+  assert.equal(portal,'dispatch');
+  assert.ok(session.startsWith('ws.'));
+  const headers={Authorization:'Bearer '+session};
+  assert.equal((await fetch(origin+'/api/workspace/dispatch?compact=true',{headers})).status,200);
+  assert.equal((await fetch(origin+'/api/session',{method:'DELETE',headers})).status,204);
+  assert.equal((await fetch(origin+'/api/session',{headers})).status,401);
+}
+
 async function check(){
+  await checkPortal();
   let p=makePage();
   p.onLoad();p.onShow();
   try{

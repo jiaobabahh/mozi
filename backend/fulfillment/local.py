@@ -1,15 +1,75 @@
-"""Start the loopback-only acceptance environment with reusable local access codes."""
+"""Loopback-only trial portal. Keep trial routes out of the shared HTTPS app."""
 import json
 import os
 import subprocess
 from pathlib import Path
 
 import uvicorn
-from fastapi import Header
+from fastapi import FastAPI, Header, Request
+from fastapi.responses import FileResponse
 
-from .app import app, identify
-from .store import db_path, seed, transaction
+from .app import WEB, Body, app as core, identify, issue_session, lifespan
+from .store import TRIAL_ACTORS, db_path, seed, transaction
 from .workflow import require
+
+
+app = FastAPI(lifespan=lambda _: lifespan(core), docs_url=None, redoc_url=None, openapi_url=None)
+
+
+@app.middleware('http')
+async def local_headers(request, call_next):
+    response=await call_next(request)
+    if request.url.path.startswith('/api/local/'):
+        response.headers['Cache-Control']='no-store'
+    response.headers['X-Frame-Options']='DENY'
+    return response
+
+
+class LocalRole(Body):
+    name: str
+
+
+def check_local(request):
+    server=request.scope.get('server')
+    require(server and request.client and request.client.host=='127.0.0.1' and
+            server[0]=='127.0.0.1' and request.scope['scheme']=='http','仅限本机试用',403)
+    port='' if server[1]==80 else f':{server[1]}'
+    host=request.headers.get('host','')
+    require(host in ('127.0.0.1'+port,'localhost'+port),'请使用本机入口',403)
+    if request.method=='POST':
+        require(request.headers.get('origin')=='http://'+host,'请从本机页面进入',403)
+
+
+def active_trials(db):
+    names=[name for name,_,_ in TRIAL_ACTORS]
+    marks=','.join('?' for _ in names)
+    rows=db.execute(f"""SELECT name,role,scope,digest FROM actors WHERE name IN ({marks})
+        AND NOT EXISTS (SELECT 1 FROM suspended_actors WHERE actor=actors.name)""",names)
+    allowed=set(TRIAL_ACTORS)
+    return {r['name']:r for r in rows if (r['name'],r['role'],r['scope']) in allowed}
+
+
+@app.get('/')
+def portal(request: Request):
+    check_local(request)
+    return FileResponse(WEB/'local.html',headers={'Cache-Control':'no-store'})
+
+
+@app.get('/api/local/roles')
+def local_roles(request: Request):
+    check_local(request)
+    with transaction(write=False) as db:
+        enabled=active_trials(db)
+        return [dict(name=name,role=role,scope=scope) for name,role,scope in TRIAL_ACTORS if name in enabled]
+
+
+@app.post('/api/local/session')
+def local_session(body: LocalRole, request: Request):
+    check_local(request)
+    with transaction() as db:
+        actor=active_trials(db).get(body.name)
+        require(actor,'此试用身份已停用或变更，请选择其他身份',403)
+        return issue_session(db,actor)
 
 
 def project_path():
@@ -61,6 +121,9 @@ def open_miniprogram(authorization: str=Header(default='')):
     return {'opened':True}
 
 
+app.mount('/',core)
+
+
 def main():
     path = db_path().with_suffix('.accounts.local')
     previous = json.loads(path.read_text(encoding='utf-8')) if path.exists() else {}
@@ -70,8 +133,9 @@ def main():
         temporary = path.with_suffix('.tmp.local')
         temporary.write_text(json.dumps(previous,ensure_ascii=False,indent=2),encoding='utf-8')
         temporary.replace(path)
-    print(f'本机验收账号文件 {path}',flush=True)
-    uvicorn.run(app,host='127.0.0.1',port=int(os.environ.get('MOZI_FULFILLMENT_PORT','18081')))
+    port=int(os.environ.get('MOZI_FULFILLMENT_PORT','18081'))
+    print(f'本机调度台 http://127.0.0.1:{port}/',flush=True)
+    uvicorn.run(app,host='127.0.0.1',port=port,proxy_headers=False)
 
 
 if __name__ == '__main__':

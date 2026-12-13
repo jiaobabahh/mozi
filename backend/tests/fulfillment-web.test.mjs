@@ -49,6 +49,18 @@ const storage=new Map();
 globalThis.sessionStorage={getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)};
 globalThis.location={replace(){}};
 
+test('本机试用身份仅在当前会话内标记，切回正式入口和退出后均清除',()=>{
+  session.remember('trial',true);
+  assert.equal(session.isTrial(),true);
+  assert.equal(session.sessionToken(),'trial');
+  session.remember('regular');
+  assert.equal(session.isTrial(),false);
+  session.remember('trial',true);
+  session.forget();
+  assert.equal(session.isTrial(),false);
+  assert.equal(storage.size,0);
+});
+
 test('断网注销立即清除本机会话并明确告知远端未确认',async()=>{
   session.remember('temporary');
   globalThis.fetch=async()=>{throw new TypeError('offline')};

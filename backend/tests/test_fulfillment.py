@@ -265,6 +265,38 @@ class FulfillmentTests(unittest.TestCase):
             self.assertEqual('assigned',preview()['stage'])
             self.assertNotIn('dispatch_note',preview())
 
+    def test_local_role_sessions_only_allow_active_trial_accounts_on_this_loopback_origin(self):
+        from starlette.requests import Request
+        from backend.fulfillment.local import LocalRole,local_session,local_roles
+        from backend.fulfillment.accounts import provision, set_access
+        def request(host='127.0.0.1:18081',origin='http://127.0.0.1:18081',peer='127.0.0.1'):
+            return Request(dict(type='http',scheme='http',method='POST',path='/api/local/session',
+                client=(peer,42510),server=('127.0.0.1',18081),
+                headers=[(b'host',host.encode()),(b'origin',origin.encode())]))
+        def enter(name,**kwargs):
+            return local_session(LocalRole(name=name),request(**kwargs))
+        dispatch=enter('调度员')
+        self.assertEqual({'portal','name','session'},set(dispatch))
+        self.assertEqual('dispatch',workspace('dispatch','Bearer '+dispatch['session'])['role'])
+        merchant=enter('禾田店员',host='localhost:18081',origin='http://localhost:18081')
+        self.assertEqual('partner',merchant['portal'])
+        with self.assertRaises(HTTPException):
+            workspace('dispatch','Bearer '+merchant['session'])
+        for args in [dict(peer='192.0.2.1'),dict(origin=''),dict(origin='https://example.org'),
+                     dict(host='example.org',origin='http://example.org'),
+                     dict(host='127.0.0.1:80',origin='http://127.0.0.1:80')]:
+            with self.assertRaises(HTTPException):
+                enter('调度员',**args)
+        provision('其他员工','dispatch')
+        set_access('禾田店员','assign',role='dispatch')
+        set_access('调度员','suspend')
+        names=[a['name'] for a in local_roles(request())]
+        self.assertIn('运维观察员',names)
+        for name in ('调度员','其他员工','禾田店员'):
+            self.assertNotIn(name,names)
+            with self.assertRaises(HTTPException):
+                enter(name)
+
     def test_web_login_routes_roles_and_preserves_workspace_permissions(self):
         for who,portal in [('顾客甲','customer'),('禾田店员','partner'),('东区配送员','partner'),
                            ('海棠站员','partner'),('调度员','dispatch'),('运维观察员','dispatch')]:

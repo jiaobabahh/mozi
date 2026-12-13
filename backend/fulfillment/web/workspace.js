@@ -1,9 +1,11 @@
-import {forget, offlineExit, requestJson, sessionToken, signOut} from './session.js?v=3';
+import {forget, isTrial, offlineExit, requestJson, sessionToken, signOut} from './session.js?v=4';
 import {button, el, time} from './workspace-ui.js?v=2';
 import {assignment,modePanel,decisionPanel} from './dispatch-controls.js';
 
 const $ = id => document.getElementById(id);
 const portal = document.body.dataset.portal;
+const entry=portal==='partner'?'/?roles=partner':'/';
+const exitPage='/?roles';
 const dialog = document.querySelector('dialog');
 const labels = {
   accept:'接单', reject:'拒单', ready:'确认备餐完成', assign:'分配运力', priority:'调整优先级',
@@ -75,7 +77,7 @@ async function refresh() {
     if (error.status === 401 || error.status === 403) {
       clear();
       if (error.status === 401) forget();
-      location.replace('/');
+      location.replace(exitPage);
       return;
     }
     desk?.stale?.();
@@ -88,8 +90,8 @@ async function refresh() {
 $('logout').onclick = async () => {
   clear();
   $('status').textContent='本机已退出，正在注销服务器会话…';
-  if (await signOut()) { location.replace('/'); return; }
-  const login=button('重新登录',()=>location.replace('/'));
+  if (await signOut()) { location.replace(exitPage); return; }
+  const login=button('返回入口',()=>location.replace(exitPage));
   $('status').replaceChildren(offlineExit,login);
   login.focus();
 };
@@ -370,6 +372,7 @@ async function track(order) {
 }
 
 if (key) {
+  if(isTrial())$('logout').textContent='切换角色';
   if (portal === 'dispatch') {
     const {createDispatchDesk} = await import('./dispatch.js?v=5');
     $('change-policy').onclick=()=>openDispatchPanel(modePanel(latest.policy,api));
@@ -380,5 +383,5 @@ if (key) {
     desk=createPartnerDesk({act:action,labels,report,refresh});
   }
   refresh();
-} else location.replace('/');
+} else location.replace(entry);
 window.addEventListener('pageshow', event => { if (event.persisted) location.reload(); });
