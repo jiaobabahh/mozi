@@ -88,8 +88,20 @@ async function check(){
     };
     await act('禾田店员','accept');
     await act('禾田店员','ready');
-    await api('东区配送员','devices/D-01/report',{action:'position'});
-    await act('调度员','assign',{device:'D-01'});
+    const state={action:'telemetry',longitude:114.0524,latitude:22.5475,battery:86,max_payload_g:1000,charging:false};
+    await api('西区配送员','devices/D-02/report',state);
+    await api('东区配送员','devices/D-01/report',{...state,longitude:114.065});
+    const plan=await api('调度员','orders/'+id+'/candidates');
+    assert.equal(plan.policy.mode,'recommend');
+    assert.equal(plan.recommended,'D-02');
+    await act('调度员','assign',{device:plan.recommended,recommended:true,policy_version:plan.policy.version});
+    await act('调度员','takeover');
+    await api('调度员','dispatch/policy',{mode:'auto',version:plan.policy.version});
+    await api('西区配送员','devices/D-02/report',{action:'offline'});
+    assert.equal((await api('西区配送员','workspace/partner')).devices[0].order_id,id);
+    await act('调度员','resume');
+    assert.equal((await api('东区配送员','workspace/partner')).devices[0].order_id,id);
+    assert.ok((await api('运维观察员','dispatch/decisions')).some(e=>e.order_id===id&&e.detail.includes('自动改派')));
     await act('东区配送员','load');
     await api('东区配送员','devices/D-01/report',{action:'position',order_id:id,longitude:114.1,latitude:22.4});
     assert.equal((await api('调度员','orders/'+id+'/positions')).length,1);
@@ -97,7 +109,8 @@ async function check(){
     await act('海棠站员','handover');
     const update=p.refresh();await deliver();await update;
     assert.equal(p.data.detail.stage,'ready');
-    assert.equal(p.data.journal.length,7);
+    assert.equal(p.data.journal.length,8);
+    assert.ok(!JSON.stringify(p.data).includes('自动改派'));
     const feedback=p.submit(tap({id}));await deliver();await deliver();await feedback;
     assert.ok(p.data.detail.pickup_reported);
     const load=async()=>(await api('调度员','workspace/dispatch')).stations.find(s=>s.id==='海棠站').load;
@@ -132,7 +145,7 @@ async function check(){
     const logout=requests.shift();assert.equal((await logout.response).status,204);
     logout.opt.success({statusCode:204,data:null});
     assert.equal(requests.length,0);
-    console.log('PASS  丢回执恢复、接单派送、坐标上报、取餐核验、售后答复、取消归档、微信登录模拟与注销');
+    console.log('PASS  丢回执恢复、智能推荐、人工接管、自动改派、坐标上报、取餐核验、售后答复、取消归档、微信登录模拟与注销');
   }finally{p.onUnload()}
 }
 check().catch(error=>{console.error(error);process.exitCode=1});

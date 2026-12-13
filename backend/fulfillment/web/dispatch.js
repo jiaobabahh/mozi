@@ -2,6 +2,7 @@ import {button, el, time, pager} from './workspace-ui.js?v=2';
 import {createNetwork, executing} from './dispatch-network.js?v=3';
 import {createMapPanel} from './dispatch-map.js';
 import {createTrend} from './trend.js';
+import {displayPolicy} from './dispatch-controls.js';
 
 const $ = id => document.getElementById(id);
 const views = new Map([
@@ -29,6 +30,9 @@ function capacity(station) {
 
 function deviceState(device) {
   if (!device.online) return tag('离线', 'danger');
+  if (device.charging) return tag('充电中','warn');
+  if (device.blocked) return tag('电量低','danger');
+  if (device.available&&!device.telemetry_fresh) return tag('待核实','warn');
   return device.available ? tag('可用', 'good') : tag('占用中', 'moving');
 }
 
@@ -160,7 +164,7 @@ export function createDispatchDesk({act, history, issueHistory, note, refresh, t
     for (const d of model.devices.slice(0, 3)) {
       const row = button('', () => openFleet('all', d.id));
       row.className = 'watch-row';
-      row.append(el('strong', d.id), deviceState(d));
+      row.append(el('strong', d.id+(d.battery==null?'':' · '+d.battery+'%')), deviceState(d));
       devices.append(row);
     }
     if (!model.devices.length) devices.append(el('span', '尚未登记配送设备', 'muted'));
@@ -192,8 +196,8 @@ export function createDispatchDesk({act, history, issueHistory, note, refresh, t
     $('queue-count').textContent = model.queued_count;
     $('open-count').textContent = model.open_count;
     const queueRows = queued.slice(0, 3).map(o => preview(o.store + ' → ' + o.station,
-      o.id + ' · ' + priorities[o.priority] + (o.hint ? ' · ' + o.hint : ''),
-      o.actions.includes('assign') ? button('分配运力', () => act(o, 'assign'), true) : link('查看订单', () => history(o))));
+      [o.id,priorities[o.priority],o.manual_hold?'人工接管':o.dispatch_note||o.hint].filter(Boolean).join(' · '),
+      o.actions.includes('assign') ? button(model.policy.mode==='manual'?'分配运力':'对比运力', () => act(o, 'assign'), true) : link('查看订单', () => history(o))));
     const issues = open.slice(0, 3).map(i => preview(issueTitle(i),
       [i.order_id, i.device, i.owner, i.status].filter(Boolean).join(' · '),
       link('查看异常', () => issueHistory(i))));
@@ -209,17 +213,20 @@ export function createDispatchDesk({act, history, issueHistory, note, refresh, t
       actions.append(button(o.device ? '改派任务' : '分配运力', () => act(o, 'assign'), true));
     }
     if (o.actions.includes('priority')) actions.append(button('调整优先级', () => act(o, 'priority')));
+    if (o.actions.includes('takeover')) actions.append(link('人工接管',()=>act(o,'takeover')));
+    if (o.actions.includes('resume')) actions.append(link('恢复调度',()=>act(o,'resume')));
     if (o.actions.includes('record_load')) actions.append(button('补录接货', () => act(o, 'record_load')));
     if (o.actions.includes('resolve_pickup')) actions.append(button('复核已取餐', () => act(o, 'resolve_pickup'), true));
     actions.append(link('操作记录', () => history(o)));
     const status = cell(stageTag(o));
+    if (o.manual_hold) status.append(el('span','人工接管中','cell-sub attention'));
     if (['pending','queued','assigned','arrived','ready'].includes(o.stage)) {
       const age = el('span','','cell-sub age');
       age.dataset.since=o.changed;
       status.append(age);
     }
     if (o.pickup_reported) status.append(el('span','顾客已反馈领取','cell-sub'));
-    if (o.hint || o.reason) status.append(el('span', o.hint || o.reason, 'cell-sub attention'));
+    if (o.dispatch_note || o.hint || o.reason) status.append(el('span', o.dispatch_note || o.hint || o.reason, 'cell-sub attention'));
     const priority = tag(priorities[o.priority], ['','warn','danger'][o.priority]);
     tr.append(cell(inspect, o.item), cell(o.store + ' → ' + o.station, '当前 ' + o.owner + ' / 下一步 ' + o.successor),
       status, cell(priority, o.device || '尚未绑定设备'), cell(actions));
@@ -262,7 +269,9 @@ export function createDispatchDesk({act, history, issueHistory, note, refresh, t
       task.append(orderLink,link('上报轨迹',()=>track(order)));
     } else task.append(el('span', d.order_id || '暂无任务', 'muted'));
     const alerts = model.incidents.filter(i => !i.closed && i.device === d.id).length;
-    tr.append(cell(d.id, d.carrier), cell(deviceState(d)), cell(task),
+    const power=d.battery==null?'未报状态':d.battery+'% · '+d.max_payload_g+' g';
+    const updated=d.telemetry_at?((d.telemetry_fresh?'':'已过期 · ')+time(d.telemetry_at)):'等待上报';
+    tr.append(cell(d.id, d.carrier), cell(deviceState(d)),cell(power,updated), cell(task),
       cell(time(d.heartbeat)), cell(time(d.position_at)), cell(alerts ? link(alerts + ' 项未结', () => openIssues(d.id)) : '—'));
     return tr;
   }
@@ -277,7 +286,7 @@ export function createDispatchDesk({act, history, issueHistory, note, refresh, t
       && (filter === 'all' || (filter === 'available' && d.available)
         || (filter === 'busy' && d.order_id) || (filter === 'offline' && !d.online)));
     $('devices-table').replaceChildren(devices.length
-      ? table('配送机队', ['设备 / 配送方','状态','关联订单','最近心跳','最近位置更新','异常'], devices.map(deviceRow))
+      ? table('配送机队', ['设备 / 配送方','状态','电量 / 最大载荷','关联订单','最近心跳','最近位置更新','异常'], devices.map(deviceRow))
       : empty('暂无符合条件的设备', '可切换设备状态或取消设备定位。'));
   }
 
@@ -339,6 +348,7 @@ export function createDispatchDesk({act, history, issueHistory, note, refresh, t
 
   function render(next) {
     model = next;
+    displayPolicy(next);
     const date = new Date(next.as_of * 1000);
     $('work-date').textContent = date.toLocaleDateString('zh-CN', {month:'long', day:'numeric', weekday:'long',timeZone:'Asia/Shanghai'})+' · 北京时间';
     $('sync-state').dataset.state = 'ok';

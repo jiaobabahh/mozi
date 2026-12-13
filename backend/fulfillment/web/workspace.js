@@ -1,5 +1,6 @@
 import {forget, offlineExit, requestJson, sessionToken, signOut} from './session.js?v=3';
 import {button, el, time} from './workspace-ui.js?v=2';
+import {assignment,modePanel,decisionPanel} from './dispatch-controls.js';
 
 const $ = id => document.getElementById(id);
 const portal = document.body.dataset.portal;
@@ -8,7 +9,7 @@ const labels = {
   accept:'接单', reject:'拒单', ready:'确认备餐完成', assign:'分配运力', priority:'调整优先级',
   load:'确认接货', arrive:'确认到站', handover:'确认交接', online:'设备上线', offline:'设备下线',
   verify_pickup:'核验取餐码', record_load:'补录接货', resolve_pickup:'复核已取餐',
-  heartbeat:'上报心跳', position:'上报位置'
+  heartbeat:'上报心跳', position:'上报位置', telemetry:'上报状态', takeover:'人工接管',resume:'恢复调度'
 };
 let key = sessionToken(), epoch = 0, sequence = 0, latest = null, timer = null, desk = null;
 let submit = null, syncDialog = null, dialogTicket = 0, saving = false, feedbackTimer = null;
@@ -16,7 +17,7 @@ let playback = null;
 function closePlayer(){
   playback?.dispose();
   playback=null;
-  dialog.classList.remove('playback');
+  dialog.classList.remove('playback','smart-dialog');
 }
 dialog.addEventListener('close',()=>{if(!dialog.open)closePlayer()});
 
@@ -234,50 +235,20 @@ function note(issue) {
   };
 }
 
-function assignment(order) {
-  const select = el('select');
-  select.required = true;
-  const stationInfo = el('p', '', 'detail-line'), reason = el('p', '', 'muted');
-  const title = order.device ? '改派任务' : labels.assign;
-  editor(title, [el('strong', order.id), el('p', order.store + ' → ' + order.station), stationInfo,
-    ...field('可用配送设备', select), reason], async () => {
-    const device = select.value;
-    await api('orders/' + encodeURIComponent(order.id) + '/actions', {version:order.version, action:'assign', device});
-    return order.id + ' 已分配给 ' + device;
-  });
-  let previousChoices = null;
-  syncDialog = model => {
-    const current = model.orders.find(o => o.id === order.id);
-    const station = model.stations.find(s => s.id === order.station);
-    const choices = model.devices.filter(d => d.available);
-    const options = JSON.stringify(choices.map(d => [d.id, d.carrier]));
-    if (previousChoices !== options) {
-      const prior = select.value;
-      select.replaceChildren(new Option('请选择配送设备', ''));
-      for (const device of choices) select.add(new Option(device.id + ' · ' + device.carrier, device.id));
-      if (choices.some(d => d.id === prior)) select.value = prior;
-      else if (!prior && choices.length === 1) select.value = choices[0].id;
-      previousChoices = options;
-    }
-    stationInfo.textContent = station
-      ? station.id + ' · 占用 ' + station.load + ' / ' + station.capacity + ' 位' + (order.device ? ' · 当前设备 ' + order.device : '')
-      : '取餐站资料暂不可用';
-    let blocked = '';
-    if (current?.version !== order.version || !current.actions.includes('assign')) blocked = '订单已更新，请返回队列重新选择。';
-    else if (!station || (!order.device && station.load >= station.capacity)) blocked = '站点无可用交接位，请等待容量释放。';
-    else if (!choices.length) blocked = '暂无可用运力，请等待配送设备上线或释放。';
-    reason.textContent = blocked || '可用运力 ' + choices.length + ' 台';
-    select.disabled = !!blocked;
-    $('confirm').disabled = !!blocked || !select.value || saving;
-  };
-  select.onchange = () => syncDialog(latest);
+function openDispatchPanel(panel) {
+  editor(panel.title,panel.fields,panel.submit);
+  dialog.classList.add('smart-dialog');
+  const ticket=dialogTicket;
+  syncDialog=model=>panel.refresh(model,()=>ticket===dialogTicket&&dialog.open&&!saving);
   syncDialog(latest);
 }
 
 function action(order, act) {
-  if (act === 'assign') { assignment(order); return; }
+  if (act === 'assign') { openDispatchPanel(assignment(order,api)); return; }
   const body = {version:order.version, action:act};
   const content = [el('strong', order.item+' · '+order.station),el('p', order.id + ' · ' + order.label)];
+  if (act==='takeover') content.push(el('p','仅暂停本单的自动派单和自动改派。原有设备与站位保留，配送方仍可接货。','detail-line'));
+  if (act==='resume') content.push(el('p','本单将重新跟随当前模式。全自动模式下可能立即派单或改派。','detail-line'));
   const instructions = {reject:'向客户说明原因', record_load:'确认已实际接货，填写核实情况和补录原因',
     resolve_pickup:'请先向站点核实餐品已取走，填写核查依据。确认后将释放站位。'};
   let input;
@@ -318,6 +289,39 @@ function action(order, act) {
 
 function report(d,action) {
   const body={action}, fields=[el('p',d.id)];
+  if(action==='telemetry'){
+    const telemetry=el('div',null,'telemetry-inputs');
+    const controls={};
+    for(const [name,label,min,max,step] of [
+      ['longitude','经度',-180,180,'any'],['latitude','纬度',-90,90,'any'],
+      ['battery','当前电量（%）',0,100,1],['max_payload_g','最大载荷（克）',1,100000,1]
+    ]){
+      const input=el('input'),wrap=el('label',label);
+      Object.assign(input,{name,type:'number',required:true,min,max,step});
+      if(name==='max_payload_g'&&d[name]!=null)input.value=d[name];
+      controls[name]=input;
+      wrap.append(input);telemetry.append(wrap);
+    }
+    const charging=el('select'),state=el('label','充电状态');
+    charging.name='charging';charging.required=true;
+    charging.add(new Option('请选择',''));
+    charging.add(new Option('未充电','no'));charging.add(new Option('充电中','yes'));
+    state.append(charging);
+    fields.push(el('small',d.order_id?'位置会同时记录到当前订单 '+d.order_id:'空闲位置用于匹配任务，不写入订单轨迹。'),
+      el('small','请按当前状态填写 WGS84 经纬度及设备参数，5 分钟后需重新上报。'),telemetry,state);
+    editor('上报设备状态',fields,async()=>{
+      const values=Object.fromEntries(Object.entries(controls).map(([key,node])=>[key,node.valueAsNumber]));
+      await api('devices/'+encodeURIComponent(d.id)+'/report',{action,order_id:d.order_id,...values,charging:charging.value==='yes'});
+      return d.id+' · 状态已更新';
+    });
+    syncDialog=model=>{
+      const current=model.devices.find(row=>row.id===d.id);
+      const changed=!current||current.order_id!==d.order_id||current.manually_offline;
+      $('confirm').disabled=changed;
+      if(changed)$('dialog-error').textContent='设备或任务已变化，请返回后重新上报。';
+    };
+    return;
+  }
   const inputs=[];
   if (action==='position' && d.order_id) {
     fields.push(el('small','当前订单 '+d.order_id+'。请填写 WGS84 经纬度，两项均留空只更新时间。','muted'));
@@ -367,10 +371,12 @@ async function track(order) {
 
 if (key) {
   if (portal === 'dispatch') {
-    const {createDispatchDesk} = await import('./dispatch.js?v=4');
+    const {createDispatchDesk} = await import('./dispatch.js?v=5');
+    $('change-policy').onclick=()=>openDispatchPanel(modePanel(latest.policy,api));
+    $('show-decisions').onclick=()=>openDispatchPanel(decisionPanel(api));
     desk = createDispatchDesk({act:action, history, issueHistory, note, refresh, track});
   } else {
-    const {createPartnerDesk}=await import('./partner.js?v=3');
+    const {createPartnerDesk}=await import('./partner.js?v=4');
     desk=createPartnerDesk({act:action,labels,report,refresh});
   }
   refresh();

@@ -7,7 +7,8 @@
   <link rel="stylesheet" href="/assets/dispatch.css?v=4">
   <link rel="stylesheet" href="/assets/dispatch-map.css?v=1">
   <script defer src="/assets/vendor/leaflet/leaflet.js"></script>
-  <script type="module" src="/assets/workspace.js?v=4"></script>
+  <link rel="stylesheet" href="/assets/dispatch-controls.css">
+  <script type="module" src="/assets/workspace.js?v=5"></script>
 </head>
 <body data-portal="dispatch">
   <a class="skip-link" href="#main">跳到工作区</a>
@@ -28,6 +29,10 @@
     </header>
     <p role="status" id="status"></p><p role="status" id="feedback"></p>
     <div id="workspace" hidden>
+      <section id="policy-strip" aria-label="派单策略">
+        <strong id="mode-label"></strong><span id="mode-note"></span>
+        <div><button id="change-policy" hidden>切换模式</button><button id="show-decisions">决策记录</button></div>
+      </section>
       <section data-screen="overview" aria-label="运行总览">
         <div id="metrics" class="metrics"></div>
         <div class="overview-grid">

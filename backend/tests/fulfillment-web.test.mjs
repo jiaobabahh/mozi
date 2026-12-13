@@ -7,6 +7,21 @@ const session=await import('data:text/javascript;base64,'+Buffer.from(code).toSt
 const data=await readFile(new URL('../fulfillment/web/map-data.js',import.meta.url),'utf8');
 const {continuous,segments,coordinateState,timeline}=await import('data:text/javascript;base64,'+Buffer.from(data).toString('base64'));
 
+test('刷新推荐不代替人工选择，失效设备或新模式必须重新确认',async()=>{
+  const js=await readFile(new URL('../fulfillment/web/dispatch-choice.js',import.meta.url),'utf8');
+  const {chooseDevice}=await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'));
+  const plan={policy:{version:1},recommended:'D-01',devices:[{id:'D-01',selectable:true},{id:'D-02',selectable:true}]};
+  const next={...plan,recommended:'D-02'};
+  const first=chooseDevice(plan);
+  assert.equal(first.id,'D-01');
+  assert.equal(chooseDevice(next,first).id,null);
+  const picked=chooseDevice(plan,first,'D-02');
+  assert.equal(chooseDevice(plan,picked).id,'D-02');
+  assert.equal(chooseDevice({...plan,policy:{version:2}},picked).id,null);
+  assert.equal(chooseDevice({...plan,devices:[]},picked).id,null);
+  assert.equal(chooseDevice({...plan,recommended:null}).id,null);
+});
+
 test('位置断档、改派、跨越日期变更线以及无效经纬度不画连续轨迹',()=>{
   const point={latitude:22,longitude:114,device:'D',at:101};
   const track=[point,{...point,longitude:115},{...point,leg:7},{...point,leg:7,device:'B'},

@@ -14,10 +14,12 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
 from .store import digest, initialize, log, now, transaction
-from .workflow import ISSUES, ROLES, SUPPORT_KINDS, actions, find_order, manually_offline, project_orders, require, resources, sync
+from .workflow import (ISSUES, ROLES, SUPPORT_KINDS, actions, device_issue, find_order,
+                       manually_offline, project_orders, require, resources, sync)
 from .views import daily_view, dispatch_overview, incident_view, order_view
 from .wechat import credentials, exchange_code
 from .geography import geography
+from .dispatching import MODE_NAMES, Planner, assign, policy, reconcile, selection
 
 WEB = Path(__file__).with_name('web')
 SWEEP_SECONDS = 5
@@ -25,7 +27,7 @@ logger = logging.getLogger(__name__)
 
 def sweep():
     with transaction() as db:
-        sync(db)
+        reconcile(db)
 
 @asynccontextmanager
 async def lifespan(app):
@@ -149,15 +151,24 @@ class Purchase(Body):
 
 class Change(Body):
     version: int = Field(ge=1)
-    action: Literal['cancel','accept','reject','ready','assign','priority','load','record_load','arrive',
+    policy_version: int | None = Field(default=None,ge=1)
+    recommended: bool = Field(default=False,strict=True)
+    action: Literal['cancel','accept','reject','ready','assign','priority','takeover','resume','load','record_load','arrive',
                     'handover','collect','undo_collect','verify_pickup','resolve_pickup']
     pickup_code: str = Field(default='', max_length=16)
     device: str = ''
     reason: str = Field(default='',max_length=200)
     priority: int = Field(default=0,ge=0,le=2)
 
+class PolicyChange(Body):
+    mode: Literal['manual','recommend','auto']
+    version: int = Field(ge=1,strict=True)
+
 class DeviceReport(Body):
-    action: Literal['online','offline','position','heartbeat']
+    action: Literal['online','offline','position','heartbeat','telemetry']
+    battery: int | None = Field(default=None,ge=0,le=100,strict=True)
+    max_payload_g: int | None = Field(default=None,ge=1,le=100000,strict=True)
+    charging: bool | None = Field(default=None,strict=True)
     order_id: str | None = Field(default=None,max_length=64)
     latitude: float | None = Field(default=None,ge=-90,le=90,strict=True,allow_inf_nan=False)
     longitude: float | None = Field(default=None,ge=-180,le=180,strict=True,allow_inf_nan=False)
@@ -216,8 +227,14 @@ def workspace(portal: Literal['customer','partner','dispatch'], authorization: s
         if portal=='dispatch':
             devices,stations=resources(db,stamp)
             view.update(incident_view(db,screen,status,page,q.strip(),compact))
-            view.update(devices=devices,stations=stations,screen=screen,
+            view.update(devices=devices,stations=stations,screen=screen,policy=policy(db),
                         scanner=getattr(app.state,'scanner',None))
+            if view['policy']['mode']=='auto' and (compact or screen=='tasks'):
+                waiting=[o for o in view['orders'] if o['stage']=='queued' and not o['manual_hold']]
+                if waiting:
+                    planner=Planner(db,stamp,(devices,stations))
+                    for order in waiting:
+                        order['dispatch_note']=planner.waiting_reason(order)
             if screen!='overview':
                 view['map_tiles']=geography([],[])['tiles']
             if screen=='overview':
@@ -260,6 +277,34 @@ def purchase(body: Purchase, authorization: str=Header(default='')):
         log(db,actor['name'],'预约下单' if body.scheduled else '客户下单',order=oid)
         return {'id':oid}
 
+@app.post('/api/dispatch/policy')
+def set_policy(body: PolicyChange, authorization: str=Header(default='')):
+    with transaction() as db:
+        actor=identify(db,authorization,('dispatch',))
+        current=policy(db)
+        require(current['version']==body.version,'派单模式已更新，请刷新')
+        if body.mode!=current['mode']:
+            db.execute('UPDATE dispatch_policy SET mode=?,version=version+1 WHERE id=1',(body.mode,))
+            log(db,actor['name'],'派单模式',MODE_NAMES[current['mode']]+' → '+MODE_NAMES[body.mode])
+            reconcile(db,actor['name'])
+        return policy(db)
+
+@app.get('/api/dispatch/decisions')
+def decisions(authorization: str=Header(default='')):
+    with transaction(write=False) as db:
+        identify(db,authorization,PORTALS['dispatch'])
+        return [dict(r) for r in db.execute("""SELECT order_id,actor,action,detail,at FROM events
+                WHERE action IN ('派单模式','分配任务','重新分配','人工接管','恢复调度')
+                ORDER BY id DESC LIMIT 30""")]
+
+@app.get('/api/orders/{oid}/candidates')
+def candidates(oid: str, authorization: str=Header(default='')):
+    with transaction(write=False) as db:
+        actor=identify(db,authorization,PORTALS['dispatch'])
+        order=find_order(db,actor,oid)
+        require(order['stage'] in ('queued','assigned'),'订单不在待派或待接货阶段')
+        return Planner(db,now()).compare(order)
+
 @app.post('/api/orders/{oid}/actions')
 def change(oid: str, body: Change, authorization: str=Header(default='')):
     with transaction() as db:
@@ -270,12 +315,28 @@ def change(oid: str, body: Change, authorization: str=Header(default='')):
         action=body.action
         require(action in actions(actor,order),'当前账号或订单状态不允许此操作',403)
         stamp=now()
+        if action in ('takeover','resume'):
+            hold=action=='takeover'
+            db.execute('UPDATE orders SET manual_hold=?,version=version+1 WHERE id=?',(hold,oid))
+            log(db,actor['name'],'人工接管' if hold else '恢复调度',order=oid)
+            reconcile(db,actor['name'])
+            return {'id':oid}
+        if action=='assign':
+            plan=Planner(db,stamp).compare(order)
+            if body.policy_version is not None or body.recommended:
+                require(body.policy_version==plan['policy']['version'],'派单模式已更新，请重新选择')
+            if body.recommended:
+                require(body.device==plan['recommended'],'推荐已变化，请核对最新设备排名')
+            item=selection(plan,body.device)
+            assign(db,order,item,actor['name'],'采纳推荐' if body.recommended else '人工选择',stamp)
+            reconcile(db,actor['name'])
+            return {'id':oid}
         detail=''
         device,priority,code,reason=(order[k] for k in ('device','priority','code','reason'))
         stage,label={
             'cancel':('cancelled','客户取消订单'),
             'accept':('preparing','商家接单'),'reject':('rejected','商家拒单'),
-            'ready':('queued','备餐完成'),'assign':('assigned','重新分配' if device else '分配任务'),
+            'ready':('queued','备餐完成'),
             'priority':(order['stage'],'调整优先级'),'load':('transit','配送方接货'),
             'record_load':('transit','调度补录接货'),
             'arrive':('arrived','配送到站'),'handover':('ready','站点确认交接'),
@@ -298,18 +359,6 @@ def change(oid: str, body: Change, authorization: str=Header(default='')):
         if action=='reject':
             reason=detail=body.reason.strip()
             require(reason,'请填写拒单原因',422)
-        if action=='assign':
-            devices,stations=resources(db,stamp)
-            require(any(d['id']==body.device and d['available'] for d in devices),'目标设备无可用运力')
-            station=next(s for s in stations if s['id']==order['station'])
-            require(device or station['load']<station['capacity'],'取餐站容量已满')
-            detail=f'{device or "待分配"} → {body.device}'
-            if device:
-                # Reassignments can share a timestamp, including A -> B -> A without a report from B.
-                db.execute("""INSERT OR IGNORE INTO track_breaks(order_id,after_report)
-                               SELECT order_id,id FROM position_reports WHERE order_id=?
-                               ORDER BY id DESC LIMIT 1""",(oid,))
-            device=body.device
         if action=='priority':
             # A priority edit must not restart the wait for pickup.
             stamp=order['changed']
@@ -317,8 +366,11 @@ def change(oid: str, body: Change, authorization: str=Header(default='')):
             detail=['普通','优先','紧急'][priority]
         if action=='load':
             devices,_=resources(db,stamp)
-            require(any(d['id']==device and d['carrier']==actor['scope'] and d['online']
-                        and d['order_id']==oid for d in devices),'设备离线，请先恢复在线或联系调度改派')
+            current=next(d for d in devices if d['id']==device)
+            require(current['carrier']==actor['scope'] and current['order_id']==oid,'当前配送任务已变化')
+            parcel=db.execute('SELECT grams FROM parcel_weights WHERE product=?',(order['product'],)).fetchone()
+            problem=device_issue(current,parcel and parcel['grams'])
+            require(not problem,problem+'，请更新设备状态或联系调度改派')
         if action=='record_load':
             detail=body.reason.strip()
             require(detail,'请填写接货核实情况及补录原因',422)
@@ -327,7 +379,7 @@ def change(oid: str, body: Change, authorization: str=Header(default='')):
         db.execute("""UPDATE orders SET stage=?,device=?,priority=?,code=?,reason=?,version=version+1,
                     changed=?,pickup_reported=? WHERE id=?""",(stage,device,priority,code,reason,stamp,reported,oid))
         log(db,actor['name'],label,detail,oid)
-        sync(db,actor['name'])
+        reconcile(db,actor['name'])
         return {'id':oid}
 
 MILESTONES = {
@@ -427,19 +479,37 @@ def report(device: str, body: DeviceReport, authorization: str=Header(default=''
         actor=identify(db,authorization,('carrier',))
         row=db.execute('SELECT * FROM devices WHERE id=? AND carrier=?',(device,actor['scope'])).fetchone()
         require(row,'找不到该设备',404)
-        if body.action in ('position','heartbeat'):
+        stamp=now()
+        telemetry=body.action=='telemetry'
+        status=(body.battery,body.max_payload_g,body.charging)
+        if telemetry:
+            require(None not in status and body.latitude is not None and body.longitude is not None,
+                    '请完整填写坐标、电量、最大载荷和充电状态',422)
+        else:
+            require(all(v is None for v in status),'设备状态请使用完整状态上报',422)
+        if body.action in ('position','heartbeat','telemetry'):
             require(not manually_offline(row),'设备已主动下线，请先明确执行设备上线')
         if body.longitude is not None or body.latitude is not None:
-            require(body.action=='position' and body.longitude is not None and body.latitude is not None,
+            require(body.action in ('position','telemetry') and body.longitude is not None and body.latitude is not None,
                     '位置上报须同时填写经度和纬度',422)
             task=db.execute("""SELECT id FROM orders WHERE device=? AND stage IN ('assigned','transit','arrived')""",
                             (device,)).fetchone()
-            require(task and body.order_id==task['id'],'设备关联订单已变化，请刷新后再上报')
-            db.execute('INSERT INTO position_reports(order_id,device,latitude,longitude,at) VALUES(?,?,?,?,?)',
-                       (task['id'],device,body.latitude,body.longitude,now()))
+            require((task and body.order_id==task['id']) or (telemetry and not task and body.order_id is None),
+                    '设备关联订单已变化，请刷新后再上报')
+            if task:
+                db.execute('INSERT INTO position_reports(order_id,device,latitude,longitude,at) VALUES(?,?,?,?,?)',
+                           (task['id'],device,body.latitude,body.longitude,stamp))
+            db.execute("""INSERT INTO device_status(device,latitude,longitude,fix_at) VALUES(?,?,?,?)
+                        ON CONFLICT(device) DO UPDATE SET latitude=excluded.latitude,
+                        longitude=excluded.longitude,fix_at=excluded.fix_at""",(device,body.latitude,body.longitude,stamp))
+            if telemetry:
+                db.execute("""UPDATE device_status SET battery=?,max_payload_g=?,charging=?,telemetry_at=?
+                            WHERE device=?""",(*status,stamp,device))
+        if body.action=='offline':
+            db.execute('UPDATE device_status SET telemetry_at=NULL WHERE device=?',(device,))
         db.execute('UPDATE devices SET enabled=?, heartbeat=?, position_at=? WHERE id=?',
-                   (int(body.action!='offline'),now(),now() if body.action=='position' else row['position_at'],device))
-        sync(db,actor['name'])
+                   (int(body.action!='offline'),stamp,stamp if body.action in ('position','telemetry') else row['position_at'],device))
+        reconcile(db,actor['name'])
         return {'id':device}
 
 @app.post('/api/incidents/{issue}/notes')

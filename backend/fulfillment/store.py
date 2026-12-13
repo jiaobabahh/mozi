@@ -25,13 +25,22 @@ CREATE TABLE IF NOT EXISTS stations (id TEXT PRIMARY KEY, capacity INTEGER NOT N
 CREATE TABLE IF NOT EXISTS devices (
   id TEXT PRIMARY KEY, carrier TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 0,
   heartbeat INTEGER, position_at INTEGER);
+CREATE TABLE IF NOT EXISTS device_status (
+  device TEXT PRIMARY KEY REFERENCES devices(id), latitude REAL, longitude REAL, fix_at INTEGER,
+  battery INTEGER, max_payload_g INTEGER, charging INTEGER, telemetry_at INTEGER);
+CREATE TABLE IF NOT EXISTS parcel_weights (
+  product TEXT PRIMARY KEY REFERENCES products(id), grams INTEGER NOT NULL CHECK(grams>0));
+CREATE TABLE IF NOT EXISTS dispatch_policy (
+  id INTEGER PRIMARY KEY CHECK(id=1), mode TEXT NOT NULL CHECK(mode IN ('manual','recommend','auto')),
+  version INTEGER NOT NULL);
+INSERT OR IGNORE INTO dispatch_policy VALUES(1,'recommend',1);
 CREATE TABLE IF NOT EXISTS orders (
   id TEXT PRIMARY KEY, customer TEXT NOT NULL REFERENCES actors(name), request_key TEXT NOT NULL,
   product TEXT NOT NULL REFERENCES products(id), store TEXT NOT NULL, amount INTEGER NOT NULL,
   station TEXT NOT NULL REFERENCES stations(id), scheduled INTEGER, stage TEXT NOT NULL,
   device TEXT REFERENCES devices(id), priority INTEGER NOT NULL DEFAULT 0, reason TEXT NOT NULL DEFAULT '',
   code TEXT, version INTEGER NOT NULL DEFAULT 1, created INTEGER NOT NULL, changed INTEGER NOT NULL,
-  pickup_reported INTEGER NOT NULL DEFAULT 0,
+  pickup_reported INTEGER NOT NULL DEFAULT 0, manual_hold INTEGER NOT NULL DEFAULT 0,
   UNIQUE(customer,request_key));
 CREATE INDEX IF NOT EXISTS orders_stage ON orders(stage,device,station);
 CREATE INDEX IF NOT EXISTS orders_daily ON orders(stage,changed);
@@ -90,8 +99,10 @@ def initialize():
         db.executescript(SCHEMA)
         # executescript commits its caller's transaction. Serialize the additive migration.
         db.execute('BEGIN IMMEDIATE')
-        if 'pickup_reported' not in {r['name'] for r in db.execute('PRAGMA table_info(orders)')}:
-            db.execute('ALTER TABLE orders ADD COLUMN pickup_reported INTEGER NOT NULL DEFAULT 0')
+        columns={r['name'] for r in db.execute('PRAGMA table_info(orders)')}
+        for flag in ('pickup_reported','manual_hold'):
+            if flag not in columns:
+                db.execute(f'ALTER TABLE orders ADD COLUMN {flag} INTEGER NOT NULL DEFAULT 0')
 
 def digest(key):
     return hashlib.sha256(key.encode()).hexdigest()
@@ -103,6 +114,8 @@ def seed():
     with transaction() as db:
         db.executemany('INSERT OR IGNORE INTO products VALUES(?,?,?,?)', [
             ('rice','香菇鸡肉饭','禾田厨房',2200), ('noodle','时蔬拌面','南街面馆',1800)])
+        # Trial packed weights. Do not invent values for other items or replace site data.
+        db.executemany('INSERT OR IGNORE INTO parcel_weights VALUES(?,?)',[('rice',500),('noodle',400)])
         db.executemany('INSERT OR IGNORE INTO stations VALUES(?,?)', [('海棠站',2),('南门站',1)])
         db.executemany('INSERT OR IGNORE INTO devices(id,carrier) VALUES(?,?)',
                        [('D-01','东区配送'),('D-02','西区配送')])

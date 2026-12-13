@@ -8,6 +8,7 @@ STAGES = {
     'transit':'配送中','arrived':'已到站，等待站点交接','ready':'可以取餐啦',
     'collected':'已取餐','rejected':'商家已拒单','cancelled':'已取消订单'}
 ISSUES = {
+    'equipment':'设备状态不适合接货',
     'accept':'长时间未接单','fleet':'无可用运力','capacity':'站点容量已满',
     'offline':'设备离线','position':'位置长时间未更新','handover':'到站后交接超时',
     'load':'接货超时','pickup':'取餐核验超时','refund':'退款申请','complaint':'订单申诉'}
@@ -15,6 +16,7 @@ SUPPORT_KINDS = ('refund','complaint')
 ROLES = {'customer':'客户','merchant':'商家','carrier':'配送方','station':'取餐站',
          'dispatch':'调度','observer':'运维'}
 FRESH = 300
+MIN_BATTERY = 20  # Local dispatch demo policy, not a flight range estimate.
 PICKUP_TIMEOUT = 1800
 ACTIVE = ('assigned','transit','arrived')
 
@@ -29,16 +31,38 @@ def manually_offline(row):
     # A new device has never reported. An explicit offline report records a heartbeat.
     return not row['enabled'] and row['heartbeat'] is not None
 
+def power_block(device):
+    if device['charging']:
+        return '正在充电'
+    if device['battery'] is not None and device['battery']<MIN_BATTERY:
+        return f'电量低于 {MIN_BATTERY}%'
+    return ''
+
+def device_issue(device,weight):
+    if not device['online']:
+        return '设备离线'
+    if device['blocked']:
+        return device['blocked']
+    if weight and device['max_payload_g'] is not None and device['max_payload_g']<weight:
+        return '最大载荷不足'
+    return ''
+
 def resources(db, stamp):
     busy = {r['device']:r['id'] for r in db.execute(
         "SELECT device,id FROM orders WHERE stage IN ('assigned','transit','arrived')")}
     devices = []
-    for row in db.execute('SELECT * FROM devices ORDER BY id'):
+    for row in db.execute("""SELECT d.*,s.latitude,s.longitude,s.fix_at,s.battery,
+            s.max_payload_g,s.charging,s.telemetry_at
+            FROM devices d LEFT JOIN device_status s ON s.device=d.id ORDER BY d.id"""):
         device = dict(row)
+        if device['charging'] is not None:
+            device['charging']=bool(device['charging'])
         device['manually_offline'] = manually_offline(row)
         device['online'] = online(row,stamp)
         device['order_id'] = busy.get(row['id'])
-        device['available'] = device['online'] and not device['order_id']
+        device['blocked'] = power_block(device)
+        device['telemetry_fresh']=bool(device['telemetry_at'] and stamp-device['telemetry_at']<=FRESH)
+        device['available'] = device['online'] and not device['order_id'] and not device['blocked']
         devices.append(device)
     stations = [dict(row) for row in db.execute("""SELECT s.*,count(o.id) AS load FROM stations s
         LEFT JOIN orders o ON o.station=s.id AND o.stage IN ('assigned','transit','arrived','ready')
@@ -58,6 +82,7 @@ def sync(db, actor='系统'):
         if not d['online']:
             current.add(('offline',d['order_id'],d['id']))
     device_map = {d['id']:d for d in devices}
+    weights=dict(db.execute('SELECT product,grams FROM parcel_weights'))
     queued=set()
     for o in db.execute("SELECT * FROM orders WHERE stage IN ('pending','queued','assigned','transit','arrived','ready')"):
         def flag(kind, device=None):
@@ -66,6 +91,10 @@ def sync(db, actor='系统'):
             flag('accept')
         if o['stage']=='assigned' and stamp-o['changed']>=600:
             flag('load')
+        if o['stage']=='assigned':
+            current_device=device_map[o['device']]
+            if current_device['online'] and device_issue(current_device,weights.get(o['product'])):
+                flag('equipment',o['device'])
         if o['stage']=='ready' and stamp-o['changed']>=PICKUP_TIMEOUT:
             flag('pickup')
         if o['stage']=='queued':
@@ -125,11 +154,13 @@ def actions(actor, order):
         return ['undo_collect' if order['pickup_reported'] else 'collect']
     if stage=='ready' and actor['role']=='dispatch' and now()-order['changed']>=PICKUP_TIMEOUT:
         return ['resolve_pickup']
-    if actor['role']=='dispatch' and stage=='assigned' and not online(order,now()):
-        return ['assign','priority','record_load']
+    if actor['role']=='dispatch' and stage in ('queued','assigned'):
+        choices=['assign','priority','resume' if order['manual_hold'] else 'takeover']
+        if stage=='assigned' and not online(order,now()):
+            choices.append('record_load')
+        return choices
     return {
         ('merchant','pending'):['accept','reject'],('merchant','preparing'):['ready'],
-        ('dispatch','queued'):['assign','priority'],('dispatch','assigned'):['assign','priority'],
         ('carrier','assigned'):['load'],('carrier','transit'):['arrive'],
         ('station','arrived'):['handover'],('station','ready'):['verify_pickup'],
     }.get((actor['role'],stage),[])
@@ -166,6 +197,8 @@ def project(actor, o, issues):
     result.update(label=STAGES[stage],hint=hint,reason=o['reason'],actions=actions(actor,o))
     if role=='carrier' and stage=='assigned' and not online(o,now()):
         result.update(actions=[],hint='设备离线，请先恢复在线，已接货请联系调度补录')
+    elif role=='carrier' and stage=='assigned' and ISSUES['equipment'] in issues:
+        result.update(actions=[],hint='当前电量、充电状态或载荷不符合要求，请更新设备状态或联系调度改派')
     if stage=='ready':
         result['pickup_reported']=bool(o['pickup_reported'])
         if role=='customer':
@@ -176,4 +209,8 @@ def project(actor, o, issues):
         result.update(owner=owner, successor=successor)
     if role in ('dispatch','observer','carrier'):
         result.update(device=o['device'],priority=o['priority'])
+    if role in ('dispatch','observer') and stage in ('queued','assigned'):
+        result['manual_hold']=bool(o['manual_hold'])
+        if stage=='queued':
+            result['product']=o['product']
     return result

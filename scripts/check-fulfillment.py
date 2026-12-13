@@ -37,7 +37,7 @@ def main():
     client = ROOT / 'wechat-client'
     # The transport adapter always redirects requests to the isolated listener.
     with tempfile.TemporaryDirectory() as tmp, socket.socket() as sock, patch.dict(
-            os.environ, MOZI_FULFILLMENT_DB=str(Path(tmp)/'orders.sqlite3')), patch(
+            os.environ, MOZI_FULFILLMENT_DB=str(Path(tmp)/'orders.sqlite3'), MOZI_DISPATCH_MAP=''), patch(
             'backend.fulfillment.app.exchange_code',return_value='isolated-trial-customer'):
         keys = seed()
         sock.bind(('127.0.0.1', 0))

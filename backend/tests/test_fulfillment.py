@@ -15,7 +15,8 @@ class FulfillmentTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.enterContext(patch.dict(os.environ, MOZI_FULFILLMENT_DB=str(Path(tmp.name)/'business.db')))
+        self.enterContext(patch.dict(os.environ, MOZI_FULFILLMENT_DB=str(Path(tmp.name)/'business.db'),
+                                     MOZI_DISPATCH_MAP=''))
         self.keys = {name:'Bearer '+key for name,key in seed().items()}
         self.counter = 0
 
@@ -41,6 +42,228 @@ class FulfillmentTests(unittest.TestCase):
         self.act('禾田店员',oid,'accept')
         self.act('禾田店员',oid,'ready')
         return oid
+
+    def telemetry(self,device='D-01',**changes):
+        who='东区配送员' if device=='D-01' else '西区配送员'
+        data=dict(action='telemetry',latitude=22.5475,longitude=114.0524,
+                  battery=86,max_payload_g=1000,charging=False)
+        return report(device,DeviceReport(**{**data,**changes}),self.keys[who])
+
+    def test_idle_telemetry_is_private_validated_and_bound_to_the_current_job(self):
+        from backend.fulfillment.app import positions
+        from pydantic import ValidationError
+        carrier=self.keys['东区配送员']
+        key=self.keys['调度员']
+        self.telemetry()
+        d=workspace('dispatch',key)['devices'][0]
+        self.assertEqual((86,1000,False,114.0524),(d['battery'],d['max_payload_g'],d['charging'],d['longitude']))
+        self.assertTrue(d['telemetry_at'] and d['available'])
+        self.assertNotIn('devices',self.view('顾客甲','customer'))
+        self.assertIsNone(self.view('西区配送员','partner')['devices'][0]['battery'])
+        for fields in [dict(battery=101),dict(battery=True),dict(max_payload_g=0),dict(charging='no')]:
+            with self.assertRaises(ValidationError):
+                self.telemetry(**fields)
+        for fields in [dict(action='heartbeat'),dict(latitude=None),dict(charging=None),dict(order_id='stale')]:
+            with self.assertRaises(HTTPException):
+                self.telemetry(**fields)
+        oid=self.queued()
+        self.act('调度员',oid,'assign',device='D-01')
+        with self.assertRaises(HTTPException):
+            self.telemetry()
+        self.assertEqual([],positions(oid,key))
+        self.telemetry(order_id=oid,longitude=114.0625)
+        self.assertEqual([114.0625],[p['longitude'] for p in positions(oid,key)])
+        report('D-01',DeviceReport(action='offline'),carrier)
+        with self.assertRaises(HTTPException):
+            self.telemetry(order_id=oid)
+
+    def test_dispatch_recommendation_ranks_explains_and_skips_incomplete_devices(self):
+        from backend.fulfillment.app import candidates
+        oid=self.queued()
+        self.telemetry()
+        self.telemetry('D-02',longitude=114.085,battery=90)
+        ops=self.keys['调度员']
+        self.assertEqual('recommend',workspace('dispatch',ops)['policy']['mode'])
+        def compare():
+            return candidates(oid,self.keys['运维观察员'])
+        plan=compare()
+        self.assertEqual('queued',self.order(oid)['stage'])
+        self.assertEqual('D-01',plan['recommended'])
+        self.assertEqual(500,plan['weight_g'])
+        first,second=plan['devices']
+        self.assertEqual(0,first['pickup_km'])
+        self.assertGreater(first['score'],second['score'])
+        self.assertIn('电量',first['reason'])
+        self.telemetry(longitude=114.0574,latitude=22.5479,max_payload_g=1500)
+        scored=compare()['devices'][0]
+        self.assertEqual('距离 47.4 · 电量 25.8 · 载荷余量 13.3',scored['reason'])
+        self.assertEqual(86.5,scored['score'])
+        for user in ('东区配送员','顾客甲','禾田店员'):
+            with self.assertRaises(HTTPException):
+                candidates(oid,self.keys[user])
+        for args,reason in [(dict(charging=True),'充电'),(dict(battery=9),'电量'),
+                            (dict(max_payload_g=300),'载荷')]:
+            self.telemetry(**args)
+            result=compare()
+            self.assertEqual('D-02',result['recommended'])
+            self.assertIn(reason,result['devices'][1]['reason'])
+            self.assertFalse(result['devices'][1]['selectable'])
+            with self.assertRaises(HTTPException):
+                self.act('调度员',oid,'assign',device='D-01')
+        with patch.dict(os.environ,MOZI_DISPATCH_MAP='missing-config.json'):
+            self.assertIsNone(compare()['recommended'])
+        with patch('time.time',return_value=now()+310):
+            report('D-02',DeviceReport(action='heartbeat'),self.keys['西区配送员'])
+            later=compare()
+            self.assertIsNone(later['recommended'])
+            stale=next(d for d in later['devices'] if d['id']=='D-02')
+            self.assertIn('过期',stale['reason'])
+
+    def test_policy_permissions_stale_recommendations_and_audit(self):
+        from backend.fulfillment.app import PolicyChange, set_policy, candidates, decisions
+        from backend.fulfillment.store import initialize
+        ops=self.keys['调度员']
+        observer=self.keys['运维观察员']
+        oid=self.queued()
+        self.telemetry()
+        self.telemetry('D-02',battery=65)
+        manual=PolicyChange(mode='manual',version=1)
+        for role in ('运维观察员','禾田店员','东区配送员','顾客甲'):
+            with self.assertRaises(HTTPException):
+                set_policy(manual,self.keys[role])
+        set_policy(manual,ops)
+        initialize()
+        self.assertIsNone(candidates(oid,ops)['recommended'])
+        self.assertEqual({'mode':'manual','version':2},workspace('dispatch',ops)['policy'])
+        with self.assertRaises(HTTPException):
+            set_policy(PolicyChange(mode='auto',version=1),ops)
+        with self.assertRaises(HTTPException):
+            self.act('调度员',oid,'assign',device='D-01',policy_version=1)
+        set_policy(PolicyChange(mode='recommend',version=2),ops)
+        self.assertEqual('D-01',candidates(oid,ops)['recommended'])
+        self.telemetry(battery=42)
+        with self.assertRaises(HTTPException):
+            self.act('调度员',oid,'assign',device='D-01',recommended=True,policy_version=3)
+        self.act('调度员',oid,'assign',device='D-02',recommended=True,policy_version=3)
+        entry=decisions(observer)[0]
+        self.assertEqual(oid,entry['order_id'])
+        self.assertIn('采纳推荐',entry['detail'])
+        self.assertIn('电量',entry['detail'])
+        with self.assertRaises(HTTPException):
+            decisions(self.keys['顾客甲'])
+
+    def test_auto_dispatch_reassigns_only_before_load_and_never_duplicates_a_trip(self):
+        from backend.fulfillment.app import PolicyChange, set_policy, positions, progress
+        ops=self.keys['调度员']
+        set_policy(PolicyChange(mode='auto',version=1),ops)
+        self.telemetry()
+        self.telemetry('D-02',longitude=114.08)
+        oid=self.queued()
+        self.assertEqual('assigned',self.order(oid)['stage'])
+        self.assertEqual(oid,self.view('东区配送员','partner')['devices'][0]['order_id'])
+        self.telemetry(order_id=oid,battery=8)
+        self.assertEqual(oid,self.view('西区配送员','partner')['devices'][0]['order_id'])
+        self.assertEqual({},workspace('dispatch',ops,compact=True)['tracks'])
+        self.assertEqual(1,len(positions(oid,ops)))
+        self.assertEqual('已调整配送安排',progress(oid,self.keys['顾客甲'])['milestones'][-1]['label'])
+        with self.assertRaises(HTTPException):
+            self.act('东区配送员',oid,'load')
+        self.act('西区配送员',oid,'load')
+        self.telemetry()
+        report('D-02',DeviceReport(action='offline'),self.keys['西区配送员'])
+        sweep()
+        active=workspace('dispatch',ops,compact=True)
+        self.assertEqual('transit',self.order(oid)['stage'])
+        self.assertEqual('D-02',active['orders'][0]['device'])
+        events=[e for e in history(oid,ops) if e['action'] in ('分配任务','重新分配')]
+        self.assertEqual(2,len(events))
+        self.assertIn('电量',events[1]['detail'])
+        self.assertEqual('系统',events[1]['actor'])
+
+    def test_takeover_blocks_automatic_actions_until_release_and_recovers_from_offline(self):
+        from backend.fulfillment.app import PolicyChange, set_policy
+        ops=self.keys['调度员']
+        self.telemetry()
+        oid=self.queued()
+        first=self.order(oid)['version']
+        with self.assertRaises(HTTPException):
+            self.act('运维观察员',oid,'takeover')
+        self.act('调度员',oid,'takeover')
+        set_policy(PolicyChange(mode='auto',version=1),ops)
+        sweep()
+        self.assertEqual('queued',self.order(oid)['stage'])
+        self.assertNotIn('manual_hold',self.order(oid))
+        self.assertTrue(workspace('dispatch',ops)['orders'][0]['manual_hold'])
+        with self.assertRaises(HTTPException):
+            change(oid,Change(action='resume',version=first),ops)
+        self.act('调度员',oid,'resume')
+        self.assertEqual('assigned',self.order(oid)['stage'])
+        self.act('调度员',oid,'takeover')
+        self.telemetry('D-02')
+        report('D-01',DeviceReport(action='offline'),self.keys['东区配送员'])
+        self.assertEqual('D-01',workspace('dispatch',ops)['orders'][0]['device'])
+        self.act('调度员',oid,'resume')
+        self.assertEqual('D-02',workspace('dispatch',ops)['orders'][0]['device'])
+        self.act('西区配送员',oid,'load')
+        with self.assertRaises(HTTPException):
+            self.act('调度员',oid,'takeover')
+
+    def test_auto_serializes_last_slot_priorities_and_rechecks_waiting_work(self):
+        from backend.fulfillment.app import PolicyChange, set_policy
+        ops=self.keys['调度员']
+        orders=[]
+        for _ in range(2):
+            self.counter+=1
+            oid=purchase(Purchase(product='rice',station='南门站',request_key=f'single-slot-{self.counter}'),
+                         self.keys['顾客甲'])['id']
+            self.act('禾田店员',oid,'accept')
+            self.act('禾田店员',oid,'ready')
+            orders.append(oid)
+        a,b=orders
+        self.act('调度员',b,'priority',priority=2)
+        set_policy(PolicyChange(mode='auto',version=1),ops)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            list(pool.map(self.telemetry,['D-01','D-02']))
+        snapshot=workspace('dispatch',ops)
+        self.assertEqual(['queued','assigned'],[self.order(i)['stage'] for i in orders])
+        self.assertEqual(1,next(s['load'] for s in snapshot['stations'] if s['id']=='南门站'))
+        carrier='东区配送员' if snapshot['devices'][0]['order_id']==b else '西区配送员'
+        self.act(carrier,b,'load')
+        self.act(carrier,b,'arrive')
+        self.act('南门站员',b,'handover')
+        self.assertEqual('queued',self.order(a)['stage'])
+        self.act('南门站员',b,'verify_pickup',pickup_code=self.order(b)['pickup_code'])
+        self.assertEqual('assigned',self.order(a)['stage'])
+        self.assertEqual(1,sum(e['action']=='分配任务' for e in history(a,ops)))
+        other=next(d for d in workspace('dispatch',ops)['devices'] if not d['order_id'])
+        self.telemetry(other['id'],charging=True)
+        assigned=next(d for d in workspace('dispatch',ops)['devices'] if d['order_id'])
+        self.telemetry(assigned['id'],order_id=a,charging=True)
+        self.assertTrue(any(i['kind']=='equipment' for i in workspace('dispatch',ops)['incidents']))
+        self.assertNotIn('load',self.view('东区配送员' if assigned['id']=='D-01' else '西区配送员','partner')['orders'][0]['actions'])
+
+    def test_auto_waits_for_fresh_complete_reports_and_exposes_why_to_dispatch_only(self):
+        from backend.fulfillment.app import PolicyChange,set_policy
+        self.online()
+        ops=self.keys['调度员']
+        set_policy(PolicyChange(mode='auto',version=1),ops)
+        oid=self.queued()
+        def preview():
+            return workspace('dispatch',ops,compact=True)['orders'][0]
+        self.assertEqual('queued',preview()['stage'])
+        self.assertIn('设备状态',preview()['dispatch_note'])
+        self.assertNotIn('dispatch_note',self.order(oid))
+        self.telemetry(longitude=115)
+        self.assertIn('试用范围',preview()['dispatch_note'])
+        with patch.dict(os.environ,MOZI_DISPATCH_MAP='missing-site-config'):
+            self.telemetry()
+            self.assertIn('配送点坐标',preview()['dispatch_note'])
+        with patch('time.time',return_value=now()+301):
+            report('D-01',DeviceReport(action='heartbeat'),self.keys['东区配送员'])
+            self.assertIn('过期',preview()['dispatch_note'])
+            self.telemetry()
+            self.assertEqual('assigned',preview()['stage'])
+            self.assertNotIn('dispatch_note',preview())
 
     def test_web_login_routes_roles_and_preserves_workspace_permissions(self):
         for who,portal in [('顾客甲','customer'),('禾田店员','partner'),('东区配送员','partner'),
@@ -363,11 +586,14 @@ class FulfillmentTests(unittest.TestCase):
         before = self.order(oid)
         with transaction() as db:
             db.execute('ALTER TABLE orders DROP COLUMN pickup_reported')
+            db.execute('ALTER TABLE orders DROP COLUMN manual_hold')
         initialize()
         initialize()
         self.assertEqual(before,self.order(oid))
         self.act('禾田店员',oid,'accept')
         self.assertEqual('preparing',self.order(oid)['stage'])
+        self.act('禾田店员',oid,'ready')
+        self.assertFalse(workspace('dispatch',self.keys['调度员'])['orders'][0]['manual_hold'])
 
     def test_local_entry_uses_workspace_project_and_explicit_overrides(self):
         from backend.fulfillment.local import project_path

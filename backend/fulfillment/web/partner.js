@@ -25,9 +25,13 @@ function deviceRow(d, report, labels) {
   info.append(el('h3',d.id+' · '+d.carrier+' · '+(d.online?'在线':'离线')),
     el('small','心跳 '+time(d.heartbeat)+'　位置 '+time(d.position_at)));
   if (d.order_id) info.append(el('p','当前订单 '+d.order_id));
-  const choices=d.online ? ['heartbeat','position','offline'] : d.manually_offline ? ['online'] : ['online','position'];
+  if (d.battery!=null){
+    info.append(el('p','电量 '+d.battery+'% · 最大载荷 '+d.max_payload_g+' g · '+(d.charging?'充电中':'未充电')),
+      el('small','状态 '+time(d.telemetry_at)+(d.telemetry_fresh?'':' · 请重新上报')));
+  }else if(!d.manually_offline)info.append(el('p','上报完整状态后，设备可参与智能推荐。','muted'));
+  const choices=d.online ? ['telemetry','heartbeat','position','offline'] : d.manually_offline ? ['online'] : ['online','telemetry','position'];
   for (const key of choices) {
-    actions.append(button(labels[key],()=>report(d,key),key==='online'));
+    actions.append(button(labels[key],()=>report(d,key),key==='online'||(key==='telemetry'&&d.online)));
   }
   row.append(info,actions);
   return row;
