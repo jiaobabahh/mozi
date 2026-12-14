@@ -4,11 +4,13 @@ from contextlib import closing
 from functools import lru_cache
 from random import Random
 
+from .advisor import advisor, apply_review
+from .dispatching import Planner
 from .geography import EXAMPLE, geography
 from .operations import DAY, midnight, operations
 from .routing import route
 from .store import SCHEMA
-from .workflow import require
+from .workflow import require, sync
 
 STATIONS={**EXAMPLE['stations'],'竹园站':[114.0559,22.5400],'云杉站':[114.0709,22.5542],
           '书城站':[114.0690,22.5278],'科创站':[114.0981,22.5410]}
@@ -22,6 +24,37 @@ def trial_catalog(db,sites,capacity):
         ('rice','鸡肉饭','禾田厨房',2200),('noodle','拌面','南街面馆',1800)])
     db.executemany('INSERT INTO parcel_weights VALUES(?,?)',[('rice',500),('noodle',400)])
     db.executemany('INSERT INTO stations VALUES(?,?)',[(name,capacity) for name in sites])
+
+
+def incident_exercise(stamp,focus):
+    """Run one approval against disposable resources. No access to the caller's database."""
+    stamp-=stamp%60
+    with closing(sqlite3.connect(':memory:')) as db:
+        trial_catalog(db,EXAMPLE['stations'],2)
+        for name,age,power in [('D-01',830,64),('D-02',20,86),('D-03',470,45),('D-04',10,14)]:
+            at=stamp-age
+            db.execute("INSERT INTO devices VALUES(?,'演练配送',1,?,?)",(name,at,at))
+            db.execute('INSERT INTO device_status VALUES(?,?,?,?,?,1000,0,?)',(name,22.5475,114.054,at,power,at))
+        for oid,station,stage,device,age in (
+                ('EX-501','海棠站','assigned','D-01',720),
+                ('EX-502','南门站','transit','D-03',550),
+                ('EX-503','南门站','ready','D-04',450),
+                ('EX-504','南门站','queued',None,680),
+                ('EX-505','海棠站','pending',None,620)):
+            db.execute("""INSERT INTO orders(id,customer,request_key,product,store,amount,station,stage,device,created,changed)
+                VALUES(?,'示例',?,'rice','禾田厨房',2200,?,?,?,?,?)""",
+                (oid,oid,station,stage,device,stamp-age-90,stamp-age))
+        sync(db)
+        db.execute('UPDATE incidents SET opened=?',(stamp-120,))
+        data=advisor(db,None,stamp,focus=focus,example=True)
+        case=data['selected']
+        result=apply_review(db,'演练调度员',dict(case,token='example'),'approve','演练确认',stamp,
+                            Planner(db,stamp,example=True))
+        remaining=db.execute("""SELECT count(*) FROM advisor_signals s JOIN incidents i ON i.id=s.issue
+                                WHERE s.review=? AND i.closed IS NULL""",(result['id'],)).fetchone()[0]
+        device=db.execute('SELECT device FROM orders WHERE id=?',(case['order_id'],)).fetchone()[0]
+        case['preview']=dict(remaining=remaining,device=device,target=result['target'])
+        return data
 
 
 def peak_report(stamp,days,station,page):

@@ -16,6 +16,7 @@ def policy(db):
 class Planner:
     """One resource snapshot per transaction, shared by comparison and assignment."""
     def __init__(self,db,stamp,snapshot=None,*,example=False):
+        self.stamp=stamp
         self.policy=policy(db)
         self.devices,stations=snapshot or resources(db,stamp)
         self.stations={s['id']:s for s in stations}
@@ -138,7 +139,7 @@ def assign(db,order,item,actor,source,stamp):
     begin_leg(db,order['id'],stamp,stamp+item['seconds'] if 'seconds' in item else None)
     score='' if item['score'] is None else f"{item['score']:.1f} 分 · "
     detail=f"{source} · {previous or '待分配'} → {item['id']} · {score}{item['reason']}"
-    log(db,actor,'重新分配' if previous else '分配任务',detail,order['id'])
+    return log(db,actor,'重新分配' if previous else '分配任务',detail,order['id'])
 
 
 def reconcile(db,actor='系统'):

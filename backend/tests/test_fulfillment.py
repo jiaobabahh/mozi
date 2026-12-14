@@ -669,6 +669,244 @@ class FulfillmentTests(unittest.TestCase):
             commit_batch(BatchCommit(token='0'*64),self.keys['调度员'])
         self.assertEqual(2,self.coordination()['total'])
 
+    def advisor(self,who='调度员',**fields):
+        return workspace('dispatch',self.keys[who],screen='advisor',compact=True,**fields)['advisor']
+
+    def review(self,case,decision='approve',reason='已联系原配送方，确认未接货',who='调度员'):
+        from backend.fulfillment.app import Review,review_advice
+        body=Review(issue=case['id'],token=case['token'],decision=decision,reason=reason)
+        return review_advice(body,self.keys[who])
+
+    def test_advisor_review_revalidates_and_retries_return_the_same_receipt(self):
+        from backend.fulfillment.app import progress
+        oid=self.interrupted_pickup()
+        case=self.advisor()['selected']
+        for who in ('运维观察员','顾客甲','东区配送员'):
+            with self.assertRaises(HTTPException) as denied:
+                self.review(case,who=who)
+            self.assertEqual(403,denied.exception.status_code)
+        self.telemetry('D-02',battery=12)
+        with self.assertRaises(HTTPException) as stale:
+            self.review(case)
+        self.assertEqual(409,stale.exception.status_code)
+        self.assertEqual('follow',self.advisor()['selected']['action'])
+        self.telemetry('D-02',battery=79)
+        updated=self.advisor()['selected']
+        with self.assertRaises(HTTPException):
+            self.review(updated,reason='  ')
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            receipts=list(pool.map(self.review,[updated,updated]))
+        self.assertEqual(receipts[0],receipts[1])
+        self.assertEqual('D-02',receipts[0]['target'])
+        with self.assertRaises(HTTPException):
+            self.review(updated,decision='decline')
+        self.assertEqual(oid,self.view('西区配送员','partner')['devices'][0]['order_id'])
+        self.assertEqual(1,sum(e['action']=='重新分配' for e in history(oid,self.keys['调度员'])))
+        for item in case['issues']:
+            record=incident_history(item['id'],self.keys['调度员'])
+            self.assertIsNotNone(record['closed'])
+            self.assertIn('批准处置',[e['action'] for e in record['history']])
+        self.assertNotIn('原配送方',str(progress(oid,self.keys['顾客甲'])))
+
+    def interrupted_pickup(self):
+        self.telemetry()
+        self.telemetry('D-02',battery=82)
+        oid=self.queued()
+        self.act('调度员',oid,'assign',device='D-01')
+        with transaction() as db:
+            db.execute('UPDATE orders SET changed=changed-650 WHERE id=?',(oid,))
+        report('D-01',DeviceReport(action='offline'),self.keys['东区配送员'])
+        return oid
+
+    def test_advisor_groups_related_signals_explains_the_replacement_without_acting(self):
+        from backend.fulfillment.store import db_path
+        oid=self.interrupted_pickup()
+        before=db_path().read_bytes()
+        panel=self.advisor()
+        case=panel['selected']
+        self.assertEqual((1,2),(panel['total'],panel['signals']))
+        self.assertEqual({'offline','load'},{s['kind'] for s in case['issues']})
+        self.assertEqual((oid,'D-01','重要'),(case['order_id'],case['device'],case['severity']))
+        self.assertEqual(('reassign','D-02'),(case['action'],case['target']))
+        self.assertTrue(case['seconds'] and case['arrival'] and case['token'])
+        self.assertIn('离线',case['cause'])
+        self.assertIn('载荷',case['choices'][0]['reason'])
+        self.assertIsNone(self.advisor('运维观察员')['selected']['token'])
+        self.assertEqual(before,db_path().read_bytes())
+        for user in ('东区配送员','顾客乙','海棠站员'):
+            with self.assertRaises(HTTPException):
+                self.advisor(user)
+        with self.assertRaises(HTTPException):
+            workspace('customer',self.keys['顾客甲'],screen='advisor')
+
+    def test_advisor_separates_rejection_recovery_and_measured_delivery(self):
+        oid=self.interrupted_pickup()
+        case=self.advisor()['selected']
+        self.review(case,'decline','先等待配送方回电')
+        self.assertEqual(oid,self.view('东区配送员','partner')['devices'][0]['order_id'])
+        refreshed=self.advisor()['selected']
+        self.assertEqual('decline',refreshed['last']['decision'])
+        self.assertNotEqual(case['token'],refreshed['token'])
+        self.review(refreshed)
+        def audit():
+            return self.advisor('运维观察员',archive=True)['report']
+        report=audit()
+        self.assertEqual((2,1,1,0),(report['total'],report['approved'],report['resolved'],report['arrived']))
+        self.assertEqual('decline',report['rows'][1]['decision'])
+        self.assertIsNone(report['rows'][0]['actual'])
+        self.act('西区配送员',oid,'load')
+        with patch('time.time',return_value=now()+120):
+            self.act('西区配送员',oid,'arrive')
+            report=audit()
+        self.assertEqual(1,report['arrived'])
+        self.assertEqual('D-02',report['rows'][0]['target'])
+        self.assertIn(report['rows'][0]['actual'],(120,121))
+        self.assertEqual(case['seconds'],report['rows'][0]['seconds'])
+        self.assertNotIn('token',str(report))
+
+    def test_advisor_exercise_previews_an_approval_in_isolation_and_exposes_no_live_ticket(self):
+        from backend.fulfillment.store import db_path
+        self.interrupted_pickup()
+        before=db_path().read_bytes()
+        demo=self.advisor('运维观察员',scenario='peak')
+        self.assertEqual('peak',demo['scenario'])
+        self.assertGreaterEqual(demo['total'],3)
+        self.assertEqual('紧急',demo['selected']['severity'])
+        self.assertTrue(any(r['title']=='站点容量已满' and r['severity']=='重要' for r in demo['cases']))
+        self.assertTrue(any(r['order_id']=='EX-501' for r in demo['cases']))
+        for row in demo['cases']:
+            case=self.advisor(scenario='peak',focus=row['id'])['selected']
+            self.assertIsNone(case['token'])
+            if case['order_id']=='EX-501':
+                self.assertEqual('reassign',case['action'])
+                self.assertEqual('D-02',case['preview']['target'])
+                self.assertEqual(0,case['preview']['remaining'])
+            elif case['stage']=='transit':
+                self.assertEqual('follow',case['action'])
+                self.assertEqual(case['device'],case['preview']['device'])
+                self.assertEqual(case['count'],case['preview']['remaining'])
+        self.assertEqual(before,db_path().read_bytes())
+        self.assertEqual(0,self.advisor(archive=True)['report']['total'])
+        with self.assertRaises(HTTPException):
+            self.advisor(archive=True,scenario='peak')
+
+    def test_advisor_respects_batch_match_and_does_not_issue_the_rest_of_the_batch(self):
+        light,heavy=self.mixed_queue()
+        row=next(r for r in self.advisor()['cases'] if r['order_id']==light)
+        case=self.advisor(focus=row['id'])['selected']
+        self.assertEqual(('assign','D-02'),(case['action'],case['target']))
+        self.assertIn('400 克',case['rationale'])
+        self.review(case,reason='确认小件使用轻载设备')
+        self.assertEqual('queued',self.order(heavy)['stage'])
+        self.assertEqual(light,self.view('西区配送员','partner')['devices'][0]['order_id'])
+
+    def test_advisor_never_rebinds_a_held_or_loaded_order_and_checks_each_new_note(self):
+        oid=self.interrupted_pickup()
+        old=self.advisor()['selected']
+        self.act('调度员',oid,'takeover')
+        with self.assertRaises(HTTPException):
+            self.review(old)
+        case=self.advisor()['selected']
+        self.assertEqual('follow',case['action'])
+        self.assertIn('人工接管',case['advice'])
+        self.act('调度员',oid,'record_load',reason='人工核实已接货')
+        case=self.advisor()['selected']
+        self.assertEqual(('紧急','follow',None),(case['severity'],case['action'],case['target']))
+        note(case['id'],IssueNote(note='正在联系'),self.keys['调度员'])
+        with self.assertRaises(HTTPException):
+            self.review(case)
+        self.review(self.advisor()['selected'],reason='确认仍在配送，等待位置上报')
+        self.assertIsNone(self.advisor()['selected']['token'])
+        self.assertEqual(oid,self.view('东区配送员','partner')['devices'][0]['order_id'])
+        self.assertEqual(0,self.advisor(archive=True)['report']['resolved'])
+        report('D-01',DeviceReport(action='online'),self.keys['东区配送员'])
+        self.assertEqual(1,self.advisor(archive=True)['report']['resolved'])
+
+    def test_advisor_reopens_review_after_two_minutes_for_unresolved_urgent_cases(self):
+        oid=self.interrupted_pickup()
+        self.act('调度员',oid,'record_load',reason='配送方已取走餐品')
+        stamp=now()
+        with patch('time.time',return_value=stamp):
+            self.review(self.advisor()['selected'],reason='联系配送方核实位置')
+        with patch('time.time',return_value=stamp+119):
+            case=self.advisor()['selected']
+            self.assertIsNone(case['token'])
+            self.assertFalse(case['overdue'])
+            self.assertEqual(stamp+120,case['check_at'])
+        with patch('time.time',return_value=stamp+120):
+            due=self.advisor()
+            self.assertEqual(1,due['overdue'])
+            self.assertTrue(due['selected']['token'])
+            self.review(due['selected'],reason='再次联系配送方，仍需跟进')
+            self.assertEqual(stamp+240,self.advisor()['selected']['check_at'])
+            self.assertEqual(oid,self.view('东区配送员','partner')['devices'][0]['order_id'])
+
+    def test_advisor_excludes_later_reassignments_and_aggregates_the_review_once(self):
+        from backend.fulfillment.app import decisions
+        oid=self.interrupted_pickup()
+        self.review(self.advisor()['selected'])
+        log=decisions(self.keys['运维观察员'])
+        self.assertEqual(1,sum(row['action']=='批准处置' for row in log))
+        self.online()
+        self.telemetry()
+        self.act('调度员',oid,'assign',device='D-01')
+        self.act('调度员',oid,'assign',device='D-02')
+        self.act('西区配送员',oid,'load')
+        self.act('西区配送员',oid,'arrive')
+        review=self.advisor(archive=True)['report']
+        self.assertEqual((1,0),(review['assigned'],review['arrived']))
+        self.assertTrue(review['rows'][0]['diverted'])
+        self.assertIsNone(review['rows'][0]['actual'])
+
+    def test_advisor_assignment_failure_rolls_back_audit_and_all_related_issues(self):
+        import sqlite3
+        oid=self.interrupted_pickup()
+        case=self.advisor()['selected']
+        with transaction() as db:
+            db.execute("""CREATE TRIGGER stop_reassignment BEFORE UPDATE OF device ON orders
+                        BEGIN SELECT RAISE(ABORT,'assignment rejected'); END""")
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.review(case)
+        after=self.advisor()['selected']
+        self.assertEqual(case['token'],after['token'])
+        self.assertEqual(0,self.advisor(archive=True)['report']['total'])
+        self.assertEqual(oid,self.view('东区配送员','partner')['devices'][0]['order_id'])
+        for issue in case['issues']:
+            record=incident_history(issue['id'],self.keys['运维观察员'])
+            self.assertEqual('待处理',record['status'])
+            self.assertNotIn('批准处置',[e['action'] for e in record['history']])
+
+    def test_advisor_explains_an_eta_alert_without_replacing_a_healthy_device(self):
+        self.telemetry()
+        oid=self.queued()
+        self.act('调度员',oid,'assign',device='D-01')
+        due=now()-90
+        with transaction() as db:
+            db.execute('UPDATE order_routes SET due=? WHERE order_id=?',(due,oid))
+        sweep()
+        row=next(r for r in self.advisor()['cases'] if r['order_id']==oid)
+        case=self.advisor(focus=row['id'])['selected']
+        self.assertEqual('follow',case['action'])
+        self.assertEqual(due,case['due'])
+        self.assertGreater(case['estimate'],due+60)
+        self.assertIn('超时',case['advice'])
+
+    def test_advisor_manual_mode_keeps_the_original_binding_and_only_shows_support_count(self):
+        from backend.fulfillment.app import PolicyChange, set_policy,open_support,Support
+        oid=self.interrupted_pickup()
+        original=self.advisor()['selected']
+        set_policy(PolicyChange(version=1,mode='manual'),self.keys['调度员'])
+        with self.assertRaises(HTTPException):
+            self.review(original)
+        self.assertIn('手动模式',self.advisor()['selected']['advice'])
+        open_support(oid,Support(kind='complaint',message='核实配送情况',request_key='complaint-500'),self.keys['顾客甲'])
+        panel=self.advisor()
+        self.assertEqual(1,panel['support'])
+        self.assertNotIn('核实配送情况',str(panel))
+        self.review(panel['selected'],reason='已改用手动处理')
+        self.assertEqual(oid,self.view('东区配送员','partner')['devices'][0]['order_id'])
+        self.assertEqual(1,self.advisor()['support'])
+
     def operations(self,who='调度员',**fields):
         return workspace('dispatch',self.keys[who],screen='operations',compact=True,**fields)['operations']
 

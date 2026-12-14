@@ -2,6 +2,26 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 
+test('调度助手只能复核当前业务建议，断线、切换用户、演练和过期方案不可提交',async()=>{
+  const js=await readFile(new URL('../fulfillment/web/advisor-state.js',import.meta.url),'utf8');
+  const {canReview,outcome}=await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'));
+  const selected={id:3,token:'a'};
+  const model={screen:'advisor',role:'dispatch',advisor:{scenario:'live',selected}};
+  assert.equal(canReview(model,selected,true),true);
+  assert.equal(canReview(model,selected,false),false);
+  assert.equal(canReview({...model,role:'observer'},selected,true),false);
+  assert.equal(canReview({...model,advisor:{scenario:'peak',selected}},selected,true),false);
+  for(const other of [{id:3,token:'b'},{id:5,token:'a'},{id:3,token:null}]){
+    assert.equal(canReview(model,other,true),false);
+  }
+  const row={decision:'approve',action:'reassign',resolved_at:12,actual:null};
+  assert.equal(outcome(row),'等待到站');
+  assert.equal(outcome({...row,actual:0}),'已到站');
+  assert.equal(outcome({...row,diverted:1}),'后续已改派');
+  assert.equal(outcome({...row,decision:'decline'}),'已驳回');
+  assert.equal(outcome({...row,action:'follow'}),'原异常已解除');
+});
+
 test('运力提示优先最早的峰值，积压只计一次，缺少历史不伪造零需求',async()=>{
   const js=await readFile(new URL('../fulfillment/web/operations-data.js',import.meta.url),'utf8');
   const {outlook,rate}=await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'));

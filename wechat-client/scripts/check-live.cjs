@@ -105,6 +105,46 @@ async function checkBatch(){
     assert.ok(!('device' in order||'batch' in order));
     assert.equal((await api(carrier,'workspace/partner')).orders[0].id,ids[index]);
   }
+  await checkAdvisor(ids);
+}
+
+async function checkAdvisor([light,heavy]){
+  const desk='workspace/dispatch?screen=advisor';
+  const finish=async id=>{
+    for(const [who,action] of [['东区配送员','load'],['东区配送员','arrive'],['海棠站员','handover']]){
+      const view=await api(who,'workspace/partner');
+      const row=view.orders.find(o=>o.id===id);
+      await api(who,'orders/'+id+'/actions',{action,version:row.version});
+    }
+  };
+  await finish(heavy);
+  await api('西区配送员','devices/D-02/report',{action:'offline'});
+  const trial=await api('调度员',desk+'&scenario=peak');
+  assert.equal(trial.advisor.selected.token,null);
+  assert.equal(trial.advisor.selected.preview.remaining,2);
+  const observed=await api('运维观察员',desk);
+  assert.equal(observed.advisor.selected.token,null);
+  const row=observed.advisor.cases.find(c=>c.order_id===light);
+  const {selected}= (await api('调度员',desk+'&focus='+row.id)).advisor;
+  assert.equal(selected.target,'D-01');
+  const body={issue:selected.id,token:selected.token,decision:'approve',reason:'原配送方确认尚未接货'};
+  for(const who of ['运维观察员','顾客乙','东区配送员']){
+    const denied=await fetch(origin+'/api/dispatch/review',{method:'POST',body:JSON.stringify(body),
+      headers:{Authorization:'Bearer '+accounts[who],'Content-Type':'application/json'}});
+    assert.equal(denied.status,403);
+  }
+  const receipt=await api('调度员','dispatch/review',body);
+  assert.deepEqual(receipt,await api('调度员','dispatch/review',body));
+  assert.equal((await api('东区配送员','workspace/partner')).devices[0].order_id,light);
+  const progress=await api('顾客乙','orders/'+light+'/progress');
+  assert.ok(!JSON.stringify(progress).includes(body.reason));
+  assert.ok(progress.order.eta.minutes>0);
+  const audit=async()=>(await api('运维观察员',desk+'&archive=true')).advisor.report;
+  assert.equal((await audit()).arrived,0);
+  await finish(light);
+  const report=await audit();
+  assert.deepEqual([report.total,report.approved,report.resolved,report.arrived],[1,1,1,1]);
+  console.log('PASS  异常演练、改派审批、权限与重复提交、顾客信息隔离、到站复盘');
 }
 
 async function checkPortal(){

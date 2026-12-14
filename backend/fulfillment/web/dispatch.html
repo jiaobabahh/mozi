@@ -11,7 +11,8 @@
   <link rel="stylesheet" href="/assets/flight.css">
   <link rel="stylesheet" href="/assets/coordination.css">
   <link rel="stylesheet" href="/assets/operations.css">
-  <script type="module" src="/assets/workspace.js?v=8"></script>
+  <link rel="stylesheet" href="/assets/advisor.css">
+  <script type="module" src="/assets/workspace.js?v=9"></script>
 </head>
 <body data-portal="dispatch">
   <a class="skip-link" href="#main">跳到工作区</a>
@@ -36,7 +37,7 @@
     <div id="workspace" hidden>
       <section id="policy-strip" aria-label="派单策略">
         <strong id="mode-label"></strong><span id="mode-note"></span>
-        <div><button id="simulate-route" hidden>航线推演</button><button id="change-policy" hidden>切换模式</button><button id="show-decisions">决策记录</button></div>
+        <div><button id="advisor-open">决策助手</button><button id="simulate-route" hidden>航线推演</button><button id="change-policy" hidden>切换模式</button><button id="show-decisions">决策记录</button></div>
       </section>
       <section data-screen="overview" aria-label="运行总览">
         <div id="metrics" class="metrics"></div>
@@ -207,6 +208,24 @@
         <section class="panel"><header class="panel-head"><h2>站点负载</h2><span class="muted">占用 / 容量</span></header><div id="stations" class="stations"></div></section>
         <section class="panel space-top"><header class="panel-head"><h2>配送机队</h2><label class="compact-label">设备状态<select id="fleet-filter"><option value="all">全部</option><option value="available">可用</option><option value="busy">占用中</option><option value="offline">离线</option></select></label></header>
           <button id="device-scope" class="scope" hidden></button><div id="devices-table"></div></section>
+      </section>
+      <section data-screen="advisor" id="advisor" hidden aria-label="调度决策助手">
+        <div class="advisor-tools">
+          <div class="ops-toggle" role="group" aria-label="决策助手视图">
+            <button data-advisor="live">实时研判</button><button data-advisor="peak">异常演练</button><button data-advisor="archive">处置复盘</button>
+          </div>
+          <button id="advisor-support" class="text-button" hidden></button>
+          <button id="advisor-issues" class="text-button">异常明细</button>
+        </div>
+        <p id="advisor-source" role="status"></p>
+        <div id="advisor-body">
+          <section class="panel case-list">
+            <header><h2>处置队列</h2><span id="case-totals"></span></header>
+            <div id="case-items"></div><div class="pager" id="case-pages"></div>
+          </section>
+          <section id="case-file" class="panel" aria-label="异常分析和处置建议"></section>
+        </div>
+        <section id="advisor-report" hidden aria-label="近七天处置复盘"></section>
       </section>
       <section data-screen="incidents" class="panel" hidden aria-label="异常处置">
         <div class="filters"><label>异常搜索<input id="issue-query" type="search" placeholder="异常、订单号、设备或负责人"></label>

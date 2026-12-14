@@ -24,8 +24,9 @@ from .charging import charge_sites, change_charge, confirm_charge, energy_snapsh
 from .batch import batch_plan
 from .coordination import coordination,peak_example
 from .operations import operations
-from .trial import peak_report
+from .trial import peak_report, incident_exercise
 from .simulation import compare_strategies
+from .advisor import advisor, review, review_report
 from .dispatching import (MODE_NAMES, Planner, assign, attach_forecasts, begin_leg, latest_fix,
                           policy, reconcile, selection, sync_alerts)
 
@@ -180,6 +181,12 @@ class RouteChoice(Body):
 class BatchCommit(Body):
     token: str = Field(pattern='^[a-f0-9]{64}$')
 
+class Review(Body):
+    issue: int = Field(ge=1,strict=True)
+    token: str = Field(pattern='^[a-f0-9]{64}$')
+    decision: Literal['approve','decline']
+    reason: str = Field(max_length=240)
+
 class Simulation(Body):
     waves: list[StrictInt] = Field(min_length=4,max_length=4)
     devices: int = Field(ge=1,le=12,strict=True)
@@ -231,20 +238,31 @@ async def no_cache(request, call_next):
 
 @app.get('/api/workspace/{portal}')
 def workspace(portal: Literal['customer','partner','dispatch'], authorization: str=Header(default=''),
-              screen: Literal['overview','tasks','resources','incidents','coordination','operations']='overview',
+              screen: Literal['overview','tasks','resources','incidents','coordination','operations','advisor']='overview',
               phase: Literal['all','current','finished','active','backlog','queued','ready','pending','preparing',
                              'out','reserved','arrived','incoming']='all',
               status: Literal['open','closed','all','support','待处理','处理中','等待分配']='open',
               page: int=1, q: str='', oid: str='', store: str='', station: str='', pending_key: str='',
               compact: bool=False,scenario: Literal['live','peak']='live',
-              level: Literal['','紧急','重要','一般','提示']='',days: int=7):
+              level: Literal['','紧急','重要','一般','提示']='',days: int=7,focus: int=0,archive: bool=False):
     require(page>=1,'页码必须为正数',422)
-    require((screen not in ('coordination','operations') or portal=='dispatch') and
-            (scenario=='live' or screen in ('coordination','operations')),'此视图仅适用于调度台',422)
+    require((screen not in ('coordination','operations','advisor') or portal=='dispatch') and
+            (scenario=='live' or screen in ('coordination','operations','advisor')),'此视图仅适用于调度台',422)
     with transaction(write=False) as db:
         actor=identify(db,authorization,PORTALS[portal])
         stamp=now()
         planner=None
+        if screen=='advisor':
+            require(not (archive and scenario=='peak'),'演练不产生业务复盘记录',422)
+            if scenario=='peak':
+                data=incident_exercise(stamp,focus)
+            elif archive:
+                data=dict(scenario='live',report=review_report(db,stamp,page))
+            else:
+                data=advisor(db,actor,stamp,page,focus)
+            return dict(screen=screen,as_of=stamp,name=actor['name'],role=actor['role'],role_label=ROLES[actor['role']],
+                        policy=policy(db),scanner=getattr(app.state,'scanner',None),advisor=data,
+                        open_count=db.execute('SELECT count(*) FROM incidents WHERE closed IS NULL').fetchone()[0])
         if screen=='operations':
             require(days in (1,7,30),'请选择今天、近 7 天或近 30 天',422)
             data=(peak_report(stamp,days,station,page) if scenario=='peak' else operations(db,stamp,days,station,page))
@@ -313,7 +331,8 @@ def incident_history(issue: int, authorization: str=Header(default='')):
         identify(db,authorization,PORTALS['dispatch'])
         row=db.execute(incident_select()+'FROM incidents WHERE id=?',(issue,)).fetchone()
         require(row,'找不到该异常',404)
-        events=db.execute('SELECT actor,action,detail,at FROM events WHERE issue=? ORDER BY id',(issue,))
+        events=db.execute("""SELECT actor,action,detail,at FROM events WHERE issue=? OR
+                          id IN (SELECT review FROM advisor_signals WHERE issue=?) ORDER BY id""",(issue,issue))
         return dict(describe_issue(row),history=[dict(e) for e in events])
 
 @app.post('/api/orders')
@@ -357,8 +376,14 @@ def decisions(authorization: str=Header(default='')):
         identify(db,authorization,PORTALS['dispatch'])
         return [dict(r) for r in db.execute("""SELECT order_id,actor,action,detail,at FROM events
                 WHERE action IN ('派单模式','分配任务','重新分配','人工接管','恢复调度',
-                    '调整模拟航线','预约充电','充电达标','取消充电预约','调整充电位')
+                    '调整模拟航线','预约充电','充电达标','取消充电预约','调整充电位','批准处置','驳回建议')
                 ORDER BY id DESC LIMIT 30""")]
+
+@app.post('/api/dispatch/review')
+def review_advice(body: Review,authorization: str=Header(default='')):
+    with transaction() as db:
+        actor=identify(db,authorization,('dispatch',))
+        return review(db,actor,body,now())
 
 @app.post('/api/dispatch/simulation')
 def simulate(body: Simulation,authorization: str=Header(default='')):

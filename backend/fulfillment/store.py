@@ -86,6 +86,19 @@ CREATE TABLE IF NOT EXISTS note_receipts (
 CREATE TABLE IF NOT EXISTS order_support (
   issue INTEGER PRIMARY KEY REFERENCES incidents(id), order_id TEXT NOT NULL REFERENCES orders(id),
   request_key TEXT NOT NULL, message TEXT NOT NULL, reply TEXT, UNIQUE(order_id,request_key));
+CREATE TABLE IF NOT EXISTS advisor_reviews (
+  id INTEGER PRIMARY KEY REFERENCES events(id), token TEXT NOT NULL UNIQUE, actor TEXT NOT NULL, at INTEGER NOT NULL,
+  subject INTEGER NOT NULL REFERENCES incidents(id), order_id TEXT REFERENCES orders(id),
+  decision TEXT NOT NULL CHECK(decision IN ('approve','decline')), reason TEXT NOT NULL,
+  cause TEXT NOT NULL, action TEXT NOT NULL CHECK(action IN ('assign','reassign','follow')),
+  source TEXT, target TEXT, seconds INTEGER, snapshot TEXT NOT NULL,
+  binding_event INTEGER REFERENCES events(id));
+CREATE INDEX IF NOT EXISTS reviews_time ON advisor_reviews(at);
+CREATE INDEX IF NOT EXISTS reviews_subject ON advisor_reviews(subject,id);
+CREATE TABLE IF NOT EXISTS advisor_signals (
+  review INTEGER NOT NULL REFERENCES advisor_reviews(id), issue INTEGER NOT NULL REFERENCES incidents(id),
+  PRIMARY KEY(review,issue));
+CREATE INDEX IF NOT EXISTS signals_issue ON advisor_signals(issue,review);
 """
 
 def db_path():

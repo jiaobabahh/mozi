@@ -381,7 +381,7 @@ async function track(order) {
 if (key) {
   if(isTrial())$('logout').textContent='切换角色';
   if (portal === 'dispatch') {
-    const {createDispatchDesk} = await import('./dispatch.js?v=8');
+    const {createDispatchDesk} = await import('./dispatch.js?v=9');
     const {batchReview,batchRules}=await import('./coordination.js');
     const review=()=>openDispatchPanel(batchReview(latest.batch,api));
     const rules=()=>openDispatchPanel(batchRules());
@@ -391,7 +391,7 @@ if (key) {
     const charge=(action,id)=>openDispatchPanel(chargePanel(latest,action,id,api));
     $('change-policy').onclick=()=>openDispatchPanel(modePanel(latest.policy,api));
     $('show-decisions').onclick=()=>openDispatchPanel(decisionPanel(api));
-    desk = createDispatchDesk({act:action, history, issueHistory, note, refresh, track, plan, charge,review,rules,api});
+    desk = createDispatchDesk({act:action, history, issueHistory, note, refresh, track, plan, charge,review,rules,api,openPanel:openDispatchPanel});
   } else {
     const {createPartnerDesk}=await import('./partner.js?v=4');
     desk=createPartnerDesk({act:action,labels,report,refresh});

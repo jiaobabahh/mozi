@@ -6,11 +6,12 @@ import {createTrend} from './trend.js';
 import {displayPolicy} from './dispatch-controls.js';
 import {renderBatch} from './coordination.js';
 import {createOperations} from './operations.js';
+import {createAdvisor} from './advisor.js';
 
 const $ = id => document.getElementById(id);
 const views = new Map([
   ['overview', '低空配送调度台'], ['coordination', '协同调度'], ['tasks', '任务调度'],
-  ['resources', '运力与站点'], ['incidents', '异常处置'], ['operations','运营分析与调度仿真']
+  ['resources', '运力与站点'], ['incidents', '异常处置'], ['operations','运营分析与调度仿真'],['advisor','调度决策助手']
 ]);
 const stages = {
   reserved: '已预约', pending: '待商家接单', preparing: '备餐中', queued: '待分配',
@@ -90,7 +91,7 @@ function link(text, handler) {
 }
 
 // Keep filters, pagination, graph selection and form drafts across snapshot polling.
-export function createDispatchDesk({act, history, issueHistory, note, refresh, track, plan, charge, review, rules, api}) {
+export function createDispatchDesk({act, history, issueHistory, note, refresh, track, plan, charge, review, rules, api,openPanel}) {
   let model = null, previousData = '';
   let scenario='live';
   let view = location.hash.slice(1);
@@ -100,10 +101,16 @@ export function createDispatchDesk({act, history, issueHistory, note, refresh, t
   const atlas = createMapPanel({openOrders,track,network,plan,openFleet});
   const trend = createTrend();
   const analytics=createOperations({refresh,track,api});
+  const assistant=createAdvisor({refresh,api,openPanel,openIssues,openOrders,openFleet,issueHistory});
+  function consult(id=0){
+    assistant.reset(id);
+    navigate('advisor');
+  }
 
   function query() {
     const params = new URLSearchParams({screen:view,compact:true});
     if(view==='operations')analytics.query(params);
+    if(view==='advisor')assistant.query(params);
     if(view==='coordination')params.set('scenario',scenario);
     if (view==='tasks') {
       params.set('phase',$('order-filter').value);
@@ -322,6 +329,7 @@ export function createDispatchDesk({act, history, issueHistory, note, refresh, t
       const severity=tag(issue.severity,{'紧急':'danger','重要':'warn','一般':'moving'}[issue.severity]);
       title.prepend(severity);
       title.append(el('span',issue.advice,'cell-sub risk-advice'));
+      if(!['refund','complaint'].includes(issue.kind))actions.append(link('查看研判',()=>consult(issue.id)));
       if(['fleet','capacity','queue_time'].includes(issue.kind))actions.append(link('协同调度',()=>navigate('coordination')));
     }
     tr.append(title, cell(related), cell(issue.owner),
@@ -351,15 +359,16 @@ export function createDispatchDesk({act, history, issueHistory, note, refresh, t
 
   function renderView() {
     $('view-title').textContent = views.get(view);
-    $('policy-strip').hidden=view==='operations'||(view==='coordination'&&model?.batch?.scenario==='peak');
+    $('policy-strip').hidden=['operations','advisor'].includes(view)||(view==='coordination'&&model?.batch?.scenario==='peak');
     if(view!=='operations')analytics.hide();
     $('simulate-route').hidden=view!=='overview';
     for (const node of document.querySelectorAll('nav [data-view]')) {
-      if (node.dataset.view === view) node.setAttribute('aria-current', 'page');
+      if (node.dataset.view === (view==='advisor'?'incidents':view)) node.setAttribute('aria-current', 'page');
       else node.removeAttribute('aria-current');
     }
     for (const panel of document.querySelectorAll('[data-screen]')) panel.hidden = panel.dataset.screen !== view;
-    if (model?.screen===view) ({overview, coordination, operations:()=>analytics.render(model.operations), tasks, resources, incidents})[view]();
+    if (model?.screen===view) ({overview, coordination, operations:()=>analytics.render(model.operations),
+      advisor:()=>assistant.render(model),tasks, resources, incidents})[view]();
     else $('workspace').hidden=true;
   }
 
@@ -378,6 +387,7 @@ export function createDispatchDesk({act, history, issueHistory, note, refresh, t
     refresh();
   });
   $('refresh').onclick = refresh;
+  $('advisor-open').onclick=()=>consult();
   $('live-batch').onclick=()=>switchScenario('live');
   $('peak-batch').onclick=()=>switchScenario('peak');
   $('batch-rules').onclick=rules;
@@ -426,6 +436,7 @@ export function createDispatchDesk({act, history, issueHistory, note, refresh, t
 
   function stale() {
     atlas.stale();
+    if(view==='advisor')assistant.stale();
     $('review-batch').disabled=true;
     previousData='';
     const status = $('sync-state');
