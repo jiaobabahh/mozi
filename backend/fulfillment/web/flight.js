@@ -74,7 +74,7 @@ function previewPlayer(){
 
 export function flightPanel(model,order,api){
   const saved=order?.plan||{goal:'time',closed:''};
-  const writable=order&&model.role==='dispatch';
+  const writable=order&&!order.companion&&model.role==='dispatch';
   let goal=saved.goal,atlas,group,result,current,reloadKey='',request=0,changed=false;
   const filters=el('div',null,'flight-filters'),frame=el('div',null,'atlas flight-map');
   const map=el('div',null,'street-map'),options=el('div',null,'flight-options');
@@ -106,6 +106,7 @@ export function flightPanel(model,order,api){
   closure.value=saved.closed;
   const hint=el('small',order?'模拟路线仅用于到站预估与运力匹配。全自动模式下，接货前可能因余电不足改派。':
     '按里程模拟时间与电量变化，可拖动进度条。推演不会写入订单。','muted flight-hint');
+  if(order?.companion)hint.textContent='两单合送中，按合计重量试算。合送期间不可单独更改航线。';
   function validate(){
     $('confirm').disabled=!result||changed||(goal===saved.goal&&closure.value===saved.closed);
     $('confirm').textContent='应用到本单';

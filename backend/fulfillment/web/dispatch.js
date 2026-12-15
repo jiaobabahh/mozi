@@ -7,10 +7,11 @@ import {displayPolicy} from './dispatch-controls.js';
 import {renderBatch} from './coordination.js';
 import {createOperations} from './operations.js';
 import {createAdvisor} from './advisor.js';
+import {createFleet} from './fleet.js';
 
 const $ = id => document.getElementById(id);
 const views = new Map([
-  ['overview', '低空配送调度台'], ['coordination', '协同调度'], ['tasks', '任务调度'],
+  ['overview', '低空配送调度台'], ['coordination', '协同调度'], ['tasks', '任务调度'],['fleet','全局运力调度'],
   ['resources', '运力与站点'], ['incidents', '异常处置'], ['operations','运营分析与调度仿真'],['advisor','调度决策助手']
 ]);
 const stages = {
@@ -102,6 +103,11 @@ export function createDispatchDesk({act, history, issueHistory, note, refresh, t
   const trend = createTrend();
   const analytics=createOperations({refresh,track,api});
   const assistant=createAdvisor({refresh,api,openPanel,openIssues,openOrders,openFleet,issueHistory});
+  const fleet=createFleet({refresh,api,openPanel,openOrders,openFleet});
+  function openWave(){
+    fleet.reset(view==='coordination'?scenario:'live');
+    navigate('fleet');
+  }
   function consult(id=0){
     assistant.reset(id);
     navigate('advisor');
@@ -111,6 +117,7 @@ export function createDispatchDesk({act, history, issueHistory, note, refresh, t
     const params = new URLSearchParams({screen:view,compact:true});
     if(view==='operations')analytics.query(params);
     if(view==='advisor')assistant.query(params);
+    if(view==='fleet')fleet.query(params);
     if(view==='coordination')params.set('scenario',scenario);
     if (view==='tasks') {
       params.set('phase',$('order-filter').value);
@@ -243,6 +250,7 @@ export function createDispatchDesk({act, history, issueHistory, note, refresh, t
     const energy=o.flight?.energy;
     if (energy) status.append(el('span','预计到站余电 '+energy.arrival_pct+'%'+(energy.risk?' · 余电预警':''),'cell-sub'+(energy.risk?' attention':'')));
     if (o.manual_hold) status.append(el('span','人工接管中','cell-sub attention'));
+    if (o.companion) status.append(link('合送单 '+o.companion.id,()=>openOrders('all',{field:'id',value:o.companion.id})));
     if (['pending','queued','assigned','arrived','ready'].includes(o.stage)) {
       const age = el('span','','cell-sub age');
       age.dataset.since=o.changed;
@@ -284,13 +292,14 @@ export function createDispatchDesk({act, history, issueHistory, note, refresh, t
 
   function deviceRow(d) {
     const tr = el('tr');
-    const order = d.order_id && model.orders.find(o => o.id === d.order_id);
+    const orders = model.orders.filter(o => d.order_ids?.includes(o.id));
     const task = el('div', null, 'actions');
-    if (order) {
+    for (const order of orders) {
       const orderLink=link(order.id, () => history(order));
       orderLink.classList.add('order-id');
       task.append(orderLink,link('上报轨迹',()=>track(order)));
-    } else task.append(el('span', d.order_id || d.charge_station || '暂无任务', 'muted'));
+    }
+    if (!orders.length) task.append(el('span', d.order_id || d.charge_station || '暂无任务', 'muted'));
     if (!d.order_id&&!d.charge_station&&model.role==='dispatch') task.append(link('安排充电',()=>charge('enqueue',d.id)));
     const alerts = model.incidents.filter(i => !i.closed && i.device === d.id).length;
     const power=d.battery==null?'未报状态':d.battery+'% · '+d.max_payload_g+' g';
@@ -359,15 +368,17 @@ export function createDispatchDesk({act, history, issueHistory, note, refresh, t
 
   function renderView() {
     $('view-title').textContent = views.get(view);
-    $('policy-strip').hidden=['operations','advisor'].includes(view)||(view==='coordination'&&model?.batch?.scenario==='peak');
+    $('policy-strip').hidden=['operations','advisor'].includes(view)||(view==='coordination'&&model?.batch?.scenario==='peak')
+        ||(view==='fleet'&&model?.fleet?.scenario==='peak');
+    $('fleet-shortcut').hidden=view!=='overview';
     if(view!=='operations')analytics.hide();
     $('simulate-route').hidden=view!=='overview';
     for (const node of document.querySelectorAll('nav [data-view]')) {
-      if (node.dataset.view === (view==='advisor'?'incidents':view)) node.setAttribute('aria-current', 'page');
+      if (node.dataset.view === (view==='advisor'?'incidents':view==='fleet'?'coordination':view)) node.setAttribute('aria-current', 'page');
       else node.removeAttribute('aria-current');
     }
     for (const panel of document.querySelectorAll('[data-screen]')) panel.hidden = panel.dataset.screen !== view;
-    if (model?.screen===view) ({overview, coordination, operations:()=>analytics.render(model.operations),
+    if (model?.screen===view) ({overview, coordination, fleet:()=>fleet.render(model), operations:()=>analytics.render(model.operations),
       advisor:()=>assistant.render(model),tasks, resources, incidents})[view]();
     else $('workspace').hidden=true;
   }
@@ -388,6 +399,8 @@ export function createDispatchDesk({act, history, issueHistory, note, refresh, t
   });
   $('refresh').onclick = refresh;
   $('advisor-open').onclick=()=>consult();
+  $('fleet-shortcut').onclick=$('open-fleet').onclick=openWave;
+  $('wave-return').onclick=()=>{scenario=model.fleet.scenario;navigate('coordination')};
   $('live-batch').onclick=()=>switchScenario('live');
   $('peak-batch').onclick=()=>switchScenario('peak');
   $('batch-rules').onclick=rules;
@@ -421,7 +434,7 @@ export function createDispatchDesk({act, history, issueHistory, note, refresh, t
     $('issue-count').hidden = !count;
     $('workspace').hidden = false;
     const signature = JSON.stringify({...next, as_of:0, scanner:null, tracks:null, query:String(query())});
-    if (signature !== previousData) {
+    if (signature !== previousData || (view==='fleet'&&fleet.pending())) {
       renderView();
       previousData = signature;
     }else if(view==='overview')atlas.render(next);
@@ -437,6 +450,7 @@ export function createDispatchDesk({act, history, issueHistory, note, refresh, t
   function stale() {
     atlas.stale();
     if(view==='advisor')assistant.stale();
+    if(view==='fleet')fleet.stale();
     $('review-batch').disabled=true;
     previousData='';
     const status = $('sync-state');

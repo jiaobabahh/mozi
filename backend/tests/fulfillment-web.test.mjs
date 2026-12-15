@@ -2,6 +2,41 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 
+test('地图按设备报告运力数量，合送订单都可追踪',async()=>{
+  const js=await readFile(new URL('../fulfillment/web/map-data.js',import.meta.url),'utf8');
+  const {activeTrips}=await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'));
+  const orders=[{id:'A',device:'D-01'},{id:'B',device:'D-01'},{id:'C',device:'D-02'}];
+  assert.deepEqual(activeTrips(orders).map(t=>t.ids),[['A','B'],['C']]);
+  assert.deepEqual(activeTrips(orders.slice(1)).map(t=>t.ids),[['B'],['C']]);
+});
+
+test('配送员对同趟两单只需操作一次，跨页和拆单后仍可找到每一份餐品',async()=>{
+  const js=await readFile(new URL('../fulfillment/web/fleet-state.js',import.meta.url),'utf8');
+  const {carrierTickets}=await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'));
+  const a={id:'A',companion:{id:'B'},item:'香菇鸡肉饭',actions:['load']};
+  const b={id:'B',companion:{id:'A'},item:'时蔬饭',actions:['load']};
+  const c={id:'C',actions:['load']};
+  const tickets=carrierTickets([a,c,b]);
+  assert.equal(tickets.length,2);
+  assert.equal(tickets[0].secondItem,'时蔬饭');
+  assert.deepEqual(tickets[1],c);
+  assert.deepEqual(carrierTickets([b]),[b]);
+  assert.equal(carrierTickets([{...a,companion:null},{...b,companion:null}]).length,2);
+});
+
+test('全局调度确认绑定当前角色、实时队列、优化目标和有效快照',async()=>{
+  const js=await readFile(new URL('../fulfillment/web/fleet-state.js',import.meta.url),'utf8');
+  const {canCommit}=await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'));
+  const plan={token:'preview',scenario:'live',objective:'economy'};
+  const model={screen:'fleet',role:'dispatch',policy:{mode:'recommend'},fleet:plan};
+  assert.ok(canCommit(model,plan,true));
+  assert.ok(!canCommit(model,plan,false));
+  for(const fields of [{screen:'tasks'},{role:'observer'},{policy:{mode:'auto'}},
+    ...[{scenario:'peak'},{objective:'speed'},{token:'another'},{token:null}].map(f=>({fleet:{...plan,...f}}))]){
+    assert.ok(!canCommit({...model,...fields},plan,true));
+  }
+});
+
 test('调度助手只能复核当前业务建议，断线、切换用户、演练和过期方案不可提交',async()=>{
   const js=await readFile(new URL('../fulfillment/web/advisor-state.js',import.meta.url),'utf8');
   const {canReview,outcome}=await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'));

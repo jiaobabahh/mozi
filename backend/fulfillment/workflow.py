@@ -51,8 +51,13 @@ def device_issue(device,weight):
     return ''
 
 def resources(db, stamp):
-    busy = {r['device']:r['id'] for r in db.execute(
-        "SELECT device,id FROM orders WHERE stage IN ('assigned','transit','arrived')")}
+    busy = {}
+    weights={}
+    for device,oid,grams in db.execute("""SELECT device,o.id,w.grams FROM orders o
+            LEFT JOIN parcel_weights w ON o.product=w.product
+            WHERE stage IN ('assigned','transit','arrived') ORDER BY o.id"""):
+        busy.setdefault(device,[]).append(oid)
+        weights[oid]=grams
     devices = []
     for row in db.execute("""SELECT d.*,s.latitude,s.longitude,s.fix_at,s.battery,
             s.max_payload_g,s.charging,s.telemetry_at,q.station charge_station,q.admitted
@@ -63,7 +68,11 @@ def resources(db, stamp):
             device['charging']=bool(device['charging'])
         device['manually_offline'] = manually_offline(row)
         device['online'] = online(row,stamp)
-        device['order_id'] = busy.get(row['id'])
+        device['order_ids'] = busy.get(row['id'],[])
+        device['order_id'] = device['order_ids'][0] if device['order_ids'] else None
+        if len(device['order_ids'])>1:
+            parcels=[weights[oid] for oid in device['order_ids']]
+            device['combined_g']=sum(parcels) if all(parcels) else None
         device['blocked'] = power_block(device)
         if device['charge_station']:
             device['blocked'] = '已预约充电位' if device['admitted'] is not None else '充电排队中'
@@ -90,7 +99,8 @@ def sync(db, actor='系统', reserve_risks=(), delays=()):
     current = set()
     for d in devices:
         if not d['online']:
-            current.add(('offline',d['order_id'],d['id']))
+            for oid in d['order_ids'] or [None]:
+                current.add(('offline',oid,d['id']))
     device_map = {d['id']:d for d in devices}
     weights=dict(db.execute('SELECT product,grams FROM parcel_weights'))
     queued=set()
@@ -107,7 +117,9 @@ def sync(db, actor='系统', reserve_risks=(), delays=()):
             flag('load')
         if o['stage']=='assigned':
             current_device=device_map[o['device']]
-            if current_device['online'] and device_issue(current_device,weights.get(o['product'])):
+            grams=current_device.get('combined_g',weights.get(o['product']))
+            if current_device['online'] and (device_issue(current_device,grams)
+                    or ('combined_g' in current_device and (not grams or not current_device['telemetry_fresh']))):
                 flag('equipment',o['device'])
         if o['stage']=='ready' and stamp-o['changed']>=PICKUP_TIMEOUT:
             flag('pickup')
@@ -181,6 +193,15 @@ def actions(actor, order):
         ('station','arrived'):['handover'],('station','ready'):['verify_pickup'],
     }.get((actor['role'],stage),[])
 
+def companions(db):
+    """A shared trip is the pair currently bound to one device before arrival."""
+    pairs={}
+    for row in db.execute("""SELECT a.id parent,b.id,b.version FROM orders a JOIN orders b
+            ON a.device=b.device AND a.stage=b.stage AND a.id<>b.id
+            WHERE a.stage IN ('assigned','transit')"""):
+        pairs[row['parent']]=dict(id=row['id'],version=row['version'])
+    return pairs
+
 def project_orders(db, actor, rows):
     by_order={}
     # Bound the number of SQLite parameters even on an exceptionally busy shift.
@@ -193,7 +214,13 @@ def project_orders(db, actor, rows):
                 continue
             message='资源已恢复，等待分配' if issue['status']=='等待分配' else ISSUES[issue['kind']]
             by_order.setdefault(issue['order_id'],[]).append(message)
-    return [project(actor,o,by_order.get(o['id'],[])) for o in rows]
+    result=[project(actor,o,by_order.get(o['id'],[])) for o in rows]
+    if actor['role'] in ('dispatch','observer','carrier') and any(o['stage'] in ('assigned','transit') for o in rows):
+        shared=companions(db)
+        for item in result:
+            if item['id'] in shared:
+                item['companion']=shared[item['id']]
+    return result
 
 def project(actor, o, issues):
     stage, role = o['stage'], actor['role']

@@ -12,7 +12,8 @@
   <link rel="stylesheet" href="/assets/coordination.css">
   <link rel="stylesheet" href="/assets/operations.css">
   <link rel="stylesheet" href="/assets/advisor.css">
-  <script type="module" src="/assets/workspace.js?v=9"></script>
+  <link rel="stylesheet" href="/assets/fleet.css">
+  <script type="module" src="/assets/workspace.js?v=10"></script>
 </head>
 <body data-portal="dispatch">
   <a class="skip-link" href="#main">跳到工作区</a>
@@ -37,7 +38,7 @@
     <div id="workspace" hidden>
       <section id="policy-strip" aria-label="派单策略">
         <strong id="mode-label"></strong><span id="mode-note"></span>
-        <div><button id="advisor-open">决策助手</button><button id="simulate-route" hidden>航线推演</button><button id="change-policy" hidden>切换模式</button><button id="show-decisions">决策记录</button></div>
+        <div><button id="fleet-shortcut">全局运力</button><button id="advisor-open">决策助手</button><button id="simulate-route" hidden>航线推演</button><button id="change-policy" hidden>切换模式</button><button id="show-decisions">决策记录</button></div>
       </section>
       <section data-screen="overview" aria-label="运行总览">
         <div id="metrics" class="metrics"></div>
@@ -106,6 +107,7 @@
             <button id="peak-batch" aria-pressed="false">午高峰试算</button>
           </div>
           <span id="batch-source"></span>
+          <button class="primary" id="open-fleet">全局运力调度</button>
           <button class="text-button" id="batch-rules">查看计算规则</button>
         </div>
         <div class="batch-layout">
@@ -135,6 +137,40 @@
             </section>
           </div>
         </div>
+      </section>
+      <section data-screen="fleet" id="fleet-wave" hidden aria-label="全局运力调度">
+        <div class="batch-toolbar">
+          <div class="batch-switch" role="group" aria-label="运力数据来源">
+            <button data-wave-source="live">实时方案</button><button data-wave-source="peak">午高峰演练</button>
+          </div>
+          <span id="wave-source" role="status"></span>
+          <button class="text-button" id="wave-rules">计算规则</button>
+          <button id="wave-return">返回批量匹配</button>
+        </div>
+        <div class="wave-board">
+          <section aria-label="配送排程" class="wave-chart">
+            <header class="wave-head">
+              <div><h2 id="wave-title"></h2><p id="wave-compare"></p></div>
+              <div class="wave-goals" role="group" aria-label="优化目标">
+                <button data-goal="economy">节能优先</button><button data-goal="speed">时效优先</button>
+              </div>
+            </header>
+            <div id="wave-timeline"></div>
+          </section>
+          <aside aria-label="选中任务" id="wave-detail"></aside>
+          <footer id="wave-action"><p id="wave-note"></p><button id="wave-review" class="primary" hidden>复核整批方案</button></footer>
+        </div>
+        <div class="wave-secondary">
+          <section class="panel">
+            <header class="panel-head"><h2>站点支援与取餐位</h2><span class="muted" id="wave-count"></span></header>
+            <div id="wave-sites"></div>
+          </section>
+          <section class="panel">
+            <header class="panel-head"><h2>充电安排</h2><span class="muted" id="wave-target"></span></header>
+            <div id="wave-charges"></div>
+          </section>
+        </div>
+        <div id="wave-idle"></div>
       </section>
       <section data-screen="operations" id="operations" hidden aria-label="运营分析与调度仿真">
         <div id="ops-report">

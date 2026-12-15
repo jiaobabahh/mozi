@@ -99,6 +99,13 @@ CREATE TABLE IF NOT EXISTS advisor_signals (
   review INTEGER NOT NULL REFERENCES advisor_reviews(id), issue INTEGER NOT NULL REFERENCES incidents(id),
   PRIMARY KEY(review,issue));
 CREATE INDEX IF NOT EXISTS signals_issue ON advisor_signals(issue,review);
+CREATE TABLE IF NOT EXISTS fleet_receipts (
+  id INTEGER PRIMARY KEY REFERENCES events(id), token TEXT NOT NULL UNIQUE,
+  actor TEXT NOT NULL, objective TEXT NOT NULL, served INTEGER NOT NULL,
+  runs INTEGER NOT NULL, charges INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS shared_loads (
+  order_id TEXT PRIMARY KEY REFERENCES orders(id), companion TEXT NOT NULL UNIQUE REFERENCES orders(id),
+  CHECK(order_id<>companion));
 """
 
 def db_path():

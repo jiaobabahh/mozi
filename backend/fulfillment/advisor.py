@@ -61,6 +61,9 @@ def analysis(db,case,planner):
         evidence.append(['订单阶段',STAGES[stage]+(' · 人工接管' if order['manual_hold'] else '')])
         evidence.append([order['station'],f"取餐位已占 {station['load']} / {station['capacity']}"])
     if original:
+        if 'combined_g' in original:
+            evidence.append(['同趟合送','、'.join(original['order_ids'])+' · '+
+                             (f"共 {original['combined_g']} 克" if original['combined_g'] else '总重待核对')])
         state='在线' if original['online'] else ('主动下线' if original['manually_offline'] else
               '心跳已过期' if original['heartbeat'] else '尚未上报心跳')
         if original['blocked']:
@@ -128,6 +131,8 @@ def analysis(db,case,planner):
                 proposal=next(d for d in options if d['id']==target)
                 action='reassign' if device else 'assign'
                 advice=('接货前改派至 ' if device else '按协同匹配结果分配至 ')+target
+                if original and 'combined_g' in original:
+                    advice+='，另一单保留原设备，需单独复核'
                 rationale=(f"载荷上限 {proposal['max_payload_g']} 克，可承接 {weight} 克餐品。"+
                            ('在合格替补中综合评分最高，沿用原取餐位。' if device else
                             '综合全队列载荷和站位优先保证可派单量，本次仅分配这笔订单。'))

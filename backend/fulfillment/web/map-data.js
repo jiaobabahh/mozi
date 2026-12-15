@@ -1,3 +1,12 @@
+export function activeTrips(orders){
+  const devices=new Map();
+  for(const order of orders){
+    if(!devices.has(order.device))devices.set(order.device,{order,ids:[]});
+    devices.get(order.device).ids.push(order.id);
+  }
+  return [...devices.values()];
+}
+
 export function mappable(p){
   return Number.isFinite(p?.latitude) && Math.abs(p.latitude)<=85.0511 &&
          Number.isFinite(p.longitude) && Math.abs(p.longitude)<=180;

@@ -7,6 +7,7 @@ from .store import log, now
 from .workflow import FRESH, device_issue, require, resources, sync
 
 MODE_NAMES={'recommend':'智能推荐','manual':'手动派单','auto':'全自动'}
+PAIR_LOADING_SECONDS=30
 
 
 def policy(db):
@@ -32,27 +33,32 @@ class Planner:
             JOIN orders o ON o.id=p.order_id WHERE o.stage IN ('queued','assigned','transit')""")}
         self.fleet={d['id']:d for d in self.devices}
 
-    def planned(self,order,origin=None):
+    def payload(self,order):
+        return self.fleet.get(order['device'],{}).get('combined_g',self.weights.get(order['product']))
+
+    def planned(self,order,origin=None,*,grams=None):
         prefs=self.settings.get(order['id'],{})
         return route(origin or self.points.get(('store',order['store'])),
-                     self.points.get(('station',order['station'])),self.weights.get(order['product']),
+                     self.points.get(('station',order['station'])),grams or self.payload(order),
                      prefs.get('goal','time'),prefs.get('closed',''))
 
     def reserve_issue(self,order,device,at_store=False):
         planned=self.planned(order)
+        if 'combined_g' in device and (not planned or not device['combined_g'] or not device['telemetry_fresh']):
+            return '合送需要完整的航线、重量和最新状态'
         if not planned or not device['telemetry_fresh']:
             return ''
         pickup=0 if at_store else km(device,planned['path'][0])
         budget=energy_budget(device,planned,pickup)
         return reserve_block(budget)
 
-    def compare(self,order):
+    def compare(self,order,*,grams=None):
         station=self.stations[order['station']]
         full=not order['device'] and station['load']>=station['capacity']
         origin=self.points.get(('store',order['store']))
         target=self.points.get(('station',order['station']))
-        weight=self.weights.get(order['product'])
-        planned=self.planned(order)
+        weight=grams or self.weights.get(order['product'])
+        planned=self.planned(order,grams=weight)
         choices=[]
         for d in self.devices:
             item={k:d[k] for k in ('id','carrier','battery','charging','max_payload_g','telemetry_at')}
@@ -184,7 +190,7 @@ def dispatch_pending(db,stamp):
         if not idle:
             break
         old=order['device']
-        problem=(device_issue(fleet[old],planner.weights.get(order['product'])) or
+        problem=(device_issue(fleet[old],planner.payload(order)) or
                  planner.reserve_issue(order,fleet[old]))
         if not problem:
             continue
@@ -195,8 +201,14 @@ def dispatch_pending(db,stamp):
         assign(db,order,choice,'系统','自动改派 · '+problem,stamp)
         # Advance the in-memory snapshot before considering another job in this transaction.
         fleet[choice['id']]['order_id']=order['id']
+        fleet[choice['id']]['order_ids']=[order['id']]
         idle.remove(choice['id'])
         released=fleet[old]
+        released['order_ids'].remove(order['id'])
+        released.pop('combined_g',None)
+        if released['order_ids']:
+            released['order_id']=released['order_ids'][0]
+            continue
         released['order_id']=None
         if released['online'] and released['telemetry_fresh'] and not released['blocked']:
             idle.add(old)
@@ -257,6 +269,8 @@ def attach_forecasts(db,orders,role,stamp,planner=None):
                 else:
                     stale=True
                 flight['seconds']+=120+ceil(pickup*130)
+                if 'combined_g' in device:
+                    flight['seconds']+=PAIR_LOADING_SECONDS
                 flight['km']=round(flight['km']+pickup,3)
             at=observed+flight['seconds']
             due=prefs.get('due') or at

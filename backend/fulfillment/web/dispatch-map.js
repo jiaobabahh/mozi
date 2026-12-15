@@ -1,6 +1,6 @@
 import {el,button,etaText} from './workspace-ui.js?v=2';
 import {createAtlas,drawPath,stampText,droneIcon} from './atlas.js';
-import {continuous,coordinateState,mappable,heading} from './map-data.js';
+import {activeTrips,continuous,coordinateState,mappable,heading} from './map-data.js';
 import {executing} from './dispatch-network.js?v=3';
 
 const $=id=>document.getElementById(id);
@@ -100,7 +100,8 @@ export function createMapPanel({openOrders,track,network,plan,openFleet}){
         if(e&&!disconnected)text.append(el('span','模拟耗电 '+e.cost_pct+'% · 到站余电 '+e.arrival_pct+'%'+(e.risk?' · 余电预警':''),e.risk?'risk':''));
         actions.append(button('比较航线',()=>plan(order)));
       }
-      actions.append(button('轨迹回放',()=>track(order)),button('查看订单',()=>openOrders('all',{field:'id',value:order.id})));
+      actions.append(button('轨迹回放',()=>track(order)));
+      for(const id of job.ids)actions.append(button(job.ids.length>1?id:'查看订单',()=>openOrders('all',{field:'id',value:id})));
     }
     actions.append(button('收起',()=>choose(null)));
     info.append(text,actions);
@@ -127,13 +128,13 @@ export function createMapPanel({openOrders,track,network,plan,openFleet}){
       const {order,last,state}=job;
       if(mappable(last))vehiclePin({...job,state:disconnected?'old':state},!!selected&&selected!==order.id);
       const control=button('',()=>choose(order.id));
-      control.setAttribute('aria-label','定位任务 '+order.device+' '+order.id);
+      control.setAttribute('aria-label','定位任务 '+order.device+' '+job.ids.join('、'));
       control.setAttribute('aria-pressed',String(selected===order.id));
       control.className='trip';
       control.dataset.state=disconnected?'old':state;
       const tag=state==='empty'?'未报坐标':state==='invalid'?'坐标超界':
         disconnected?'同步中断':state==='old'?'位置过期':stampText(last.at);
-      control.append(el('strong',order.device),el('span',stageName[order.stage]),el('time',tag));
+      control.append(el('strong',order.device),el('span',stageName[order.stage]+(job.ids.length>1?' · 两单合送':'')),el('time',tag));
       if(order.eta&&!disconnected)control.append(el('span',etaText(order.eta),order.eta.state==='on_time'?'':'risk'));
       buttons.push(control);
     }
@@ -201,9 +202,9 @@ export function createMapPanel({openOrders,track,network,plan,openFleet}){
     const nextSignature=JSON.stringify([model.geography,active,model.tracks,model.stations,model.routes,model.stores]);
     if(signature===nextSignature)return;
     sites=model.geography.sites;
-    jobs=active.map(order=>{
+    jobs=activeTrips(active).map(({order,ids})=>{
       const points=model.tracks[order.id]||[];
-      return {order,points,last:points.at(-1),state:coordinateState(points,model.as_of)};
+      return {order,ids,points,last:points.at(-1),state:coordinateState(points,model.as_of)};
     });
     if(selected&&!jobs.some(j=>j.order.id===selected)&&!sites.some(s=>pinKey(s)===selected)){
       selected=null;manual=false;lastScope='';

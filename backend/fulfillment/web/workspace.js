@@ -255,6 +255,11 @@ function action(order, act) {
   if (act === 'assign') { openDispatchPanel(assignment(order,api)); return; }
   const body = {version:order.version, action:act};
   const content = [el('strong', order.item+' · '+order.station),el('p', order.id + ' · ' + order.label)];
+  if(order.companion && ['load','record_load','arrive'].includes(act)){
+    body.companion=order.companion;
+    content.push(el('strong','本趟合送 2 单'),el('p',(order.secondItem||'另一份餐品')+' · '+order.companion.id),
+      el('p','请核对两份餐品。本次操作会同时更新两单，站点将逐单交接。'));
+  }
   if (act==='takeover') content.push(el('p','仅暂停本单的自动派单和自动改派。原有设备与站位保留，配送方仍可接货。','detail-line'));
   if (act==='resume') content.push(el('p','本单将重新跟随当前模式。全自动模式下可能立即派单或改派。','detail-line'));
   const instructions = {reject:'向客户说明原因', record_load:'确认已实际接货，填写核实情况和补录原因',
@@ -288,7 +293,8 @@ function action(order, act) {
   });
   syncDialog = model => {
     const current = model.orders.find(o => o.id === order.id);
-    if (current?.version !== order.version || !current.actions.includes(act)) {
+    if (current?.version !== order.version || !current.actions.includes(act)
+        || JSON.stringify(current.companion)!==JSON.stringify(order.companion)) {
       $('confirm').disabled = true;
       $('dialog-error').textContent = '订单已更新，请返回查看最新进度。';
     }
@@ -315,7 +321,7 @@ function report(d,action) {
     charging.add(new Option('请选择',''));
     charging.add(new Option('未充电','no'));charging.add(new Option('充电中','yes'));
     state.append(charging);
-    fields.push(el('small',d.order_id?'位置会同时记录到当前订单 '+d.order_id:'空闲位置用于匹配任务，不写入订单轨迹。'),
+    fields.push(el('small',d.order_id?'位置会同时记录到当前订单 '+d.order_ids.join('、'):'空闲位置用于匹配任务，不写入订单轨迹。'),
       el('small','请按当前状态填写 WGS84 经纬度及设备参数，5 分钟后需重新上报。'),telemetry,state);
     editor('上报设备状态',fields,async()=>{
       const values=Object.fromEntries(Object.entries(controls).map(([key,node])=>[key,node.valueAsNumber]));
@@ -324,7 +330,7 @@ function report(d,action) {
     });
     syncDialog=model=>{
       const current=model.devices.find(row=>row.id===d.id);
-      const changed=!current||current.order_id!==d.order_id||current.manually_offline;
+      const changed=!current||JSON.stringify(current.order_ids)!==JSON.stringify(d.order_ids)||current.manually_offline;
       $('confirm').disabled=changed;
       if(changed)$('dialog-error').textContent='设备或任务已变化，请返回后重新上报。';
     };
@@ -332,7 +338,7 @@ function report(d,action) {
   }
   const inputs=[];
   if (action==='position' && d.order_id) {
-    fields.push(el('small','当前订单 '+d.order_id+'。请填写 WGS84 经纬度，两项均留空只更新时间。','muted'));
+    fields.push(el('small','当前订单 '+d.order_ids.join('、')+'。请填写 WGS84 经纬度，两项均留空只更新时间。','muted'));
     for (const [name,label,max] of [['longitude','经度',180],['latitude','纬度',90]]) {
       const input=el('input'), wrap=el('label',label+'（可选）');
       input.type='number';input.min=-max;input.max=max;input.step='any';input.name=name;
@@ -346,6 +352,13 @@ function report(d,action) {
     await api('devices/'+encodeURIComponent(d.id)+'/report',{...body,...point});
     return d.id+' · '+labels[action]+'成功';
   });
+  if(action==='position')syncDialog=model=>{
+    const current=model.devices.find(item=>item.id===d.id);
+    if(!current||JSON.stringify(current.order_ids)!==JSON.stringify(d.order_ids)){
+      $('confirm').disabled=true;
+      $('dialog-error').textContent='设备关联订单已变化，请返回后重新上报。';
+    }
+  };
 }
 
 async function track(order) {
@@ -381,7 +394,7 @@ async function track(order) {
 if (key) {
   if(isTrial())$('logout').textContent='切换角色';
   if (portal === 'dispatch') {
-    const {createDispatchDesk} = await import('./dispatch.js?v=9');
+    const {createDispatchDesk} = await import('./dispatch.js?v=10');
     const {batchReview,batchRules}=await import('./coordination.js');
     const review=()=>openDispatchPanel(batchReview(latest.batch,api));
     const rules=()=>openDispatchPanel(batchRules());
@@ -393,7 +406,7 @@ if (key) {
     $('show-decisions').onclick=()=>openDispatchPanel(decisionPanel(api));
     desk = createDispatchDesk({act:action, history, issueHistory, note, refresh, track, plan, charge,review,rules,api,openPanel:openDispatchPanel});
   } else {
-    const {createPartnerDesk}=await import('./partner.js?v=4');
+    const {createPartnerDesk}=await import('./partner.js?v=5');
     desk=createPartnerDesk({act:action,labels,report,refresh});
   }
   refresh();

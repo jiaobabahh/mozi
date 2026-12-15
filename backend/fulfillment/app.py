@@ -15,7 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictInt, field_validator
 
 from .store import digest, initialize, log, now, transaction
 from .workflow import (ISSUES, ROLES, SUPPORT_KINDS, actions, device_issue, find_order,
-                       manually_offline, project_orders, require, resources)
+                       companions, manually_offline, project_orders, require, resources)
 from .views import daily_view, describe_issue, dispatch_overview, incident_select, incident_view, order_view
 from .wechat import credentials, exchange_code
 from .geography import geography
@@ -24,9 +24,10 @@ from .charging import charge_sites, change_charge, confirm_charge, energy_snapsh
 from .batch import batch_plan
 from .coordination import coordination,peak_example
 from .operations import operations
-from .trial import peak_report, incident_exercise
+from .trial import peak_report, incident_exercise, fleet_exercise
 from .simulation import compare_strategies
 from .advisor import advisor, review, review_report
+from .fleet import fleet_plan, apply_wave
 from .dispatching import (MODE_NAMES, Planner, assign, attach_forecasts, begin_leg, latest_fix,
                           policy, reconcile, selection, sync_alerts)
 
@@ -158,7 +159,12 @@ class Purchase(Body):
     request_key: str = Field(min_length=8,max_length=100)
     scheduled: int | None = None
 
+class Companion(Body):
+    id: str = Field(min_length=1,max_length=64)
+    version: int = Field(ge=1,strict=True)
+
 class Change(Body):
+    companion: Companion | None = None
     version: int = Field(ge=1)
     policy_version: int | None = Field(default=None,ge=1)
     recommended: bool = Field(default=False,strict=True)
@@ -180,6 +186,9 @@ class RouteChoice(Body):
 
 class BatchCommit(Body):
     token: str = Field(pattern='^[a-f0-9]{64}$')
+
+class FleetCommit(BatchCommit):
+    objective: Literal['economy','speed']
 
 class Review(Body):
     issue: int = Field(ge=1,strict=True)
@@ -238,20 +247,27 @@ async def no_cache(request, call_next):
 
 @app.get('/api/workspace/{portal}')
 def workspace(portal: Literal['customer','partner','dispatch'], authorization: str=Header(default=''),
-              screen: Literal['overview','tasks','resources','incidents','coordination','operations','advisor']='overview',
+              screen: Literal['overview','tasks','resources','incidents','coordination','operations','advisor','fleet']='overview',
               phase: Literal['all','current','finished','active','backlog','queued','ready','pending','preparing',
                              'out','reserved','arrived','incoming']='all',
               status: Literal['open','closed','all','support','待处理','处理中','等待分配']='open',
               page: int=1, q: str='', oid: str='', store: str='', station: str='', pending_key: str='',
               compact: bool=False,scenario: Literal['live','peak']='live',
-              level: Literal['','紧急','重要','一般','提示']='',days: int=7,focus: int=0,archive: bool=False):
+              level: Literal['','紧急','重要','一般','提示']='',days: int=7,focus: int=0,archive: bool=False,
+              objective: Literal['economy','speed']='economy'):
     require(page>=1,'页码必须为正数',422)
-    require((screen not in ('coordination','operations','advisor') or portal=='dispatch') and
-            (scenario=='live' or screen in ('coordination','operations','advisor')),'此视图仅适用于调度台',422)
+    simulation_screen=screen in ('coordination','operations','advisor','fleet')
+    require((not simulation_screen or portal=='dispatch') and
+            (scenario=='live' or simulation_screen),'此视图仅适用于调度台',422)
     with transaction(write=False) as db:
         actor=identify(db,authorization,PORTALS[portal])
         stamp=now()
         planner=None
+        if screen=='fleet':
+            data=fleet_exercise(stamp,objective) if scenario=='peak' else fleet_plan(db,actor,stamp,objective)
+            return dict(screen=screen,as_of=stamp,name=actor['name'],role=actor['role'],role_label=ROLES[actor['role']],
+                        policy=policy(db),scanner=getattr(app.state,'scanner',None),fleet=data,
+                        open_count=db.execute('SELECT count(*) FROM incidents WHERE closed IS NULL').fetchone()[0])
         if screen=='advisor':
             require(not (archive and scenario=='peak'),'演练不产生业务复盘记录',422)
             if scenario=='peak':
@@ -376,7 +392,7 @@ def decisions(authorization: str=Header(default='')):
         identify(db,authorization,PORTALS['dispatch'])
         return [dict(r) for r in db.execute("""SELECT order_id,actor,action,detail,at FROM events
                 WHERE action IN ('派单模式','分配任务','重新分配','人工接管','恢复调度',
-                    '调整模拟航线','预约充电','充电达标','取消充电预约','调整充电位','批准处置','驳回建议')
+                    '调整模拟航线','预约充电','充电达标','取消充电预约','调整充电位','批准处置','驳回建议','全局调度')
                 ORDER BY id DESC LIMIT 30""")]
 
 @app.post('/api/dispatch/review')
@@ -390,6 +406,12 @@ def simulate(body: Simulation,authorization: str=Header(default='')):
     with transaction(write=False) as db:
         identify(db,authorization,PORTALS['dispatch'])
     return compare_strategies(body.waves,body.devices,body.slots)
+
+@app.post('/api/dispatch/fleet')
+def commit_fleet(body: FleetCommit,authorization: str=Header(default='')):
+    with transaction() as db:
+        actor=identify(db,authorization,('dispatch',))
+        return apply_wave(db,actor,body,now())
 
 @app.post('/api/dispatch/batch')
 def commit_batch(body: BatchCommit,authorization: str=Header(default='')):
@@ -427,7 +449,7 @@ def preview_route(store: str='',station: str='',closed: Literal['','direct','exp
             order=find_order(db,actor,oid)
             require(order['stage'] in ('queued','assigned','transit'),'当前订单已结束航线规划')
             store,station=order['store'],order['station']
-            weight=planner.weights.get(order['product'])
+            weight=planner.payload(order)
             if order['stage']=='transit':
                 fix=latest_fix(db,order,planner.settings.get(oid,{}))
         start=fix or planner.points.get(('store',store))
@@ -451,6 +473,7 @@ def choose_route(oid: str,body: RouteChoice,authorization: str=Header(default=''
         order=find_order(db,actor,oid)
         require(order['version']==body.version and order['stage'] in ('queued','assigned','transit'),
                 '订单已更新，请重新预览')
+        require(oid not in companions(db),'合送期间不允许单独调整航线')
         planner=Planner(db,now())
         fix=latest_fix(db,order,planner.settings.get(oid,{})) if order['stage']=='transit' else None
         require(planner.planned(order,fix),'当前点位无法生成模拟航线')
@@ -511,6 +534,14 @@ def change(oid: str, body: Change, authorization: str=Header(default='')):
             'verify_pickup':('collected','站点核验取餐'),
             'resolve_pickup':('collected','调度复核已取餐')}[action]
         reported=order['pickup_reported']
+        sibling=None
+        if action in ('load','record_load','arrive'):
+            expected=companions(db).get(oid)
+            require(expected==(body.companion.model_dump() if body.companion else None),
+                    '合送订单已变化，请重新核对本趟餐品')
+            if expected:
+                sibling=find_order(db,actor,expected['id'])
+                require(action in actions(actor,sibling),'合送任务状态已变化')
         if action in ('collect','undo_collect'):
             reported=int(action=='collect')
             stamp=order['changed']
@@ -532,12 +563,11 @@ def change(oid: str, body: Change, authorization: str=Header(default='')):
             priority=body.priority
             detail=['普通','优先','紧急'][priority]
         if action=='load':
-            devices,_=resources(db,stamp)
-            current=next(d for d in devices if d['id']==device)
-            require(current['carrier']==actor['scope'] and current['order_id']==oid,'当前配送任务已变化')
-            parcel=db.execute('SELECT grams FROM parcel_weights WHERE product=?',(order['product'],)).fetchone()
-            problem=device_issue(current,parcel and parcel['grams'])
-            problem=problem or Planner(db,stamp).reserve_issue(order,current,at_store=True)
+            planner=Planner(db,stamp)
+            current=planner.fleet[device]
+            require(current['carrier']==actor['scope'] and oid in current['order_ids'],'当前配送任务已变化')
+            problem=device_issue(current,planner.payload(order))
+            problem=problem or planner.reserve_issue(order,current,at_store=True)
             require(not problem,problem+'，请更新设备状态或联系调度改派')
         if action=='record_load':
             detail=body.reason.strip()
@@ -546,6 +576,14 @@ def change(oid: str, body: Change, authorization: str=Header(default='')):
             code=secrets.token_hex(3).upper()
         if action in ('load','record_load'):
             begin_leg(db,oid,stamp)
+        if sibling:
+            if action!='arrive':
+                begin_leg(db,sibling['id'],stamp)
+                # Count co-delivery only after actual pickup, never from a proposed pairing.
+                db.executemany('INSERT INTO shared_loads VALUES(?,?)',[(oid,sibling['id']),(sibling['id'],oid)])
+            db.execute('UPDATE orders SET stage=?,version=version+1,changed=? WHERE id=?',
+                       (stage,stamp,sibling['id']))
+            log(db,actor['name'],label,detail,sibling['id'])
         db.execute("""UPDATE orders SET stage=?,device=?,priority=?,code=?,reason=?,version=version+1,
                     changed=?,pickup_reported=? WHERE id=?""",(stage,device,priority,code,reason,stamp,reported,oid))
         log(db,actor['name'],label,detail,oid)
@@ -664,13 +702,13 @@ def report(device: str, body: DeviceReport, authorization: str=Header(default=''
         if body.longitude is not None or body.latitude is not None:
             require(body.action in ('position','telemetry') and body.longitude is not None and body.latitude is not None,
                     '位置上报须同时填写经度和纬度',422)
-            task=db.execute("""SELECT id FROM orders WHERE device=? AND stage IN ('assigned','transit','arrived')""",
-                            (device,)).fetchone()
-            require((task and body.order_id==task['id']) or (telemetry and not task and body.order_id is None),
+            tasks=[r[0] for r in db.execute("""SELECT id FROM orders WHERE device=?
+                     AND stage IN ('assigned','transit','arrived')""",(device,))]
+            require(body.order_id in tasks or (telemetry and not tasks and body.order_id is None),
                     '设备关联订单已变化，请刷新后再上报')
-            if task:
+            for oid in tasks:
                 db.execute('INSERT INTO position_reports(order_id,device,latitude,longitude,at) VALUES(?,?,?,?,?)',
-                           (task['id'],device,body.latitude,body.longitude,stamp))
+                           (oid,device,body.latitude,body.longitude,stamp))
             db.execute("""INSERT INTO device_status(device,latitude,longitude,fix_at) VALUES(?,?,?,?)
                         ON CONFLICT(device) DO UPDATE SET latitude=excluded.latitude,
                         longitude=excluded.longitude,fix_at=excluded.fix_at""",(device,body.latitude,body.longitude,stamp))

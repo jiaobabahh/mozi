@@ -182,7 +182,7 @@ export function createNetwork(openOrders) {
     for (const order of next.orders.filter(executing)) {
       const counts=route(order.store,order.station);
       counts.active++;
-      if (order.device) counts.devices.push(order.device);
+      if (order.device&&!counts.devices.includes(order.device)) counts.devices.push(order.device);
     }
     stage.style.minHeight = Math.max(245, Math.max(origins.length, destinations.length) * 90 + 45) + 'px';
     const counts = origins.length + ' 个发货点 · ' + destinations.length + ' 个取餐站';

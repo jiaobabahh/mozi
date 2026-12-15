@@ -97,7 +97,7 @@ def sequential_matches(rows,free):
     return pairs
 
 
-def batch_plan(db,planner,stamp):
+def batch_plan(db,planner,stamp,*,candidates=None):
     """Compute once for preview, transaction revalidation or automatic assignment."""
     free={key:max(0,s['capacity']-s['load']) for key,s in planner.stations.items()}
     waiting={key:0 for key in free}
@@ -134,8 +134,11 @@ def batch_plan(db,planner,stamp):
         options,reason,count=groups[key]
         # Equivalent orders share all eligible edges. Later copies cannot beat earlier
         # copies, and no group can use more than its station or eligible fleet allows.
-        if count<min(free[station],len(options)):
-            rows.append((order,options))
+        if count<min(free[station],len(options)*(2 if candidates is not None else 1)):
+            if candidates is not None:
+                candidates.append((order,options))
+            if count<len(options):
+                rows.append((order,options))
             groups[key][2]+=1
         if len(preview)<len(planner.devices)+5:
             preview.append(dict(order_id=order['id'],station=station,store=order['store'],reason=reason,

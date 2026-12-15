@@ -83,20 +83,25 @@ def forecast(db,stamp,devices,sites):
 def outcomes(db,where,args,points):
     # Aggregate by lane inputs. Rebuild each distinct modeled delivery leg only once.
     query=f"""WITH lifecycle AS (
-        SELECT o.id,o.store,o.station,o.stage,w.grams,r.goal,r.closed,r.due,
+        SELECT o.id,o.store,o.station,o.stage,r.goal,r.closed,r.due,
+            CASE WHEN pair.order_id IS NULL THEN w.grams ELSE w.grams+other.grams END grams,
+            CASE WHEN pair.order_id IS NULL THEN 1 ELSE 2 END parcels,
             min(e.at) FILTER (WHERE e.action='配送到站') arrived,
             min(e.at) FILTER (WHERE e.action IN ('配送方接货','调度补录接货')) loaded
         FROM orders o INDEXED BY orders_created LEFT JOIN order_routes r ON r.order_id=o.id
         LEFT JOIN parcel_weights w ON w.product=o.product
+        LEFT JOIN shared_loads pair ON pair.order_id=o.id
+        LEFT JOIN orders peer ON peer.id=pair.companion
+        LEFT JOIN parcel_weights other ON other.product=peer.product
         LEFT JOIN events e ON e.order_id=o.id AND e.action IN ('配送到站','配送方接货','调度补录接货')
         WHERE {where} GROUP BY o.id)
-        SELECT store,station,grams,goal,closed,count(*) total,count(arrived) arrivals,
+        SELECT store,station,grams,goal,closed,parcels,count(*) total,count(arrived) arrivals,
             count(*) FILTER (WHERE stage IN ('cancelled','rejected')) cancelled,
             count(*) FILTER (WHERE arrived>=loaded) durations,
             sum(arrived-loaded) FILTER (WHERE arrived>=loaded) seconds,
             count(due) FILTER (WHERE arrived IS NOT NULL) timed,
             count(*) FILTER (WHERE arrived<=due+60) on_time
-        FROM lifecycle GROUP BY store,station,grams,goal,closed"""
+        FROM lifecycle GROUP BY store,station,grams,goal,closed,parcels"""
     stats=dict(orders=0,cancelled=0,arrived=0,durations=0,timed=0,on_time=0,modeled=0)
     duration=energy=0
     for row in db.execute(query,args):
@@ -109,7 +114,7 @@ def outcomes(db,where,args,points):
             leg=route(points.get(('store',row['store'])),points.get(('station',row['station'])),
                       row['grams'],row['goal'],row['closed'])
             if leg:
-                energy+=row['arrivals']*leg['cost_pct']
+                energy+=row['arrivals']*leg['cost_pct']/row['parcels']
                 stats['modeled']+=row['arrivals']
     return dict(stats,seconds=round(duration/stats['durations']) if stats['durations'] else None,
                 energy=round(energy/stats['modeled'],1) if stats['modeled'] else None)

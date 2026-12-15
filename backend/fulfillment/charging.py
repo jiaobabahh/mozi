@@ -2,11 +2,12 @@
 from math import ceil
 
 from ..charging_queue import earliest_charging_start
-from .routing import km
+from .routing import RESERVE, km
 from .store import log
 from .workflow import require
 
 TARGET=80
+LOW_POWER=30
 
 
 def duration(battery):
@@ -69,6 +70,48 @@ def best_station(db,device,points,stamp):
     return min(choices)[2]
 
 
+def plan_charges(snapshot,planner,used):
+    """Schedule idle low-power units together. Existing and newly proposed bookings
+    share each site's windows. An estimate never releases an actual reservation."""
+    stamp=planner.stamp
+    windows={s['id']:[(q['start'],max(stamp+60,q['finish'])) for q in s['queue']]
+             for s in snapshot['sites']}
+    idle=[d for d in planner.devices if d['id'] not in used and not d['order_id']
+          and d['online'] and d['telemetry_fresh'] and not d.get('charge_station')
+          and not d['charging'] and d['battery']<LOW_POWER]
+    proposals=[]
+    for d in sorted(idle,key=lambda d:(d['battery'],d['id'])):
+        choices=[]
+        for site in snapshot['sites']:
+            name=site['id']
+            point=planner.points.get(('station',name))
+            if not point:
+                continue
+            distance=km(d,point)
+            if distance>10 or d['battery']-distance*3<RESERVE:
+                continue
+            ready=stamp+ceil(distance*130)
+            start=earliest_charging_start(ready,duration(d['battery']),windows[name],site['slots'])
+            choices.append((start,ready,name))
+        if not choices:
+            continue
+        start,ready,name=min(choices)
+        finish=start+duration(d['battery'])
+        # The queue admits in request order, even before the device physically plugs in.
+        windows[name].append((start,finish))
+        proposals.append(dict(device=d['id'],battery=d['battery'],station=name,
+                              travel=ready-stamp,wait=start-ready,seconds=finish-stamp))
+    return proposals
+
+
+def enqueue(db,actor,device,station,stamp):
+    db.execute('INSERT INTO charge_requests(device,station,created) VALUES(?,?,?)',
+               (device,station,stamp))
+    log(db,actor,'预约充电',f'{device} · {station}')
+    promote(db,station,stamp)
+    return dict(station=station,version=revision(db))
+
+
 def change_charge(db,actor,body,planner,stamp):
     require(body.version==revision(db),'充电排队情况已更新，请刷新重试')
     station=body.station
@@ -86,9 +129,7 @@ def change_charge(db,actor,body,planner,stamp):
             station=station or best_station(db,d,planner.points,stamp)
             require(db.execute('SELECT 1 FROM charge_sites WHERE station=?',(station,)).fetchone(),
                     '找不到充电站',404)
-            db.execute('INSERT INTO charge_requests(device,station,created) VALUES(?,?,?)',
-                       (body.device,station,stamp))
-            log(db,actor,'预约充电',f'{body.device} · {station}')
+            return enqueue(db,actor,body.device,station,stamp)
         else:
             station=d.get('charge_station')
             require(station and not d['charging'],'请核对预约，充电中的设备需先上报结束充电')

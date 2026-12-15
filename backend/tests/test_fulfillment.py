@@ -669,6 +669,251 @@ class FulfillmentTests(unittest.TestCase):
             commit_batch(BatchCommit(token='0'*64),self.keys['调度员'])
         self.assertEqual(2,self.coordination()['total'])
 
+    def fleet_plan(self,who='调度员',**fields):
+        return workspace('dispatch',self.keys[who],screen='fleet',**fields)['fleet']
+
+    def test_fleet_combines_two_parcels_only_with_payload_energy_and_two_slots(self):
+        orders={self.queued(),self.queued()}
+        self.telemetry(max_payload_g=999)
+        self.assertEqual(1,self.fleet_plan()['served'])
+        self.telemetry(battery=29)
+        self.assertEqual(1,self.fleet_plan()['served'])
+        self.telemetry()
+        plan=self.fleet_plan()
+        self.assertEqual((1,2),(plan['baseline']['served'],plan['served']))
+        trip,=plan['trips']
+        self.assertEqual(('D-01',1000,orders),(trip['device'],trip['grams'],set(trip['orders'])))
+        self.assertIsNotNone(plan['token'])
+        self.assertIsNone(self.fleet_plan('运维观察员')['token'])
+        self.assertEqual(0,self.view('调度员','dispatch')['stations'][1]['load'])
+        with transaction() as db:
+            db.execute("UPDATE stations SET capacity=1 WHERE id='海棠站'")
+        self.assertEqual(1,self.fleet_plan()['served'])
+
+    def confirm_fleet(self,plan,who='调度员',**fields):
+        from backend.fulfillment.app import FleetCommit,commit_fleet
+        payload=dict(token=plan['token'],objective=plan['objective'])
+        return commit_fleet(FleetCommit(**{**payload,**fields}),self.keys[who])
+
+    def test_fleet_commit_recomputes_the_plan_and_reserves_each_parcel_once(self):
+        a,b=self.queued(),self.queued()
+        self.telemetry()
+        plan=self.fleet_plan()
+        with self.assertRaises(HTTPException) as error:
+            self.confirm_fleet(plan,'运维观察员')
+        self.assertEqual(403,error.exception.status_code)
+        self.telemetry(max_payload_g=990)
+        with self.assertRaises(HTTPException):
+            self.confirm_fleet(plan)
+        self.assertEqual('queued',self.order(a)['stage'])
+        self.telemetry()
+        plan=self.fleet_plan()
+        with ThreadPoolExecutor(2) as pool:
+            receipts=list(pool.map(self.confirm_fleet,[plan,plan]))
+        self.assertEqual(receipts[0],receipts[1])
+        self.assertEqual((2,1),(receipts[0]['served'],receipts[0]['runs']))
+        view=self.view('调度员','dispatch')
+        self.assertEqual(2,next(s for s in view['stations'] if s['id']=='海棠站')['load'])
+        self.assertEqual({a,b},set(view['devices'][0]['order_ids']))
+        for oid in a,b:
+            events=history(oid,self.keys['调度员'])
+            self.assertEqual(1,sum(e['action']=='分配任务' for e in events))
+            self.assertEqual('assigned',self.order(oid)['stage'])
+
+    def test_fleet_carrier_confirms_the_pair_but_handover_and_customer_codes_stay_independent(self):
+        from backend.fulfillment.app import positions
+        a=self.queued()
+        b=purchase(Purchase(product='rice',station='海棠站',request_key='other-customer'),self.keys['顾客乙'])['id']
+        def other(who,action):
+            version=self.view('顾客乙','customer')['orders'][0]['version']
+            change(b,Change(version=version,action=action),self.keys[who])
+        other('禾田店员','accept')
+        other('禾田店员','ready')
+        self.telemetry()
+        plan=self.fleet_plan()
+        self.confirm_fleet(plan)
+        self.assertNotIn(b,str(self.view('顾客甲','customer')))
+        self.assertFalse(self.view('西区配送员','partner')['orders'])
+        def assigned(oid):
+            return next(o for o in self.view('东区配送员','partner')['orders'] if o['id']==oid)
+        self.assertEqual(b,assigned(a)['companion']['id'])
+        with self.assertRaises(HTTPException):
+            self.act('东区配送员',a,'load')
+        self.act('东区配送员',a,'load',companion=assigned(a)['companion'])
+        self.assertEqual('transit',assigned(b)['stage'])
+        self.telemetry(order_id=b,longitude=114.065)
+        for oid in a,b:
+            self.assertEqual(114.065,positions(oid,self.keys['调度员'])[0]['longitude'])
+        self.act('东区配送员',a,'arrive',companion=assigned(a)['companion'])
+        self.assertEqual('arrived',assigned(b)['stage'])
+        self.act('海棠站员',a,'handover')
+        self.assertEqual([b],self.view('调度员','dispatch')['devices'][0]['order_ids'])
+        self.assertNotIn('pickup_code',self.view('顾客乙','customer')['orders'][0])
+        other('海棠站员','handover')
+        self.assertTrue(self.view('调度员','dispatch')['devices'][0]['available'])
+        self.act('海棠站员',a,'verify_pickup',pickup_code=self.order(a)['pickup_code'])
+        self.assertEqual('ready',self.view('顾客乙','customer')['orders'][0]['stage'])
+        self.assertEqual(1,next(s for s in self.view('调度员','dispatch')['stations'] if s['id']=='海棠站')['load'])
+
+    def test_fleet_shared_weight_rechecked_at_pickup_and_split_never_releases_busy_device(self):
+        from backend.fulfillment.app import choose_route,RouteChoice,set_policy,PolicyChange,preview_route
+        a,b=self.queued(),self.queued()
+        self.telemetry()
+        plan=self.fleet_plan()
+        self.confirm_fleet(plan)
+        actor=self.keys['调度员']
+        def current():
+            return next(o for o in self.view('调度员','dispatch')['orders'] if o['id']==a)
+        original=current()
+        self.assertEqual(plan['trips'][0]['arrival'],original['flight']['energy']['arrival_pct'])
+        self.assertEqual(1000,preview_route(oid=a,authorization=actor)['weight_g'])
+        with self.assertRaises(HTTPException):
+            choose_route(a,RouteChoice(version=original['version'],goal='energy'),actor)
+        self.telemetry(order_id=b,max_payload_g=910)
+        with self.assertRaises(HTTPException):
+            self.act('东区配送员',a,'load',companion=original['companion'])
+        self.assertEqual({a,b},{i['order_id'] for i in self.view('调度员','dispatch')['incidents']
+                                if i['kind']=='equipment' and not i['closed']})
+        self.telemetry('D-02')
+        self.act('调度员',a,'priority',priority=2)
+        set_policy(PolicyChange(mode='auto',version=1),actor)
+        self.assertEqual('D-02',current()['device'])
+        self.assertNotIn('companion',current())
+        self.assertEqual([b],self.view('调度员','dispatch')['devices'][0]['order_ids'])
+        self.act('东区配送员',b,'load')
+        self.assertEqual('transit',self.order(b)['stage'])
+
+    def test_fleet_dispatch_and_low_battery_reservations_share_a_single_checked_snapshot(self):
+        from backend.fulfillment.app import manage_charge,ChargeChange
+        self.queued()
+        self.telemetry()
+        self.telemetry('D-02',battery=19,longitude=114.087,latitude=22.5335)
+        plan=self.fleet_plan()
+        self.assertEqual(['D-01'],[t['device'] for t in plan['trips']])
+        self.assertEqual([('D-02','南门站')],[(c['device'],c['station']) for c in plan['charges']])
+        actor=self.keys['调度员']
+        manage_charge(ChargeChange(action='capacity',station='南门站',slots=2,version=1),actor)
+        with self.assertRaises(HTTPException):
+            self.confirm_fleet(plan)
+        self.assertEqual(1,self.fleet_plan()['total'])
+        self.assertEqual(1,self.confirm_fleet(self.fleet_plan())['charges'])
+        view=workspace('dispatch',actor,screen='resources')
+        self.assertEqual('南门站',view['devices'][1]['charge_station'])
+        self.assertFalse(view['devices'][1]['available'])
+        self.assertFalse(self.fleet_plan()['charges'])
+
+    def test_fleet_objective_and_nearest_station_describe_real_support_without_changing_destinations(self):
+        a,b=self.queued(),self.queued()
+        for device in ('D-01','D-02'):
+            self.telemetry(device,longitude=114.087,latitude=22.5335)
+        eco=self.fleet_plan()
+        fast=self.fleet_plan(objective='speed')
+        self.assertEqual(1,eco['runs'])
+        self.assertEqual(2,fast['runs'])
+        self.assertLess(eco['energy'],fast['energy'])
+        self.assertLess(fast['seconds'],eco['seconds'])
+        self.assertEqual(1,eco['transfers'])
+        self.assertEqual('南门站',eco['trips'][0]['source'])
+        self.assertEqual('海棠站',eco['trips'][0]['station'])
+        with self.assertRaises(HTTPException):
+            self.confirm_fleet(eco,objective='speed')
+        self.act('调度员',b,'takeover')
+        with self.assertRaises(HTTPException):
+            self.confirm_fleet(eco)
+        latest=self.fleet_plan()
+        self.assertEqual([a],latest['trips'][0]['orders'])
+        self.assertEqual(1,latest['held'])
+
+    def test_fleet_trial_isolated_uses_the_live_solver_and_accounts_for_every_station_and_device(self):
+        sample=self.fleet_plan(scenario='peak')
+        self.assertEqual(('peak',None),(sample['scenario'],sample['token']))
+        self.assertEqual((5,7),(sample['baseline']['served'],sample['served']))
+        self.assertTrue(sample['transfers'])
+        self.assertEqual(2,len(sample['charges']))
+        self.assertEqual(2,len({c['station'] for c in sample['charges']}))
+        self.assertEqual(1,sample['held'])
+        self.assertEqual(1,sum(s['pending'] for s in sample['sites']))
+        devices=[entry['device'] for entry in sample['charges']+sample['trips']]+[d['device'] for d in sample['idle']]
+        self.assertEqual(9,len(set(devices)))
+        self.assertEqual(9,len(devices))
+        for site in sample['sites']:
+            self.assertLessEqual(site['load']+site['proposed'],site['capacity'])
+        self.assertFalse(self.view('顾客甲','customer')['orders'])
+        self.assertEqual(0,self.fleet_plan()['total'])
+        with self.assertRaises(HTTPException):
+            workspace('partner',self.keys['东区配送员'],screen='fleet')
+
+    def test_fleet_history_splits_delivery_energy_only_if_loaded_together(self):
+        a,b=self.queued(),self.queued()
+        self.telemetry()
+        self.confirm_fleet(self.fleet_plan())
+        def peer():
+            return next(o['companion'] for o in self.view('东区配送员','partner')['orders'] if o['id']==a)
+        self.act('东区配送员',a,'load',companion=peer())
+        self.act('东区配送员',a,'arrive',companion=peer())
+        self.act('海棠站员',a,'handover')
+        self.act('海棠站员',b,'handover')
+        stats=self.operations()['summary']
+        self.assertEqual(2,stats['arrived'])
+        self.assertEqual(2,stats['modeled'])
+        # The demo route uses 19.5 percentage points for the two 500 g parcels.
+        self.assertEqual(9.8,stats['energy'])
+
+    def test_fleet_large_queue_keeps_coverage_and_consolidates_compatible_singles(self):
+        stamp=now()
+        with transaction() as db:
+            db.execute("UPDATE stations SET capacity=14 WHERE id='海棠站'")
+            for i in range(14):
+                name=f'F-{i:02}'
+                db.execute("INSERT INTO devices VALUES(?,'东区配送',1,?,?)",(name,stamp,stamp))
+                db.execute('INSERT INTO device_status VALUES(?,22.5475,114.0524,?,82,1000,0,?)',(name,stamp,stamp))
+                db.execute("""INSERT INTO orders(id,customer,request_key,product,store,amount,station,stage,created,changed)
+                          VALUES(?,'顾客甲',?,'rice','禾田厨房',2200,'海棠站','queued',?,?)""",(name,name,stamp,stamp))
+        plan=self.fleet_plan()
+        self.assertFalse(plan['exact'])
+        self.assertEqual((14,14,7),(plan['baseline']['served'],plan['served'],plan['runs']))
+        self.assertEqual(14,len({o for t in plan['trips'] for o in t['orders']}))
+        self.assertEqual(14,self.fleet_plan(objective='speed')['runs'])
+
+    def test_fleet_failed_charge_rolls_back_both_orders_and_receipt_before_retry(self):
+        import sqlite3
+        from backend.fulfillment.app import decisions
+        a,b=self.queued(),self.queued()
+        self.telemetry()
+        self.telemetry('D-02',battery=18,latitude=22.5335,longitude=114.087)
+        plan=self.fleet_plan()
+        with transaction() as db:
+            db.execute("""CREATE TRIGGER stop_trial BEFORE INSERT ON charge_requests
+                        BEGIN SELECT RAISE(ABORT,'simulated failure'); END""")
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.confirm_fleet(plan)
+        self.assertEqual(['queued','queued'],[self.order(o)['stage'] for o in (a,b)])
+        self.assertFalse(any(e['action']=='全局调度' for e in decisions(self.keys['调度员'])))
+        self.assertEqual(plan['token'],self.fleet_plan()['token'])
+        with transaction() as db:
+            db.execute('DROP TRIGGER stop_trial')
+        self.assertEqual(2,self.confirm_fleet(plan)['served'])
+
+    def test_fleet_never_pairs_conflicting_routes_or_charges_unreachable_or_stale_devices(self):
+        from backend.fulfillment.app import choose_route,RouteChoice,set_policy,PolicyChange
+        a=self.queued()
+        self.queued()
+        self.telemetry()
+        self.telemetry('D-02',battery=11)
+        actor=self.keys['调度员']
+        choose_route(a,RouteChoice(version=self.order(a)['version'],goal='energy',closed='direct'),actor)
+        plan=self.fleet_plan()
+        self.assertEqual(1,plan['served'])
+        self.assertFalse(plan['charges'])
+        self.telemetry('D-02',battery=18,latitude=22.5335,longitude=114.087)
+        with transaction() as db:
+            db.execute("UPDATE device_status SET telemetry_at=telemetry_at-301 WHERE device='D-02'")
+        self.assertFalse(self.fleet_plan()['charges'])
+        set_policy(PolicyChange(mode='manual',version=1),actor)
+        self.assertIsNone(self.fleet_plan()['token'])
+        with self.assertRaises(HTTPException):
+            self.confirm_fleet(plan)
+
     def advisor(self,who='调度员',**fields):
         return workspace('dispatch',self.keys[who],screen='advisor',compact=True,**fields)['advisor']
 

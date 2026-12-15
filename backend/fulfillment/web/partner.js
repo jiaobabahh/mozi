@@ -1,4 +1,5 @@
 import {button,el,time,pager,etaText} from './workspace-ui.js?v=2';
+import {carrierTickets} from './fleet-state.js';
 
 const $ = id => document.getElementById(id);
 const titles = {merchant:'门店接单',station:'站点交接',carrier:'配送任务'};
@@ -11,11 +12,15 @@ function orderRow(order, act, labels) {
   details.append(el('h3',order.item),el('p',order.store+' → '+order.station),
     el('small',order.id+'　'+(order.device || '')));
   if (order.scheduled) details.append(el('p','预约 '+time(order.scheduled)));
+  if(order.companion){
+    details.append(el('p','同趟合送　'+(order.secondItem||'另一份餐品')),el('small',order.companion.id));
+    if(order.secondHint&&order.secondHint!==order.hint)details.append(el('p',order.secondHint,'warn'));
+  }
   if (order.eta) details.append(el('p',etaText(order.eta)+' · 模拟预估',order.eta.state==='on_time'?'':'warn'));
   if (order.hint || order.reason) details.append(el('p',order.hint || order.reason,'warn'));
   const actions = el('div',null,'actions');
   for (const key of order.actions) {
-    actions.append(button(labels[key],()=>act(order,key),key!=='reject'));
+    actions.append(button(labels[key]+(order.companion?'（2 单）':''),()=>act(order,key),key!=='reject'));
   }
   row.append(clock,details,actions);
   return row;
@@ -25,7 +30,7 @@ function deviceRow(d, report, labels) {
   const row = el('div',null,'device'), info = el('div'), actions=el('div',null,'actions');
   info.append(el('h3',d.id+' · '+d.carrier+' · '+(d.online?'在线':'离线')),
     el('small','心跳 '+time(d.heartbeat)+'　位置 '+time(d.position_at)));
-  if (d.order_id) info.append(el('p','当前订单 '+d.order_id));
+  if (d.order_id) info.append(el('p','当前订单 '+d.order_ids.join('、')));
   if (d.charge_station) info.append(el('p',d.charge_station+' · '+d.blocked+' · 充电结束后请上报最新状态'));
   if (d.battery!=null){
     info.append(el('p','电量 '+d.battery+'% · 最大载荷 '+d.max_payload_g+' g · '+(d.charging?'充电中':'未充电')),
@@ -94,7 +99,7 @@ export function createPartnerDesk({act,report,labels,refresh}) {
     }
     const active=model.tabs.find(t=>t.id===model.tab);
     const archive=active.id==='finished';
-    const rows=model.orders;
+    const rows=model.role==='carrier'?carrierTickets(model.orders):model.orders;
     reconcile(list,rows,o=>orderRow(o,act,labels),(node,o)=>{
       const minutes=Math.max(0,Math.floor((model.as_of-o.changed)/60));
       const age=node.querySelector('.elapsed');

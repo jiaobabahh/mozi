@@ -138,7 +138,7 @@ export function assignment(order,api){
     const id=++request;
     if(!plan)$('confirm').disabled=true;
     const row=model.orders.find(o=>o.id===order.id);
-    if(row?.version!==order.version||!row.actions.includes('assign')){
+    if(row?.version!==order.version||!row.actions.includes('assign')||row.companion?.id!==order.companion?.id){
       fail('订单已变化，请返回队列查看最新进度。');return;
     }
     try{
@@ -153,6 +153,7 @@ export function assignment(order,api){
       const station=plan.station;
       scope.textContent=order.item+' · '+(plan.weight_g?plan.weight_g+' g':'重量未知')+' · 站位 '+station.load+' / '+station.capacity;
       details.textContent=modes[plan.policy.mode][0]+(order.device?' · 原设备 '+order.device:'')+(order.manual_hold?' · 人工接管中':'');
+      if(order.companion)details.textContent+='。改派将拆分合送，另一单 '+order.companion.id+' 仍由原设备配送。';
       const manual=plan.policy.mode==='manual';
       hint.textContent=manual?'手动模式不计算推荐排名。':
         (plan.demo?'试用点位 · ':'')+'取货距离 50 分、电量 30 分、载荷余量 20 分。距离为直线估算，评分仅用于派单。';

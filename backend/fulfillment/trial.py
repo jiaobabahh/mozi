@@ -6,6 +6,7 @@ from random import Random
 
 from .advisor import advisor, apply_review
 from .dispatching import Planner
+from .fleet import fleet_plan
 from .geography import EXAMPLE, geography
 from .operations import DAY, midnight, operations
 from .routing import route
@@ -24,6 +25,31 @@ def trial_catalog(db,sites,capacity):
         ('rice','鸡肉饭','禾田厨房',2200),('noodle','拌面','南街面馆',1800)])
     db.executemany('INSERT INTO parcel_weights VALUES(?,?)',[('rice',500),('noodle',400)])
     db.executemany('INSERT INTO stations VALUES(?,?)',[(name,capacity) for name in sites])
+
+
+def fleet_exercise(stamp,objective):
+    """A skewed fleet near South Gate, two charging requests and seven free slots."""
+    with closing(sqlite3.connect(':memory:')) as db:
+        trial_catalog(db,EXAMPLE['stations'],4)
+        db.execute("UPDATE stations SET capacity=3 WHERE id='南门站'")
+        db.execute('INSERT INTO charge_sites(station) SELECT id FROM stations')
+        for i,power in enumerate((91,85,75,76,81,18,20,53,67),1):
+            device=f'D-{i:02}'
+            lon,lat=EXAMPLE['stations']['海棠站' if i in (1,8) else '南门站']
+            db.execute("INSERT INTO devices VALUES(?,'演练配送',?,?,?)",(device,int(i!=9),stamp,stamp))
+            db.execute('INSERT INTO device_status VALUES(?,?,?,?,?,?,?,?)',
+                       (device,lat,lon,stamp,power,500 if i==1 else 1200,int(i==8),stamp))
+        db.execute("INSERT INTO charge_requests VALUES(1,'D-08','海棠站',?,?)",(stamp-60,stamp-60))
+        for i in range(9):
+            oid=f'EX-{601+i}'
+            product='rice' if i in (0,1,6,8) else 'noodle'
+            station='海棠站' if i<4 or i==8 else '南门站'
+            at=stamp-600+i*60
+            db.execute("""INSERT INTO orders(id,customer,request_key,product,store,amount,station,stage,
+                        priority,created,changed,manual_hold)
+                        SELECT ?,'示例',?,id,store,price,?,'queued',?,?,?,? FROM products WHERE id=?""",
+                       (oid,oid,station,2 if i==0 else int(i<4),at-120,at,int(i==8),product))
+        return fleet_plan(db,{'name':'演练','role':'observer'},stamp,objective,example=True)
 
 
 def incident_exercise(stamp,focus):

@@ -106,6 +106,54 @@ async function checkBatch(){
     assert.equal((await api(carrier,'workspace/partner')).orders[0].id,ids[index]);
   }
   await checkAdvisor(ids);
+  await checkFleet(ids);
+}
+
+async function checkFleet(previous){
+  const desk='workspace/dispatch?screen=fleet';
+  const plans=async(who='调度员',suffix='')=>(await api(who,desk+suffix)).fleet;
+  for(const id of previous){
+    const {order}=await api('顾客乙','orders/'+id+'/progress');
+    await api('海棠站员','orders/'+id+'/actions',{action:'verify_pickup',version:order.version,pickup_code:order.pickup_code});
+  }
+  const status={action:'telemetry',latitude:22.5335,longitude:114.087,max_payload_g:1100,charging:false};
+  await api('东区配送员','devices/D-01/report',{...status,battery:80});
+  await api('西区配送员','devices/D-02/report',{action:'online'});
+  await api('西区配送员','devices/D-02/report',{...status,battery:18});
+  const pair=[];
+  for(const who of ['顾客甲','顾客乙']){
+    const {id}=await api(who,'orders',{product:'rice',station:'海棠站',request_key:'fleet-trial'});
+    for(const [i,action] of ['accept','ready'].entries()){
+      await api('禾田店员','orders/'+id+'/actions',{action,version:i+1});
+    }
+    pair.push(id);
+  }
+  assert.equal((await plans('调度员','&scenario=peak')).token,null);
+  assert.equal((await plans('运维观察员')).token,null);
+  const plan=await plans();
+  assert.deepEqual([plan.baseline.served,plan.served,plan.runs,plan.transfers,plan.charges.length],[1,2,1,1,1]);
+  const body={token:plan.token,objective:plan.objective};
+  for(const who of ['运维观察员','海棠站员','顾客甲']){
+    const denied=await fetch(origin+'/api/dispatch/fleet',{method:'POST',body:JSON.stringify(body),
+      headers:{Authorization:'Bearer '+accounts[who],'Content-Type':'application/json'}});
+    assert.equal(denied.status,403);
+  }
+  const result=await api('调度员','dispatch/fleet',body);
+  assert.deepEqual(result,await api('调度员','dispatch/fleet',body));
+  assert.equal((await api('西区配送员','workspace/partner')).devices[0].charge_station,'南门站');
+  for(const action of ['load','arrive']){
+    const {orders}=await api('东区配送员','workspace/partner');
+    const {id,version,companion}=orders.find(o=>o.id===pair[0]);
+    assert.equal(companion.id,pair[1]);
+    await api('东区配送员','orders/'+id+'/actions',{action,version,companion});
+  }
+  for(const [i,who] of ['顾客甲','顾客乙'].entries()){
+    const progress=await api(who,'orders/'+pair[i]+'/progress');
+    assert.equal(progress.order.stage,'arrived');
+    assert.ok(!JSON.stringify(progress).includes(pair[1-i]));
+    assert.ok(!('device' in progress.order||'companion' in progress.order));
+  }
+  console.log('PASS  全局方案、合送、跨站支援、充电预约、权限与重试、接货到站和顾客隔离');
 }
 
 async function checkAdvisor([light,heavy]){
