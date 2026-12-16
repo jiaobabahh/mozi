@@ -94,7 +94,139 @@ test('协同确认仅允许实时推荐方案，角色、队列或策略变化�
 const code=await readFile(new URL('../fulfillment/web/session.js',import.meta.url),'utf8');
 const session=await import('data:text/javascript;base64,'+Buffer.from(code).toString('base64'));
 const data=await readFile(new URL('../fulfillment/web/map-data.js',import.meta.url),'utf8');
-const {continuous,segments,coordinateState,timeline,heading,sampleRoute}=await import('data:text/javascript;base64,'+Buffer.from(data).toString('base64'));
+const {continuous,segments,coordinateState,timeline,heading,sampleRoute,positionAge,trackEvents}=await import('data:text/javascript;base64,'+Buffer.from(data).toString('base64'));
+
+const spatial=await readFile(new URL('../fulfillment/web/air-geometry.js',import.meta.url),'utf8');
+const air=await import('data:text/javascript;base64,'+Buffer.from(spatial).toString('base64'));
+test('同屏航线选择按可见线段距离判断，保留断点、设备和前景的优先级',()=>{
+  const line=(id,start,end,y)=>({id,points:[{x:start,y},{x:end,y}]});
+  const lines=[line('S-01',0,45,50),line('S-01',80,102,50),line('S-02',0,45,60)];
+  assert.equal(air.routeAt(lines,20,48),'S-01');
+  assert.equal(air.routeAt(lines,20,56),'S-02');
+  assert.equal(air.routeAt(lines,20,55),'S-02');
+  assert.equal(air.routeAt(lines,63,50),null);
+  assert.equal(air.routeAt(lines,20,73),null);
+  assert.equal(air.routeAt(lines,20,73,16),'S-02');
+  assert.equal(air.routeAt([...lines,{id:'S-01',radius:22,points:[{x:19,y:50}]}],20,60),'S-01');
+  assert.equal(air.routeAt([{id:'hidden',points:[{x:20,y:60,depth:-4}]}],20,60),null);
+  assert.equal(air.routeAt([],0,0),null);
+});
+
+test('跟随镜头留出前路，旋转时方向随地面变化，缺计划或起点不匹配时回到设备中心',()=>{
+  const fix={latitude:22.54,longitude:114.06,altitude_m:65};
+  const end={...fix,longitude:114.09};
+  const pose={...air.mercator(fix),scale:.18,tilt:54,yaw:0,boost:4};
+  const centered=air.projection(pose,800,420);
+  const plan=air.planProfile([fix,end],65);
+  const ahead=air.leadOffset(centered,fix,plan);
+  assert.ok(ahead.offset<0&&ahead.offset>=-168);
+  assert.ok(Math.abs(ahead.lift)<1e-6);
+  assert.ok(air.leadOffset(air.projection({...pose,yaw:180},800,420),fix,plan).offset>0);
+  assert.deepEqual(air.leadOffset(centered,fix,[]),{offset:0,lift:0});
+  assert.deepEqual(air.leadOffset(centered,fix,[end]),{offset:0,lift:0});
+  for(const yaw of [0,55,100,210,300]){
+    const camera={...pose,yaw};
+    const bias=air.leadOffset(air.projection(camera,280,315),fix,plan);
+    const view=air.projection({...camera,...bias},280,315);
+    const p=view.position(fix);
+    assert.ok(p.x>=60&&p.x<=205&&p.y>=96&&p.y<=257);
+    const base=view.point(camera.x,camera.y);
+    const ground=view.ground(base.x,base.y);
+    assert.ok(Math.hypot(ground.x-camera.x,ground.y-camera.y)<1e-6);
+  }
+});
+
+test('跟随末段根据剩余计划放大，倍率有上限，不能把无关航线当作当前前路',()=>{
+  const fix={latitude:22.54,longitude:114.06};
+  const scale=lon=>air.approachScale(.18,fix,[fix,{...fix,longitude:lon}],720,400);
+  assert.equal(scale(114.1),.18);
+  assert.ok(scale(114.07)>.18&&scale(114.07)<.54);
+  assert.equal(scale(114.060001),.54);
+  assert.equal(air.approachScale(.18,fix,[],720,400),.18);
+  assert.equal(air.approachScale(.18,fix,[{...fix,latitude:23},fix],720,400),.18);
+});
+
+test('轨迹断点使用回放下标，连续缺高只提示首点，改派与长间隔不跨段',()=>{
+  const a={latitude:22.54,longitude:114.06,device:'D-01',at:10,altitude_m:0};
+  const b={...a,at:310,altitude_m:null};
+  const c={...b,at:311};
+  const d={...a,at:612};
+  const e={...d,leg:2};
+  const f={...e,device:'D-02'};
+  const points=[a,b,c,d,e,f];
+  assert.deepEqual(trackEvents(points,air.known),[
+    {index:1,label:'高度缺失'},{index:3,label:'上报间隔超过 5 分钟'},
+    {index:4,label:'派单变更'},{index:5,label:'设备变更'}]);
+  assert.deepEqual(trackEvents([b,c],air.known),[]);
+  assert.deepEqual(segments(points).map(s=>s.length),[3,1,1,1]);
+});
+
+test('位置时效以上报时间和服务端时钟为准，不随浏览器时钟漂移',()=>{
+  const fix={at:510};
+  assert.equal(positionAge(fix,509),'0 秒前');
+  assert.equal(positionAge(fix,541),'31 秒前');
+  assert.equal(positionAge(fix,815),'5 分前');
+  assert.equal(positionAge(fix,4100),'59 分前');
+  assert.equal(positionAge(fix,4110),'1 小时前');
+  assert.equal(positionAge(null,600),'暂无');
+});
+
+test('三维视图中地面和地图共用墨卡托坐标，旋转、倾斜后仍能反算地面点',()=>{
+  const center=air.mercator({latitude:0,longitude:0});
+  assert.equal(center.x,air.WORLD/2);
+  assert.equal(center.y,air.WORLD/2);
+  for(const tilt of [0,45,65]){
+    const view=air.projection({...center,scale:.25,tilt,yaw:35,boost:4},900,520);
+    const a=view.point(center.x,center.y,0);
+    const b=view.point(center.x,center.y,80);
+    if(tilt)assert.ok(b.y<a.y);
+    else assert.equal(b.y,a.y);
+    const pos=view.point(center.x+200,center.y-600,0);
+    const ground=view.ground(pos.x,pos.y);
+    assert.ok(Math.abs(ground.x-center.x-200)<1e-5&&Math.abs(ground.y-center.y+600)<1e-5);
+  }
+});
+
+test('计划起降使用示意高度，上报点缺高时保留地面投影并且不拼接虚构爬升',()=>{
+  const path=[{latitude:22,longitude:114},{latitude:22.01,longitude:114.02},{latitude:22.01,longitude:114.04}];
+  const profile=air.planProfile(path,42);
+  assert.equal(profile[0].altitude_m,42);
+  assert.equal(profile.at(-1).altitude_m,0);
+  assert.ok(profile.some(p=>p.altitude_m===80));
+  assert.ok(path.every(p=>!air.known(p)));
+  assert.ok(!air.known({altitude_m:null}));
+  const mixed=[{...path[0],altitude_m:10},path[1],{...path[2],altitude_m:60}];
+  assert.deepEqual(air.heightRuns(mixed).map(s=>s.length),[1,1]);
+  assert.ok(air.known({altitude_m:0}));
+});
+
+test('接货航段在门店落地，重算计划只在相同经纬度沿用当前的离地高度',()=>{
+  const fix={latitude:22,longitude:114,altitude_m:35};
+  const pickup={latitude:22.01,longitude:114.01},station={latitude:22.03,longitude:114.04};
+  const trace=air.remainingProfile([fix,pickup,station],fix,pickup);
+  assert.equal(trace[0].altitude_m,35);
+  assert.ok(trace.some(p=>p.longitude===pickup.longitude&&p.altitude_m===0));
+  assert.equal(trace.at(-1).altitude_m,0);
+  assert.equal(air.remainingProfile([pickup,station],fix)[0].altitude_m,0);
+  assert.deepEqual(air.remainingProfile([],fix),[]);
+  assert.equal(air.between(fix,pickup,.5).altitude_m,null);
+});
+
+test('演示回放只展示游标之前的轨迹，计划与游标相接，拖回起点不残留上一帧',()=>{
+  const flight={device:'S-01',seconds:540,path:[{latitude:22,longitude:114},{latitude:22,longitude:114.04}]};
+  const route=air.exampleTrack(flight,0,100);
+  const mid=air.exampleAt(route,.433);
+  assert.ok(mid.points.length<route.sample.length);
+  assert.equal(mid.last,mid.plan[0]);
+  assert.ok(mid.last.altitude_m>0);
+  assert.ok(mid.points.every((p,i)=>!i||continuous(mid.points[i-1],p)));
+  const end=air.exampleAt(route,2);
+  assert.equal(end.last.at,640);
+  assert.equal(end.last.altitude_m,0);
+  assert.equal(end.plan.length,0);
+  assert.equal(air.exampleAt(route,0).points.length,1);
+  assert.ok(flight.path.every(p=>!air.known(p)));
+});
 
 test('独立推演按路段进度插值，切换电量不污染方案，结束时与后端估算一致',()=>{
   const row={seconds:300,cost_pct:18,path:[{longitude:0,latitude:0},{longitude:.01,latitude:0},{longitude:.01,latitude:.02}]};

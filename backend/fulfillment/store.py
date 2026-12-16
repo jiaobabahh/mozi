@@ -53,7 +53,7 @@ CREATE INDEX IF NOT EXISTS orders_stage ON orders(stage,device,station);
 CREATE INDEX IF NOT EXISTS orders_daily ON orders(stage,changed);
 CREATE TABLE IF NOT EXISTS position_reports (
   id INTEGER PRIMARY KEY, order_id TEXT NOT NULL REFERENCES orders(id), device TEXT NOT NULL REFERENCES devices(id),
-  latitude REAL NOT NULL, longitude REAL NOT NULL, at INTEGER NOT NULL);
+  latitude REAL NOT NULL, longitude REAL NOT NULL, at INTEGER NOT NULL, altitude_m REAL);
 CREATE INDEX IF NOT EXISTS positions_order ON position_reports(order_id,id);
 CREATE TABLE IF NOT EXISTS order_routes (
   order_id TEXT PRIMARY KEY REFERENCES orders(id), goal TEXT NOT NULL DEFAULT 'time',
@@ -130,6 +130,8 @@ def initialize():
         # executescript commits its caller's transaction. Serialize the additive migration.
         db.execute('BEGIN IMMEDIATE')
         db.execute('INSERT OR IGNORE INTO charge_sites(station) SELECT id FROM stations')
+        if 'altitude_m' not in {r['name'] for r in db.execute('PRAGMA table_info(position_reports)')}:
+            db.execute('ALTER TABLE position_reports ADD COLUMN altitude_m REAL')
         columns={r['name'] for r in db.execute('PRAGMA table_info(orders)')}
         for flag in ('pickup_reported','manual_hold'):
             if flag not in columns:

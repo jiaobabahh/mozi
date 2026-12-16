@@ -2,18 +2,20 @@ import {el,button,etaText} from './workspace-ui.js?v=2';
 import {createAtlas,drawPath,stampText,droneIcon} from './atlas.js';
 import {activeTrips,continuous,coordinateState,mappable,heading} from './map-data.js';
 import {executing} from './dispatch-network.js?v=3';
+import {createAirspace} from './airspace.js';
 
 const $=id=>document.getElementById(id);
 const stageName={assigned:'待接货',transit:'配送中',arrived:'待交接'};
 const pinKey=p=>p.field+'/'+p.name;
 
 const pathFor=job=>job.order.flight?.path||[];
-export function createMapPanel({openOrders,track,network,plan,openFleet}){
+export function createMapPanel({openOrders,track,network,plan,openFleet,api}){
   let atlas,group,model,tileKey,selected=null,sites=[],jobs=[],previous=new Map();
-  let mode=window.L?'geo':'network', signature='', manual=false, lastScope='', disconnected=false;
+  let mode='air', signature='', manual=false, lastScope='', disconnected=false;
   const counts=$('geo-counts'),info=$('geo-inspector'),list=$('movements');
   const controls=[...$('map-mode').querySelectorAll('button')];
   const switches=$('map-mode');
+  const air=createAirspace({openOrders,track,plan,openFleet,api});
   function visiblePoints(){
     return [...sites,...jobs.flatMap(j=>[...j.points,...pathFor(j)])].filter(mappable);
   }
@@ -148,11 +150,17 @@ export function createMapPanel({openOrders,track,network,plan,openFleet}){
 
   function draw(){
     if(!model)return;
-    const geo=mode==='geo';
+    const geo=mode==='geo',spatial=mode==='air';
+    $('airspace').hidden=!spatial;
     $('geography').hidden=!geo;
-    $('schematic').hidden=geo;
-    $('network-title').textContent=geo?'配送地图':'配送网络';
+    $('schematic').hidden=mode!=='network';
+    $('network-title').textContent=mode==='network'?'配送网络':'配送地图';
     for(const b of controls)b.setAttribute('aria-pressed',String(b.dataset.map===mode));
+    if(spatial){
+      air.render(model,jobs,disconnected);
+      return;
+    }
+    air.hide();
     if(!geo){
       counts.textContent=window.L?'按发货点或取餐站筛选订单':'地图组件未加载，已显示关系图';
       network.render(model);
@@ -192,14 +200,18 @@ export function createMapPanel({openOrders,track,network,plan,openFleet}){
     const recovered=disconnected;
     disconnected=false;
     const states=jobs.map(j=>coordinateState(j.points,stamp));
-    if(!recovered&&jobs.every((j,i)=>j.state===states[i]))return;
+    if(!recovered&&jobs.every((j,i)=>j.state===states[i])){
+      if(mode==='air')air.tick(stamp);
+      return;
+    }
     jobs.forEach((job,i)=>job.state=states[i]);
-    if(mode==='geo')draw();
+    if(mode!=='network')draw();
   }
   function render(next){
     model=next;
     const active=model.orders.filter(executing);
-    const nextSignature=JSON.stringify([model.geography,active,model.tracks,model.stations,model.routes,model.stores]);
+    const nextSignature=JSON.stringify([model.geography,active,model.tracks,model.stations,model.routes,model.stores,
+      model.devices.map(d=>[d.id,d.online,d.battery,d.telemetry_fresh])]);
     if(signature===nextSignature)return;
     sites=model.geography.sites;
     jobs=activeTrips(active).map(({order,ids})=>{
@@ -218,7 +230,7 @@ export function createMapPanel({openOrders,track,network,plan,openFleet}){
     mode=control.dataset.map;
     draw();
   };
-  if(!window.L)controls[0].disabled=true;
+  if(!window.L)controls.find(b=>b.dataset.map==='geo').disabled=true;
   for(const id of ['toggle-plan','toggle-trace']){
     const toggle=$(id);
     toggle.onclick=()=>{
@@ -227,16 +239,18 @@ export function createMapPanel({openOrders,track,network,plan,openFleet}){
     };
   }
   $('fit-map').onclick=()=>choose(null);
-  $('wide-map').onclick=()=>{
+  $('air-wide').onclick=$('wide-map').onclick=()=>{
     const expanded=$('delivery-map').classList.toggle('wide');
-    $('wide-map').textContent=expanded?'收起地图':'展开地图';
-    $('wide-map').setAttribute('aria-pressed',String(expanded));
+    for(const id of ['wide-map','air-wide']){
+      $(id).textContent=expanded?'收起地图':'展开地图';
+      $(id).setAttribute('aria-pressed',String(expanded));
+    }
     $('delivery-map').scrollIntoView({block:'nearest'});
   };
   function stale(){
-    if(!model||!atlas||mode!=='geo'||disconnected)return;
+    if(!model||disconnected)return;
     disconnected=true;
-    draw();
+    if(!$('delivery-map').closest('[data-screen]').hidden)draw();
   }
-  return {render,tick,stale,dispose(){atlas?.destroy();network.dispose()}};
+  return {render,tick,stale,hide(){signature='';air.hide()},dispose(){air.dispose();atlas?.destroy();network.dispose()}};
 }

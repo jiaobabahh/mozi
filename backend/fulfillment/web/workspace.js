@@ -303,6 +303,13 @@ function action(order, act) {
 
 function report(d,action) {
   const body={action}, fields=[el('p',d.id)];
+  const altitude=el('input');
+  Object.assign(altitude,{name:'altitude_m',type:'number',min:0,step:'any',placeholder:'留空表示高度未知'});
+  const heightField=el('label','离地高度（米，选填）');
+  heightField.append(altitude);
+  function height(){
+    return altitude.value===''?{}:{altitude_m:altitude.valueAsNumber};
+  }
   if(action==='telemetry'){
     const telemetry=el('div',null,'telemetry-inputs');
     const controls={};
@@ -321,11 +328,12 @@ function report(d,action) {
     charging.add(new Option('请选择',''));
     charging.add(new Option('未充电','no'));charging.add(new Option('充电中','yes'));
     state.append(charging);
+    if(d.order_id)telemetry.append(heightField);
     fields.push(el('small',d.order_id?'位置会同时记录到当前订单 '+d.order_ids.join('、'):'空闲位置用于匹配任务，不写入订单轨迹。'),
       el('small','请按当前状态填写 WGS84 经纬度及设备参数，5 分钟后需重新上报。'),telemetry,state);
     editor('上报设备状态',fields,async()=>{
       const values=Object.fromEntries(Object.entries(controls).map(([key,node])=>[key,node.valueAsNumber]));
-      await api('devices/'+encodeURIComponent(d.id)+'/report',{action,order_id:d.order_id,...values,charging:charging.value==='yes'});
+      await api('devices/'+encodeURIComponent(d.id)+'/report',{action,order_id:d.order_id,...values,...height(),charging:charging.value==='yes'});
       return d.id+' · 状态已更新';
     });
     syncDialog=model=>{
@@ -338,17 +346,18 @@ function report(d,action) {
   }
   const inputs=[];
   if (action==='position' && d.order_id) {
-    fields.push(el('small','当前订单 '+d.order_ids.join('、')+'。请填写 WGS84 经纬度，两项均留空只更新时间。','muted'));
+    fields.push(el('small','当前订单 '+d.order_ids.join('、')+'。请填写 WGS84 经纬度，全部留空只更新时间。','muted'));
     for (const [name,label,max] of [['longitude','经度',180],['latitude','纬度',90]]) {
       const input=el('input'), wrap=el('label',label+'（可选）');
       input.type='number';input.min=-max;input.max=max;input.step='any';input.name=name;
       wrap.append(input);fields.push(wrap);inputs.push(input);
     }
+    fields.push(heightField);
   }
   editor(labels[action],fields,async()=>{
     const supplied=inputs.filter(input=>input.value!=='');
-    if(supplied.length===1)throw Error('请同时填写经度和纬度，或全部留空。');
-    const point=supplied.length?{order_id:d.order_id,longitude:+inputs[0].value,latitude:+inputs[1].value}:{};
+    if(supplied.length!==2&&(supplied.length||altitude.value!==''))throw Error('请同时填写经度和纬度，或全部留空。');
+    const point=supplied.length?{order_id:d.order_id,longitude:+inputs[0].value,latitude:+inputs[1].value,...height()}:{};
     await api('devices/'+encodeURIComponent(d.id)+'/report',{...body,...point});
     return d.id+' · '+labels[action]+'成功';
   });
@@ -373,7 +382,7 @@ async function track(order) {
     loading=true;
     try{
       const [{createPlayback},points]=await Promise.all([
-        import('./track.js?v=3'),order.sample||api('orders/'+encodeURIComponent(order.id)+'/positions')
+        import('./track.js?v=4'),order.sample||api('orders/'+encodeURIComponent(order.id)+'/positions')
       ]);
       if(ticket!==dialogTicket || !dialog.open)return;
       const tiles=latest.geography ? latest.geography.tiles : latest.map_tiles;
@@ -394,7 +403,7 @@ async function track(order) {
 if (key) {
   if(isTrial())$('logout').textContent='切换角色';
   if (portal === 'dispatch') {
-    const {createDispatchDesk} = await import('./dispatch.js?v=10');
+    const {createDispatchDesk} = await import('./dispatch.js?v=11');
     const {batchReview,batchRules}=await import('./coordination.js');
     const review=()=>openDispatchPanel(batchReview(latest.batch,api));
     const rules=()=>openDispatchPanel(batchRules());

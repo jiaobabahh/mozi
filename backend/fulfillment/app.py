@@ -24,7 +24,7 @@ from .charging import charge_sites, change_charge, confirm_charge, energy_snapsh
 from .batch import batch_plan
 from .coordination import coordination,peak_example
 from .operations import operations
-from .trial import peak_report, incident_exercise, fleet_exercise
+from .trial import peak_report, incident_exercise, fleet_exercise, route_exercise
 from .simulation import compare_strategies
 from .advisor import advisor, review, review_report
 from .fleet import fleet_plan, apply_wave
@@ -223,6 +223,7 @@ class DeviceReport(Body):
     order_id: str | None = Field(default=None,max_length=64)
     latitude: float | None = Field(default=None,ge=-90,le=90,strict=True,allow_inf_nan=False)
     longitude: float | None = Field(default=None,ge=-180,le=180,strict=True,allow_inf_nan=False)
+    altitude_m: float | None = Field(default=None,ge=0,strict=True,allow_inf_nan=False)
 
 class IssueNote(Body):
     note: str = Field(min_length=1,max_length=300)
@@ -436,6 +437,12 @@ def manage_charge(body: ChargeChange,authorization: str=Header(default='')):
         result=change_charge(db,actor['name'],body,Planner(db,stamp),stamp)
         reconcile(db,actor['name'])
         return result
+
+@app.get('/api/dispatch/route-example')
+def route_example(authorization: str=Header(default='')):
+    with transaction(write=False) as db:
+        identify(db,authorization,PORTALS['dispatch'])
+    return route_exercise()
 
 @app.get('/api/dispatch/preview')
 def preview_route(store: str='',station: str='',closed: Literal['','direct','express','eco']='',oid: str='',
@@ -677,7 +684,7 @@ def positions(oid: str, authorization: str=Header(default='')):
     with transaction(write=False) as db:
         actor=identify(db,authorization,PORTALS['dispatch'])
         find_order(db,actor,oid)
-        rows=db.execute("""SELECT device,latitude,longitude,at,
+        rows=db.execute("""SELECT device,latitude,longitude,altitude_m,at,
                            (SELECT max(after_report) FROM track_breaks b
                             WHERE b.order_id=p.order_id AND b.after_report<p.id) AS leg
                            FROM position_reports p WHERE order_id=? ORDER BY id DESC LIMIT 200""",(oid,)).fetchall()
@@ -699,16 +706,17 @@ def report(device: str, body: DeviceReport, authorization: str=Header(default=''
             require(all(v is None for v in status),'设备状态请使用完整状态上报',422)
         if body.action in ('position','heartbeat','telemetry'):
             require(not manually_offline(row),'设备已主动下线，请先明确执行设备上线')
-        if body.longitude is not None or body.latitude is not None:
+        if any(v is not None for v in (body.longitude,body.latitude,body.altitude_m)):
             require(body.action in ('position','telemetry') and body.longitude is not None and body.latitude is not None,
                     '位置上报须同时填写经度和纬度',422)
             tasks=[r[0] for r in db.execute("""SELECT id FROM orders WHERE device=?
                      AND stage IN ('assigned','transit','arrived')""",(device,))]
             require(body.order_id in tasks or (telemetry and not tasks and body.order_id is None),
                     '设备关联订单已变化，请刷新后再上报')
+            require(body.altitude_m is None or tasks,'离地高度仅随当前配送任务的坐标记录',422)
             for oid in tasks:
-                db.execute('INSERT INTO position_reports(order_id,device,latitude,longitude,at) VALUES(?,?,?,?,?)',
-                           (oid,device,body.latitude,body.longitude,stamp))
+                db.execute('INSERT INTO position_reports(order_id,device,latitude,longitude,at,altitude_m) VALUES(?,?,?,?,?,?)',
+                           (oid,device,body.latitude,body.longitude,stamp,body.altitude_m))
             db.execute("""INSERT INTO device_status(device,latitude,longitude,fix_at) VALUES(?,?,?,?)
                         ON CONFLICT(device) DO UPDATE SET latitude=excluded.latitude,
                         longitude=excluded.longitude,fix_at=excluded.fix_at""",(device,body.latitude,body.longitude,stamp))

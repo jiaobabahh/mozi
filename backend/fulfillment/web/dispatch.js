@@ -1,7 +1,7 @@
 import {button, el, time, pager, etaText} from './workspace-ui.js?v=2';
 import {renderEnergy} from './energy.js';
 import {createNetwork, executing} from './dispatch-network.js?v=3';
-import {createMapPanel} from './dispatch-map.js';
+import {createMapPanel} from './dispatch-map.js?v=2';
 import {createTrend} from './trend.js';
 import {displayPolicy} from './dispatch-controls.js';
 import {renderBatch} from './coordination.js';
@@ -99,7 +99,7 @@ export function createDispatchDesk({act, history, issueHistory, note, refresh, t
   if (!views.has(view)) view = 'overview';
   let orderScope = null, deviceScope = null, orderPage = 1, issuePage = 1;
   const network = createNetwork((scope, phase = 'all') => openOrders(phase, scope));
-  const atlas = createMapPanel({openOrders,track,network,plan,openFleet});
+  const atlas = createMapPanel({openOrders,track,network,plan,openFleet,api});
   const trend = createTrend();
   const analytics=createOperations({refresh,track,api});
   const assistant=createAdvisor({refresh,api,openPanel,openIssues,openOrders,openFleet,issueHistory});
@@ -190,7 +190,8 @@ export function createDispatchDesk({act, history, issueHistory, note, refresh, t
     for (const d of model.devices.slice(0, 3)) {
       const row = button('', () => openFleet('all', d.id));
       row.className = 'watch-row';
-      row.append(el('strong', d.id+(d.battery==null?'':' · '+d.battery+'%')), deviceState(d));
+      const battery=d.online&&d.telemetry_fresh&&d.battery!=null?' · '+d.battery+'%':'';
+      row.append(el('strong',d.id+battery),deviceState(d));
       devices.append(row);
     }
     if (!model.devices.length) devices.append(el('span', '尚未登记配送设备', 'muted'));
@@ -368,6 +369,7 @@ export function createDispatchDesk({act, history, issueHistory, note, refresh, t
 
   function renderView() {
     $('view-title').textContent = views.get(view);
+    if(view!=='overview')atlas.hide();
     $('policy-strip').hidden=['operations','advisor'].includes(view)||(view==='coordination'&&model?.batch?.scenario==='peak')
         ||(view==='fleet'&&model?.fleet?.scenario==='peak');
     $('fleet-shortcut').hidden=view!=='overview';

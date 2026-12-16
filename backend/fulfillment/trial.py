@@ -27,6 +27,19 @@ def trial_catalog(db,sites,capacity):
     db.executemany('INSERT INTO stations VALUES(?,?)',[(name,capacity) for name in sites])
 
 
+def route_exercise():
+    """Generate example geometry only. No access to live tasks, reports or IDs."""
+    sites=geography(STORES,[dict(id=name) for name in EXAMPLE['stations']],example=True)['sites']
+    points={(s['field'],s['name']):s for s in sites}
+    flights=[]
+    for device,store,station,goal,grams in (
+            ('S-01','禾田厨房','海棠站','time',500),
+            ('S-02','南街面馆','南门站','energy',400)):
+        leg=route(points['store',store],points['station',station],grams,goal)
+        flights.append(dict(device=device,store=store,station=station,path=leg['path'],seconds=leg['seconds']))
+    return dict(sites=sites,flights=flights)
+
+
 def fleet_exercise(stamp,objective):
     """A skewed fleet near South Gate, two charging requests and seven free slots."""
     with closing(sqlite3.connect(':memory:')) as db:

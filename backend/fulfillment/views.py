@@ -60,7 +60,7 @@ def daily_view(db, stamp):
 def active_tracks(db):
     # Indexed tail per active job. Never include a device's previous assignments or the archive.
     tracks={}
-    rows=db.execute(f"""SELECT p.order_id,p.device,p.latitude,p.longitude,p.at,
+    rows=db.execute(f"""SELECT p.order_id,p.device,p.latitude,p.longitude,p.altitude_m,p.at,
         (SELECT max(after_report) FROM track_breaks WHERE order_id=o.id) AS leg
         FROM orders o JOIN position_reports p ON p.id IN (
           SELECT r.id FROM position_reports r WHERE r.order_id=o.id AND r.device=o.device

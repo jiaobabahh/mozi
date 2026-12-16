@@ -286,7 +286,11 @@ async function check(){
     assert.equal((await api('东区配送员','workspace/partner')).devices[0].order_id,id);
     assert.ok((await api('运维观察员','dispatch/decisions')).some(e=>e.order_id===id&&e.detail.includes('自动改派')));
     await act('东区配送员','load');
-    await api('东区配送员','devices/D-01/report',{action:'position',order_id:id,longitude:114.074,latitude:22.5479});
+    await api('东区配送员','devices/D-01/report',{action:'position',order_id:id,longitude:114.074,latitude:22.5479,altitude_m:65.5});
+    const overview=await api('运维观察员','workspace/dispatch?screen=overview&compact=true');
+    assert.equal(overview.tracks[id].at(-1).altitude_m,65.5);
+    const example=await api('运维观察员','dispatch/route-example');
+    assert.equal(example.flights.length,2);
     const preview=await api('调度员','dispatch/preview?oid='+id);
     assert.equal(preview.alternatives.length,3);
     assert.ok(preview.from_fix);
@@ -297,7 +301,9 @@ async function check(){
     const flightRefresh=p.refresh();await deliver();await flightRefresh;
     assert.match(p.data.detail.etaText,/分钟/);
     assert.ok(!('flight' in p.data.detail));
-    assert.equal((await api('调度员','orders/'+id+'/positions')).length,1);
+    assert.ok(!('altitude_m' in p.data.detail));
+    const points=await api('调度员','orders/'+id+'/positions');
+    assert.deepEqual(points.map(p=>p.altitude_m),[65.5]);
     await act('东区配送员','arrive');
     await act('海棠站员','handover');
     const update=p.refresh();await deliver();await update;

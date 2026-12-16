@@ -1928,6 +1928,68 @@ class FulfillmentTests(unittest.TestCase):
         self.assertNotIn('仅供内部跟进',str(view))
         self.assertEqual(1,sum(e['action']=='答复顾客' for e in incident_history(issue,dispatch)['history']))
 
+    def test_three_dimensional_route_example_is_read_only_and_separate_from_live_coordinates(self):
+        from backend.fulfillment.app import route_example
+        example=route_example(self.keys['运维观察员'])
+        self.assertEqual(2,len(example['flights']))
+        self.assertEqual(4,len(example['sites']))
+        for flight in example['flights']:
+            self.assertTrue(flight['path'])
+            self.assertNotIn('order_id',flight)
+        with self.assertRaises(HTTPException):
+            route_example(self.keys['东区配送员'])
+        live=workspace('dispatch',self.keys['调度员'],compact=True)
+        self.assertEqual(([],{}),(live['orders'],live['tracks']))
+
+    def test_existing_reports_survive_repeatable_altitude_migration(self):
+        from backend.fulfillment.store import initialize
+        from backend.fulfillment.app import positions
+        oid=self.queued()
+        self.online()
+        self.act('调度员',oid,'assign',device='D-01')
+        with transaction() as db:
+            # Recreate the previous schema in this test's isolated temporary DB.
+            db.execute('DROP TABLE position_reports')
+            db.execute("""CREATE TABLE position_reports (
+                id INTEGER PRIMARY KEY, order_id TEXT NOT NULL REFERENCES orders(id),
+                device TEXT NOT NULL REFERENCES devices(id), latitude REAL NOT NULL,
+                longitude REAL NOT NULL, at INTEGER NOT NULL)""")
+            db.execute("INSERT INTO position_reports VALUES(1,?,'D-01',22.54,114.06,?)",(oid,now()))
+        initialize()
+        report('D-01',DeviceReport(action='position',order_id=oid,latitude=22.55,longitude=114.07,altitude_m=42),
+               self.keys['东区配送员'])
+        initialize()
+        path=positions(oid,self.keys['调度员'])
+        self.assertEqual([(114.06,None),(114.07,42)],[(p['longitude'],p['altitude_m']) for p in path])
+
+    def test_altitude_follows_reported_position_in_dispatch_only_and_never_carries_forward(self):
+        from backend.fulfillment.app import positions,progress
+        from pydantic import ValidationError
+        a,b=self.queued(),self.queued()
+        self.telemetry()
+        self.confirm_fleet(self.fleet_plan())
+        carrier=self.keys['东区配送员']
+        for value in (-1,True,'42',float('inf'),float('nan')):
+            with self.assertRaises(ValidationError):
+                DeviceReport(action='position',altitude_m=value)
+        for action in ('heartbeat','position'):
+            with self.assertRaises(HTTPException):
+                report('D-01',DeviceReport(action=action,order_id=a,altitude_m=30),carrier)
+        def send(height):
+            report('D-01',DeviceReport(action='position',order_id=a,latitude=22.54,longitude=114.06,
+                                        altitude_m=height),carrier)
+        send(0)
+        self.telemetry(order_id=b,altitude_m=62.5)
+        send(None)
+        for who in ('调度员','运维观察员'):
+            view=workspace('dispatch',self.keys[who],compact=True)
+            for oid in (a,b):
+                for path in (positions(oid,self.keys[who]),view['tracks'][oid]):
+                    self.assertEqual([0,62.5,None],[p['altitude_m'] for p in path])
+        self.assertNotIn('altitude_m',str(progress(a,self.keys['顾客甲'])))
+        with self.assertRaises(HTTPException):
+            positions(a,carrier)
+
     def test_position_history_is_scoped_to_current_task_and_requires_both_coordinates(self):
         from backend.fulfillment.app import positions
         carrier=self.keys['东区配送员']

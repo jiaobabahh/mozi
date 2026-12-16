@@ -13,7 +13,8 @@
   <link rel="stylesheet" href="/assets/operations.css">
   <link rel="stylesheet" href="/assets/advisor.css">
   <link rel="stylesheet" href="/assets/fleet.css">
-  <script type="module" src="/assets/workspace.js?v=10"></script>
+  <link rel="stylesheet" href="/assets/airspace.css?v=2">
+  <script type="module" src="/assets/workspace.js?v=11"></script>
 </head>
 <body data-portal="dispatch">
   <a class="skip-link" href="#main">跳到工作区</a>
@@ -46,11 +47,42 @@
           <section id="delivery-map" class="network panel" aria-labelledby="network-title">
             <header class="panel-head"><div><h2 id="network-title">配送地图</h2><p id="geo-counts"></p></div>
               <div id="map-mode" class="segmented" aria-label="配送视图">
-                <button data-map="geo" aria-pressed="true">地理底图</button>
+                <button data-map="air" aria-pressed="true">三维航线</button>
+                <button data-map="geo" aria-pressed="false">地理底图</button>
                 <button data-map="network" aria-pressed="false">关系图</button>
               </div>
             </header>
-            <div id="geography">
+            <div id="airspace">
+              <div id="air-host">
+                <div class="air-top">
+                  <span id="air-source"></span>
+                  <button id="air-example" aria-pressed="false">航线演示</button>
+                  <button id="air-wide" aria-pressed="false">展开地图</button>
+                </div>
+              </div>
+              <div class="air-key">
+                <button id="air-plan" aria-pressed="true"><i></i>计划航线</button>
+                <button id="air-trace" aria-pressed="true"><i></i>上报轨迹</button>
+                <button id="air-posts" aria-pressed="true">高度辅助线</button>
+                <span id="air-angle"></span>
+              </div>
+              <div id="air-scrub" hidden>
+                <button id="air-play">播放</button>
+                <input type="range" id="air-seek" min="0" max="1000" step="1" value="450" aria-label="演示进度">
+                <span id="air-elapsed"></span>
+              </div>
+              <div class="air-toolbar">
+                <div id="air-jobs" role="group" aria-label="选择跟踪设备"></div>
+                <div id="air-views" role="group" aria-label="航线视角" hidden>
+                  <button id="air-all" aria-pressed="true" title="查看全部任务">全局</button>
+                  <button id="air-single" aria-pressed="false" title="仅显示所选设备及本次路线">单机</button>
+                  <button id="air-follow" aria-pressed="false" title="跟随设备，优先显示前方航线">跟随设备</button>
+                </div>
+              </div>
+              <div id="air-details"></div>
+              <p id="air-message" role="status"></p>
+            </div>
+            <div id="geography" hidden>
               <div class="atlas">
                 <div id="street-map" class="street-map" role="region" aria-label="配送位置，可用方向键平移和加减号缩放"></div>
                 <div class="map-actions"><button id="fit-map">全图</button>
