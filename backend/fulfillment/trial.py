@@ -87,6 +87,8 @@ def incident_exercise(stamp,focus):
         db.execute('UPDATE incidents SET opened=?',(stamp-120,))
         data=advisor(db,None,stamp,focus=focus,example=True)
         case=data['selected']
+        if not case:
+            return data
         result=apply_review(db,'演练调度员',dict(case,token='example'),'approve','演练确认',stamp,
                             Planner(db,stamp,example=True))
         remaining=db.execute("""SELECT count(*) FROM advisor_signals s JOIN incidents i ON i.id=s.issue

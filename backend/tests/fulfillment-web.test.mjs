@@ -2,12 +2,40 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 
-test('地图按设备报告运力数量，合送订单都可追踪',async()=>{
-  const js=await readFile(new URL('../fulfillment/web/map-data.js',import.meta.url),'utf8');
-  const {activeTrips}=await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'));
+const data=await readFile(new URL('../fulfillment/web/map-data.js',import.meta.url),'utf8');
+const {activeTrips,resolveTrip,continuous,segments,coordinateState,timeline,heading,sampleRoute,positionAge,trackEvents}=
+  await import('data:text/javascript;base64,'+Buffer.from(data).toString('base64'));
+
+test('地图按设备报告运力数量，合送订单都可追踪',()=>{
   const orders=[{id:'A',device:'D-01'},{id:'B',device:'D-01'},{id:'C',device:'D-02'}];
   assert.deepEqual(activeTrips(orders).map(t=>t.ids),[['A','B'],['C']]);
   assert.deepEqual(activeTrips(orders.slice(1)).map(t=>t.ids),[['B'],['C']]);
+});
+
+test('地图可通过合送子单定位整趟，刷新或排序后仍保留指定订单的详情',()=>{
+  const a={id:'A',device:'D-01'},b={id:'B',device:'D-01'},c={id:'C',device:'D-02'};
+  const jobs=activeTrips([a,b,c]),target={orderId:'B',device:'D-01'};
+  assert.equal(resolveTrip(jobs,target),jobs[0]);
+  assert.equal(resolveTrip(jobs,{orderId:'B'}),jobs[0]);
+  assert.equal(resolveTrip(jobs,{device:'D-02'}),jobs[1]);
+  for(const orders of [[a,b,c],[c,b,a],[b,c]]){
+    const selected=resolveTrip(activeTrips(orders,target.orderId),target);
+    assert.equal(selected.order,b);
+    assert.deepEqual(selected.ids,orders.filter(o=>o.device==='D-01').map(o=>o.id));
+  }
+});
+
+test('地图拒绝空目标、歧义目标和已改派或已解除的订单设备组合',()=>{
+  const a={id:'A',device:'D-01'},b={id:'B',device:'D-02'};
+  const jobs=activeTrips([a,b]);
+  for(const target of [null,{}, {orderId:'B',device:'D-01'}, {orderId:'C',device:'D-02'},
+    {orderId:'B',device:'D-03'}, {device:'D-03'}]){
+    assert.equal(resolveTrip(jobs,target),null);
+  }
+  const selected={orderId:'B',device:'D-02'};
+  assert.equal(resolveTrip(activeTrips([a,{...b,device:'D-01'},{id:'C',device:'D-02'}]),selected),null);
+  assert.equal(resolveTrip(activeTrips([a,{...b,device:null}]),{orderId:'B'}),null);
+  assert.equal(resolveTrip([...jobs,...jobs],selected),null);
 });
 
 test('配送员对同趟两单只需操作一次，跨页和拆单后仍可找到每一份餐品',async()=>{
@@ -93,8 +121,6 @@ test('协同确认仅允许实时推荐方案，角色、队列或策略变化�
 
 const code=await readFile(new URL('../fulfillment/web/session.js',import.meta.url),'utf8');
 const session=await import('data:text/javascript;base64,'+Buffer.from(code).toString('base64'));
-const data=await readFile(new URL('../fulfillment/web/map-data.js',import.meta.url),'utf8');
-const {continuous,segments,coordinateState,timeline,heading,sampleRoute,positionAge,trackEvents}=await import('data:text/javascript;base64,'+Buffer.from(data).toString('base64'));
 
 const spatial=await readFile(new URL('../fulfillment/web/air-geometry.js',import.meta.url),'utf8');
 const air=await import('data:text/javascript;base64,'+Buffer.from(spatial).toString('base64'));

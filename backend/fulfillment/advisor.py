@@ -164,10 +164,11 @@ def advisor(db,actor,stamp,page=1,focus=0,*,example=False):
     cases,support=groups(db,stamp)
     count=len(cases)
     page=min(page,max(1,(count+PAGE-1)//PAGE))
-    index=next((n for n,c in enumerate(cases) if any(i['id']==focus for i in c['issues'])),(page-1)*PAGE)
-    page=index//PAGE+1
+    index=(next((n for n,c in enumerate(cases) if any(i['id']==focus for i in c['issues'])),None)
+           if focus else (page-1)*PAGE)
     selected=None
-    if count:
+    if count and index is not None:
+        page=index//PAGE+1
         planner=Planner(db,stamp,example=example)
         selected=analysis(db,cases[index],planner)
         if example:
@@ -175,7 +176,8 @@ def advisor(db,actor,stamp,page=1,focus=0,*,example=False):
         else:
             prepare_review(db,actor,planner,selected)
     return dict(scenario='peak' if example else 'live',total=count,signals=sum(c['count'] for c in cases),support=support,
-                overdue=sum(c['overdue'] for c in cases),selected=selected,page=page,page_size=PAGE,
+                overdue=sum(c['overdue'] for c in cases),selected=selected,focus_missing=index is None,
+                page=page,page_size=PAGE,
                 cases=[summarize(c) for c in cases[(page-1)*PAGE:page*PAGE]])
 
 

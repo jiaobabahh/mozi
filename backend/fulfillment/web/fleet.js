@@ -189,7 +189,8 @@ export function createFleet({refresh,api,openPanel,openOrders,openFleet}){
     connected=true;
     for(const b of sources)b.setAttribute('aria-pressed',String(b.dataset.waveSource===plan.scenario));
     for(const b of goals)b.setAttribute('aria-pressed',String(b.dataset.goal===plan.objective));
-    $('wave-source').textContent=sample?'演练数据，仅供试算':plan.demo?'实时队列，点位为示例坐标':'实时队列，时间与电量为模拟估算';
+    $('wave-source').textContent=sample?'全局运力演练 · 独立样本 '+plan.total+' 单 · 仅试算，无法派单':plan.demo?'实时队列，点位为示例坐标':'实时队列，时间与电量为模拟估算';
+    $('wave-return').textContent=sample?'返回批量演练（切换样本）':'返回批量匹配';
     $('wave-source').className=sample?'demo-label':'';
     const base=plan.baseline;
     const pending=plan.total-plan.served-plan.held;

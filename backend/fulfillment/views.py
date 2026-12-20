@@ -87,7 +87,7 @@ def dispatch_overview(db, actor):
                 queued_count=queued, page=1, page_size=PAGE_SIZE)
 
 
-def order_view(db, actor, portal, screen, phase, page, q, oid, store, station):
+def order_view(db, actor, portal, screen, phase, page, q, oid, store, station, planner=None):
     where, args = scope(actor)
     counts = {}
     if portal == 'partner':
@@ -137,7 +137,7 @@ def order_view(db, actor, portal, screen, phase, page, q, oid, store, station):
         query += ' LIMIT ? OFFSET ?'
         args.extend([PAGE_SIZE,offset])
     rows = db.execute(query,args).fetchall()
-    return dict(orders=project_orders(db,actor,rows),total=total if paged else len(rows),
+    return dict(orders=project_orders(db,actor,rows,planner),total=total if paged else len(rows),
                 page=page if paged else 1,page_size=PAGE_SIZE,archive_count=archive,stage_counts=counts,**extra)
 
 

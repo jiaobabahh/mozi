@@ -14,7 +14,8 @@
   <link rel="stylesheet" href="/assets/advisor.css">
   <link rel="stylesheet" href="/assets/fleet.css">
   <link rel="stylesheet" href="/assets/airspace.css?v=2">
-  <script type="module" src="/assets/workspace.js?v=11"></script>
+  <link rel="stylesheet" href="/assets/dispatch-desktop.css?v=1">
+  <script type="module" src="/assets/workspace.js?v=12"></script>
 </head>
 <body data-portal="dispatch">
   <a class="skip-link" href="#main">跳到工作区</a>
@@ -32,26 +33,29 @@
   </aside>
   <main id="main" tabindex="-1">
     <header class="topbar">
-      <div><p id="work-date" class="date"></p><h1 id="view-title">低空配送调度台</h1></div>
+      <div class="desk-title"><button type="button" id="desk-return" class="text-button" hidden></button><p id="work-date" class="date"></p><h1 id="view-title">低空配送调度台</h1></div>
       <div class="sync"><span id="sync-state">正在连接</span><button id="refresh" class="quiet-button"><span aria-hidden="true">↻</span> 刷新</button></div>
     </header>
     <p role="status" id="status"></p><p role="status" id="feedback"></p>
+    <div id="view-loading" role="status" hidden></div>
     <div id="workspace" hidden>
       <section id="policy-strip" aria-label="派单策略">
         <strong id="mode-label"></strong><span id="mode-note"></span>
-        <div><button id="fleet-shortcut">全局运力</button><button id="advisor-open">决策助手</button><button id="simulate-route" hidden>航线推演</button><button id="change-policy" hidden>切换模式</button><button id="show-decisions">决策记录</button></div>
+        <div><button id="change-policy" hidden>切换模式</button><button id="show-decisions">决策记录</button><button id="fleet-shortcut">全局运力</button><button id="advisor-open">决策助手</button></div>
       </section>
       <section data-screen="overview" aria-label="运行总览">
         <div id="metrics" class="metrics"></div>
         <div class="overview-grid">
           <section id="delivery-map" class="network panel" aria-labelledby="network-title">
             <header class="panel-head"><div><h2 id="network-title">配送地图</h2><p id="geo-counts"></p></div>
+              <button id="simulate-route" hidden>航线推演</button>
               <div id="map-mode" class="segmented" aria-label="配送视图">
                 <button data-map="air" aria-pressed="true">三维航线</button>
                 <button data-map="geo" aria-pressed="false">地理底图</button>
                 <button data-map="network" aria-pressed="false">关系图</button>
               </div>
             </header>
+            <div id="late-trips" role="group" aria-label="延误任务，点击定位实时航线" hidden></div>
             <div id="airspace">
               <div id="air-host">
                 <div class="air-top">
@@ -113,24 +117,28 @@
             </div>
           </section>
           <div class="watch-column">
-            <section class="panel trend" aria-label="今日运营数据">
-              <header class="panel-head"><h2>今日履约</h2><button type="button" id="support-queue" class="text-button"></button></header>
-              <div id="trend-summary"></div>
-              <div id="hour-chart" role="group" aria-label="北京时间每小时下单和取餐量"></div>
-              <div id="hour-axis" aria-hidden="true"></div>
-              <div id="hour-readout"></div>
-              <div id="daily-summary"></div>
+            <section class="panel issue-desk" aria-label="异常速览">
+              <header class="panel-head"><h2>未结异常 <span id="open-count"></span></h2><button id="all-open" class="text-button">查看异常</button></header>
+              <div id="issue-preview"></div>
             </section>
-          <section class="panel watch" aria-labelledby="watch-title">
-            <header class="panel-head"><h2 id="watch-title">资源值守</h2><button id="all-resources" class="text-button">查看全部</button></header>
-            <div id="resource-watch"></div>
-          </section>
+            <section class="panel queue-desk" aria-label="待派订单">
+              <header class="panel-head"><h2>待派队列 <span id="queue-count"></span></h2><button id="all-queued" class="text-button">查看队列</button></header>
+              <div id="queue-preview"></div>
+            </section>
+            <section class="panel watch" aria-labelledby="watch-title">
+              <header class="panel-head"><h2 id="watch-title">资源值守</h2><button id="all-resources" class="text-button">查看全部</button></header>
+              <div id="resource-watch"></div>
+            </section>
           </div>
         </div>
-        <div class="inbox-grid">
-          <section class="panel"><header class="panel-head"><h2>待派队列 <span id="queue-count"></span></h2><button id="all-queued" class="text-button">查看队列</button></header><div id="queue-preview"></div></section>
-          <section class="panel"><header class="panel-head"><h2>未结异常 <span id="open-count"></span></h2><button id="all-open" class="text-button">查看异常</button></header><div id="issue-preview"></div></section>
-        </div>
+        <section class="panel trend" aria-label="今日运营数据">
+          <header class="panel-head"><h2>今日履约</h2><button type="button" id="support-queue" class="text-button"></button></header>
+          <div id="trend-summary"></div>
+          <div id="hour-chart" role="group" aria-label="北京时间每小时下单和取餐量"></div>
+          <div id="hour-axis" aria-hidden="true"></div>
+          <div id="hour-readout"></div>
+          <div id="daily-summary"></div>
+        </section>
       </section>
       <section data-screen="coordination" id="coordination" hidden aria-label="多订单协同调度">
         <div class="batch-toolbar">

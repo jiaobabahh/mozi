@@ -52,6 +52,14 @@ class Planner:
         budget=energy_budget(device,planned,pickup)
         return reserve_block(budget)
 
+    def load_issue(self,order):
+        """Use the same pickup rules for the carrier task list and the write transaction."""
+        device=self.fleet[order['device']]
+        if not device['online']:
+            return '设备离线，请先恢复在线，已接货请联系调度补录'
+        problem=device_issue(device,self.payload(order)) or self.reserve_issue(order,device,at_store=True)
+        return problem+'，请更新设备状态或联系调度改派' if problem else ''
+
     def compare(self,order,*,grams=None):
         station=self.stations[order['station']]
         full=not order['device'] and station['load']>=station['capacity']

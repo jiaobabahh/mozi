@@ -15,7 +15,7 @@ const labels = {
 };
 let key = sessionToken(), epoch = 0, sequence = 0, latest = null, timer = null, desk = null;
 let submit = null, syncDialog = null, dialogTicket = 0, saving = false, feedbackTimer = null;
-let playback = null;
+let playback = null, disconnected = false;
 function closePlayer(){
   playback?.dispose();
   playback=null;
@@ -51,10 +51,18 @@ function clear() {
   if (portal==='dispatch') {
     document.querySelector('.rail nav').hidden=true;
     $('refresh').hidden=true;
+    $('desk-return').hidden=$('view-loading').hidden=true;
     for (const id of ['role','issue-count','sync-state']) $(id).textContent='';
   }
   $('logout').hidden = true;
   $('status').textContent = '';
+}
+
+function scheduleSearch() {
+  // Invalidate outstanding polls immediately so they cannot refill a newly filtered table.
+  sequence++;
+  clearTimeout(timer);
+  timer = setTimeout(refresh, 220);
 }
 
 async function refresh() {
@@ -68,6 +76,7 @@ async function refresh() {
     $('status').textContent = '';
     $('logout').hidden = false;
     desk.render(model);
+    disconnected = false;
     if (model.scanner?.failures) {
       $('status').textContent='定时检查已连续失败 '+model.scanner.failures+' 次，系统正在重试。上次成功 '+time(model.scanner.last_success);
     }
@@ -80,8 +89,16 @@ async function refresh() {
       location.replace(exitPage);
       return;
     }
+    disconnected = true;
     desk?.stale?.();
-    $('status').textContent = '同步失败，请检查连接后重试。';
+    if (dialog.open && submit) {
+      // Invalidate pending panel callbacks too. A recovered poll must not authorize an old draft.
+      dialogTicket++;
+      submit = syncDialog = null;
+      $('confirm').hidden = $('confirm').disabled = true;
+      $('dialog-error').textContent = '同步中断，已暂停提交。恢复后请返回列表，核对最新进度再操作。';
+    }
+    $('status').textContent = '同步失败，已暂停操作。请检查连接，系统将自动重试。';
   } finally {
     if (turn === epoch && request === sequence && key) timer = setTimeout(refresh, 4000);
   }
@@ -121,7 +138,7 @@ function feedback(message) {
 
 $('edit').onsubmit = async event => {
   event.preventDefault();
-  if (!submit || saving || $('confirm').disabled) return;
+  if (!submit || saving || disconnected || $('confirm').disabled) return;
   const turn = epoch, ticket = dialogTicket;
   saving = true;
   $('confirm').disabled = true;
@@ -138,8 +155,10 @@ $('edit').onsubmit = async event => {
     }
   } finally {
     saving = false;
-    $('confirm').disabled = false;
-    if (dialog.open && syncDialog && latest) syncDialog(latest);
+    if (dialog.open && ticket === dialogTicket && !disconnected) {
+      $('confirm').disabled = false;
+      if (syncDialog && latest) syncDialog(latest);
+    }
   }
 };
 
@@ -211,12 +230,15 @@ function issueHistory(issue) {
       guidance.textContent=current.severity+' · '+current.advice;
       timeline.replaceChildren(...records(current.history));
       if (canReply) {
-        $('confirm').disabled=!!current.closed||saving;
+        $('confirm').disabled=!!current.closed||saving||disconnected;
         input.disabled=!!current.closed;
         if(current.closed)$('dialog-error').textContent='此申请已答复，请查看最新记录。';
       }
     } catch {
-      if (ticket===dialogTicket && dialog.open) timeline.textContent='读取记录失败，稍后自动重试。';
+      if (ticket===dialogTicket && dialog.open) {
+        timeline.textContent='读取记录失败，稍后自动重试。';
+        if (canReply) $('confirm').disabled=true;
+      }
     } finally { loading=false; }
   };
   syncDialog();
@@ -403,8 +425,8 @@ async function track(order) {
 if (key) {
   if(isTrial())$('logout').textContent='切换角色';
   if (portal === 'dispatch') {
-    const {createDispatchDesk} = await import('./dispatch.js?v=11');
-    const {batchReview,batchRules}=await import('./coordination.js');
+    const {createDispatchDesk} = await import('./dispatch.js?v=12');
+    const {batchReview,batchRules}=await import('./coordination.js?v=2');
     const review=()=>openDispatchPanel(batchReview(latest.batch,api));
     const rules=()=>openDispatchPanel(batchRules());
     const {flightPanel}=await import('./flight.js');
@@ -413,9 +435,9 @@ if (key) {
     const charge=(action,id)=>openDispatchPanel(chargePanel(latest,action,id,api));
     $('change-policy').onclick=()=>openDispatchPanel(modePanel(latest.policy,api));
     $('show-decisions').onclick=()=>openDispatchPanel(decisionPanel(api));
-    desk = createDispatchDesk({act:action, history, issueHistory, note, refresh, track, plan, charge,review,rules,api,openPanel:openDispatchPanel});
+    desk = createDispatchDesk({act:action, history, issueHistory, note, refresh, scheduleSearch, track, plan, charge,review,rules,api,openPanel:openDispatchPanel});
   } else {
-    const {createPartnerDesk}=await import('./partner.js?v=5');
+    const {createPartnerDesk}=await import('./partner.js?v=6');
     desk=createPartnerDesk({act:action,labels,report,refresh});
   }
   refresh();

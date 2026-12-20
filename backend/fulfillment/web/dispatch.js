@@ -1,13 +1,14 @@
-import {button, el, time, pager, etaText} from './workspace-ui.js?v=2';
+import {button, el, time, pager, etaText, waitTime} from './workspace-ui.js?v=3';
 import {renderEnergy} from './energy.js';
 import {createNetwork, executing} from './dispatch-network.js?v=3';
-import {createMapPanel} from './dispatch-map.js?v=2';
-import {createTrend} from './trend.js';
+import {createMapPanel} from './dispatch-map.js?v=3';
+import {createTrend} from './trend.js?v=2';
+import {symbol} from './dispatch-icons.js';
 import {displayPolicy} from './dispatch-controls.js';
-import {renderBatch} from './coordination.js';
+import {renderBatch} from './coordination.js?v=2';
 import {createOperations} from './operations.js';
-import {createAdvisor} from './advisor.js';
-import {createFleet} from './fleet.js';
+import {createAdvisor} from './advisor.js?v=2';
+import {createFleet} from './fleet.js?v=2';
 
 const $ = id => document.getElementById(id);
 const views = new Map([
@@ -92,7 +93,7 @@ function link(text, handler) {
 }
 
 // Keep filters, pagination, graph selection and form drafts across snapshot polling.
-export function createDispatchDesk({act, history, issueHistory, note, refresh, track, plan, charge, review, rules, api,openPanel}) {
+export function createDispatchDesk({act, history, issueHistory, note, refresh, scheduleSearch, track, plan, charge, review, rules, api,openPanel}) {
   let model = null, previousData = '';
   let scenario='live';
   let view = location.hash.slice(1);
@@ -102,15 +103,39 @@ export function createDispatchDesk({act, history, issueHistory, note, refresh, t
   const atlas = createMapPanel({openOrders,track,network,plan,openFleet,api});
   const trend = createTrend();
   const analytics=createOperations({refresh,track,api});
-  const assistant=createAdvisor({refresh,api,openPanel,openIssues,openOrders,openFleet,issueHistory});
+  let origin = null, pendingTarget = null;
+  const assistant=createAdvisor({refresh,api,openPanel,openIssues,openOrders,openFleet,issueHistory,
+    returnToIssues:()=>origin?.view==='incidents' ? goBack() : openIssues()});
   const fleet=createFleet({refresh,api,openPanel,openOrders,openFleet});
+  const filters = {incidents:['issue-filter','issue-level','issue-query'],tasks:['order-filter','order-query'],resources:['fleet-filter']};
+  const saved=window.history.state;
+  if(saved?.screen===view && filters[view]){
+    for(const id of filters[view]){
+      if(saved.values?.[id]!=null)$(id).value=saved.values[id];
+    }
+    $('issue-level').disabled=$('issue-filter').value==='closed';
+    if (view==='incidents') issuePage=saved.page||1;
+    if (view==='tasks') orderPage=saved.page||1;
+  }
+  function saveFilters(){
+    if(!filters[view])return;
+    const values={};
+    // Only remember known device identifiers and select values across reloads, never free text.
+    let partial=(view==='tasks'&&orderScope)||(view==='resources'&&deviceScope);
+    for(const id of filters[view]){
+      const value=$(id).value;
+      if(id.endsWith('-query') && value && !model.devices.some(d=>d.id===value))partial=true;
+      else values[id]=value;
+    }
+    window.history.replaceState({screen:view,values,page:partial?1:model.incident_page||model.page},'');
+  }
   function openWave(){
     fleet.reset(view==='coordination'?scenario:'live');
     navigate('fleet');
   }
   function consult(id=0){
     assistant.reset(id);
-    navigate('advisor');
+    navigate('advisor', {remember:true});
   }
 
   function query() {
@@ -134,13 +159,82 @@ export function createDispatchDesk({act, history, issueHistory, note, refresh, t
     return params;
   }
 
-  function navigate(next) {
+  function rowFocus(){
+    const element=document.activeElement, row=element.closest('[data-entity]');
+    if(!row)return null;
+    return {key:row.dataset.entity,action:element.matches('button')?element.textContent:null,
+      index:[...row.parentElement.children].indexOf(row)};
+  }
+
+  function restoreFocus(mark,returning=false){
+    if (!mark) return;
+    const rows=[...document.querySelectorAll('[data-screen="'+view+'"] [data-entity]')];
+    const row=rows.find(r=>r.dataset.entity===mark.key);
+    if(row){
+      const button=[...row.querySelectorAll('button')].find(b=>b.textContent===mark.action);
+      (button||row).focus({preventScroll:true});
+      if(returning)row.scrollIntoView({block:'nearest'});
+    }else if(returning){
+      $('view-loading').hidden=false;
+      $('view-loading').replaceChildren('原记录已变化，不在当前列表中。',link('知道了',()=>{$('view-loading').hidden=true;}));
+      (rows[Math.min(mark.index,rows.length-1)]||$('main')).focus({preventScroll:true});
+    }
+  }
+
+  function navigate(next, {remember=false, target=null, back=null}={}) {
+    // A focused detail may open another detail. Keep the original queue's filters and scroll.
+    origin = back ? back.parent : remember && next !== view
+      ? {view, scroll:window.scrollY, focus:rowFocus(), parent:origin} : null;
+    pendingTarget = back || target;
     if(next!=='coordination')scenario='live';
     view = next;
     window.history.replaceState(null, '', '#' + next);
-    renderView();
+    $('desk-return').hidden=!origin;
+    $('desk-return').textContent=origin?'← 返回'+views.get(origin.view):'';
+    $('workspace').hidden=true;
+    $('view-loading').hidden=false;
+    $('view-loading').textContent='正在读取'+views.get(view)+'…';
+    previousData='';
+    renderView(false);
     refresh();
     window.scrollTo(0, 0);
+  }
+
+  function goBack() {
+    if (origin) navigate(origin.view, {back:origin});
+  }
+
+  function locate(orderId,device) {
+    const trip = {orderId,device};
+    if (view !== 'overview') navigate('overview',{remember:true,target:{trip}});
+    else {
+      pendingTarget = {trip};
+      revealTarget();
+    }
+  }
+
+  function revealTarget() {
+    const target = pendingTarget;
+    if (!target) return;
+    pendingTarget = null;
+    if (target.trip) {
+      if (!atlas.focusTrip(target.trip)) {
+        $('view-loading').hidden=false;
+        $('view-loading').replaceChildren('该任务已结束或设备绑定已变化，未能定位。 ',
+          link('查看任务',()=>openOrders('all',{field:'id',value:target.trip.orderId})));
+        $('view-loading').scrollIntoView({block:'nearest'});
+        return;
+      }
+      $('view-loading').hidden=true;
+      $('delivery-map').scrollIntoView({block:'nearest'});
+    } else if (target.device) {
+      const row=$('devices-table').querySelector('tbody tr')||$('device-scope');
+      row.scrollIntoView({block:'center'});
+      row.focus({preventScroll:true});
+    } else if (target.scroll != null) {
+      window.scrollTo(0,target.scroll);
+      restoreFocus(target.focus,true);
+    }
   }
 
   function openOrders(filter = 'all', scope = null) {
@@ -148,14 +242,13 @@ export function createDispatchDesk({act, history, issueHistory, note, refresh, t
     orderPage = 1;
     $('order-query').value = '';
     $('order-filter').value = filter;
-    navigate('tasks');
+    navigate('tasks',{remember:scope?.field==='id'});
   }
 
   function openFleet(filter = 'all', id = null) {
     deviceScope = id;
     $('fleet-filter').value = filter;
-    navigate('resources');
-    if (id) $('devices-table').scrollIntoView({block: 'nearest'});
+    navigate('resources',{remember:!!id,target:id?{device:id}:null});
   }
 
   function openIssues(term = '',status='open') {
@@ -167,10 +260,10 @@ export function createDispatchDesk({act, history, issueHistory, note, refresh, t
     navigate('incidents');
   }
 
-  function metric(label, value, info, handler, attention = false) {
+  function metric(icon, label, value, info, handler, attention = false) {
     const node = button('', handler);
     node.className = 'metric' + (attention ? ' needs-attention' : '');
-    node.append(el('span', label, 'metric-label'), el('strong', value, 'metric-value'),
+    node.append(symbol(icon), el('span', label, 'metric-label'), el('strong', value, 'metric-value'),
       el('small', info, 'summary-note'));
     return node;
   }
@@ -198,10 +291,56 @@ export function createDispatchDesk({act, history, issueHistory, note, refresh, t
     $('resource-watch').replaceChildren(stations, devices);
   }
 
-  function preview(title, detail, action) {
-    const row = el('div', null, 'inbox-row'), labels = el('div');
-    labels.append(el('strong', title), el('small', detail));
-    row.append(labels, action);
+  function assignmentButton(order,compact=false) {
+    const full=!order.device && model.stations.some(s=>s.id===order.station && s.load>=s.capacity);
+    const unavailable=!model.devices.some(d=>d.available && d.id!==order.device);
+    // Candidate checks (payload, battery, route and concurrent changes) remain server-side.
+    const blocked=full||unavailable;
+    const label=blocked?'查看限制':order.device?'改派任务':
+      compact && model.policy.mode!=='manual'?'对比运力':'分配运力';
+    const control = button(label,()=>act(order,'assign'),!blocked);
+    if (blocked) control.title=full?'目标站点已满，查看最新候选':'暂无空闲运力，查看最新候选';
+    return control;
+  }
+
+  function queuedPreview(o) {
+    const row=el('div',null,'inbox-row'), labels=el('div');
+    row.append(labels,o.actions.includes('assign')?assignmentButton(o,true):link('查看订单',()=>history(o)));
+    labels.append(el('strong',o.store+' → '+o.station),el('small',o.id+' · '+priorities[o.priority]));
+    const detail=o.manual_hold?'人工接管':o.dispatch_note||o.hint;
+    if(detail)labels.append(el('small',detail,'queue-note'));
+    return row;
+  }
+
+  function issuePreview(issue, active) {
+    const row=el('article',null,'incident-brief'), head=el('div',null,'brief-head');
+    const tone={'紧急':'danger','重要':'warn','一般':'moving'}[issue.severity];
+    const support=['refund','complaint'].includes(issue.kind);
+    const inspect=link(issueTitle(issue),()=>issueHistory(issue));
+    head.append(tag(issue.severity,tone),inspect,el('small',issue.status));
+    const subject=el('div',null,'brief-subject'), actions=el('div',null,'brief-actions');
+    const order=active.find(o=>issue.order_id===o.id&&(!issue.device||o.device===issue.device));
+    const device=issue.device||order?.device;
+    if(device)subject.append(link(device,()=>openFleet('all',device)));
+    if(issue.order_id)subject.append(link(issue.order_id,()=>openOrders('all',{field:'id',value:issue.order_id})));
+    if(!subject.childElementCount)subject.append(el('span',issue.owner));
+    if(order){
+      const pin=link('地图定位',()=>locate(order.id,order.device));
+      pin.prepend(symbol('locate'));
+      actions.append(pin);
+    }
+    if(!support){
+      const consultButton=link('查看研判',()=>consult(issue.id));
+      consultButton.prepend(symbol('review'));
+      actions.append(consultButton);
+    }
+    const reply=support && model.role==='dispatch';
+    actions.append(link(reply?'查看并答复':'处理记录',()=>issueHistory(issue)));
+    row.append(head,subject);
+    if(order?.eta) row.append(el('p',etaText(order.eta),'brief-eta'));
+    row.append(actions);
+    row.dataset.entity='issue-'+issue.id;
+    row.tabIndex=-1;
     return row;
   }
 
@@ -213,34 +352,39 @@ export function createDispatchDesk({act, history, issueHistory, note, refresh, t
     const online = model.devices.filter(d => d.online).length;
     trend(model.daily);
     $('metrics').replaceChildren(
-      metric('订单积压', model.backlog, '其中待分配 ' + model.queued_count + ' 单', () => openOrders('backlog')),
-      metric('执行中任务', active.length, '到站待交接 ' + active.filter(o => o.stage === 'arrived').length + ' 单', () => openOrders('active')),
-      metric('可用运力', available, '在线 ' + online + ' / ' + model.devices.length + ' 台', () => openFleet('available')),
-      metric('未结异常', model.open_count, '待受理 ' + model.unhandled_count + ' 项', () => openIssues(), model.open_count > 0)
+      metric('tasks','订单积压', model.backlog, '待分配 ' + model.queued_count + ' 单', () => openOrders('backlog')),
+      metric('flight','执行中任务', active.length, '到站待交接 ' + active.filter(o => o.stage === 'arrived').length + ' 单', () => openOrders('active')),
+      metric('drone','可用运力', available, '在线 ' + online + ' / ' + model.devices.length + ' 台', () => openFleet('available')),
+      metric('incidents','未结异常', model.open_count, '待受理 ' + model.unhandled_count + ' 项', () => openIssues(), model.open_count > 0)
     );
     atlas.render(model);
     watchResources();
     $('queue-count').textContent = model.queued_count;
     $('open-count').textContent = model.open_count;
-    const queueRows = queued.slice(0, 3).map(o => preview(o.store + ' → ' + o.station,
-      [o.id,priorities[o.priority],o.manual_hold?'人工接管':o.dispatch_note||o.hint].filter(Boolean).join(' · '),
-      o.actions.includes('assign') ? button(model.policy.mode==='manual'?'分配运力':'对比运力', () => act(o, 'assign'), true) : link('查看订单', () => history(o))));
-    const issues = open.slice(0, 3).map(i => preview(i.severity+' · '+issueTitle(i),
-      [i.order_id, i.device, i.owner, i.status].filter(Boolean).join(' · '),
-      link('查看异常', () => issueHistory(i))));
+    $('open-count').toggleAttribute('data-empty',!model.open_count);
+    const queueRows = queued.slice(0, 3).map(queuedPreview);
+    const issues = open.slice(0, 3).map(i=>issuePreview(i,active));
+    $('all-queued').textContent=model.queued_count>queueRows.length?'查看全部 '+model.queued_count+' 单':'查看队列';
+    $('all-open').textContent=model.open_count>issues.length?'查看全部 '+model.open_count+' 项':'查看异常';
+    const delayed = active.filter(o=>o.eta?.state==='delayed' && !open.some(i=>i.order_id===o.id && (!i.device||i.device===o.device)));
+    $('late-trips').hidden=!delayed.length;
+    $('late-trips').replaceChildren(...delayed.map(o=>button(o.device+' · '+o.station+' · '+etaText(o.eta),()=>locate(o.id,o.device))));
     $('queue-preview').replaceChildren(...(queueRows.length ? queueRows : [empty('暂无待派订单', '商家确认备餐后，订单将按优先级进入队列。')]));
     $('issue-preview').replaceChildren(...(issues.length ? issues : [empty('当前没有未结异常', '已关闭事件可在异常处置中查询。')]));
   }
 
   function orderRow(o) {
     const tr = el('tr'), actions = el('div', null, 'actions');
+    tr.dataset.entity='order-'+o.id;
+    tr.tabIndex=-1;
     const inspect = link(o.id, () => history(o));
     inspect.classList.add('order-id');
     if (o.actions.includes('assign')) {
-      actions.append(button(o.device ? '改派任务' : '分配运力', () => act(o, 'assign'), true));
+      actions.append(assignmentButton(o));
     }
     if (o.actions.includes('priority')) actions.append(button('调整优先级', () => act(o, 'priority')));
     if (['queued','assigned','transit'].includes(o.stage)) actions.append(link('比较航线',()=>plan(o)));
+    if (executing(o) && o.device) actions.append(link('地图定位',()=>locate(o.id,o.device)));
     if (o.actions.includes('takeover')) actions.append(link('人工接管',()=>act(o,'takeover')));
     if (o.actions.includes('resume')) actions.append(link('恢复调度',()=>act(o,'resume')));
     if (o.actions.includes('record_load')) actions.append(button('补录接货', () => act(o, 'record_load')));
@@ -270,7 +414,7 @@ export function createDispatchDesk({act, history, issueHistory, note, refresh, t
     $('order-scope').hidden = !orderScope;
     if (orderScope) {
       const prefix = orderScope.fromStore ? orderScope.fromStore + ' → ' : '';
-      $('order-scope').textContent = prefix + orderScope.value + ' × 取消定位';
+      $('order-scope').textContent = (orderScope.field==='id'?'只看此单 · ':prefix) + orderScope.value + ' × 取消定位';
     }
     $('order-count').textContent = '共 ' + model.total + ' 单';
     orderPage=model.page;
@@ -279,6 +423,10 @@ export function createDispatchDesk({act, history, issueHistory, note, refresh, t
       ? table('配送任务', ['订单与餐品','配送与交接','当前进度','优先级 / 设备','调度操作'], model.orders.map(orderRow))
       : empty(filtered ? '没有匹配的订单' : '暂无配送订单',
         filtered ? '可调整阶段、搜索条件或取消节点定位。' : '客户下单后，可在这里查看履约进度。'));
+    if (!model.orders.length && orderScope) {
+      const phase=$('order-filter').value;
+      $('orders-table').firstChild.append(link('查看'+(phase==='all'?'全部订单':'全部'+$('order-filter').selectedOptions[0].text),()=>openOrders(phase)));
+    }
   }
 
   function stationTile(s) {
@@ -293,12 +441,15 @@ export function createDispatchDesk({act, history, issueHistory, note, refresh, t
 
   function deviceRow(d) {
     const tr = el('tr');
+    tr.dataset.entity='device-'+d.id;
+    tr.tabIndex=-1;
     const orders = model.orders.filter(o => d.order_ids?.includes(o.id));
     const task = el('div', null, 'actions');
     for (const order of orders) {
       const orderLink=link(order.id, () => history(order));
       orderLink.classList.add('order-id');
       task.append(orderLink,link('上报轨迹',()=>track(order)));
+      if (executing(order)) task.append(link('地图定位',()=>locate(order.id,d.id)));
     }
     if (!orders.length) task.append(el('span', d.order_id || d.charge_station || '暂无任务', 'muted'));
     if (!d.order_id&&!d.charge_station&&model.role==='dispatch') task.append(link('安排充电',()=>charge('enqueue',d.id)));
@@ -329,6 +480,8 @@ export function createDispatchDesk({act, history, issueHistory, note, refresh, t
 
   function issueRow(issue) {
     const tr = el('tr'), related = el('div', null, 'actions'), actions = el('div', null, 'actions');
+    tr.dataset.entity='issue-'+issue.id;
+    tr.tabIndex=-1;
     if (issue.order_id) related.append(link(issue.order_id, () => openOrders('all', {field:'id', value:issue.order_id})));
     if (issue.device) related.append(link(issue.device, () => openFleet('all', issue.device)));
     const reply=!issue.closed && model.role==='dispatch' && ['refund','complaint'].includes(issue.kind);
@@ -340,6 +493,8 @@ export function createDispatchDesk({act, history, issueHistory, note, refresh, t
       title.prepend(severity);
       title.append(el('span',issue.advice,'cell-sub risk-advice'));
       if(!['refund','complaint'].includes(issue.kind))actions.append(link('查看研判',()=>consult(issue.id)));
+      if (issue.order_id && issue.device && model.devices.some(d=>d.id===issue.device && d.order_ids?.includes(issue.order_id)))
+        actions.append(link('地图定位',()=>locate(issue.order_id,issue.device)));
       if(['fleet','capacity','queue_time'].includes(issue.kind))actions.append(link('协同调度',()=>navigate('coordination')));
     }
     tr.append(title, cell(related), cell(issue.owner),
@@ -367,7 +522,7 @@ export function createDispatchDesk({act, history, issueHistory, note, refresh, t
     refresh();
   }
 
-  function renderView() {
+  function renderView(ready=true) {
     $('view-title').textContent = views.get(view);
     if(view!=='overview')atlas.hide();
     $('policy-strip').hidden=['operations','advisor'].includes(view)||(view==='coordination'&&model?.batch?.scenario==='peak')
@@ -380,25 +535,25 @@ export function createDispatchDesk({act, history, issueHistory, note, refresh, t
       else node.removeAttribute('aria-current');
     }
     for (const panel of document.querySelectorAll('[data-screen]')) panel.hidden = panel.dataset.screen !== view;
-    if (model?.screen===view) ({overview, coordination, fleet:()=>fleet.render(model), operations:()=>analytics.render(model.operations),
+    if (ready && model?.screen===view) ({overview, coordination, fleet:()=>fleet.render(model), operations:()=>analytics.render(model.operations),
       advisor:()=>assistant.render(model),tasks, resources, incidents})[view]();
     else $('workspace').hidden=true;
   }
 
   for (const control of document.querySelectorAll('nav [data-view]')) {
+    control.querySelector('.icon').replaceWith(symbol(control.dataset.view));
     control.onclick = () => navigate(control.dataset.view);
   }
+  $('refresh').replaceChildren(symbol('refresh'),'刷新');
   document.querySelector('.skip-link').onclick = event => {
     event.preventDefault();
     $('main').focus();
   };
   window.addEventListener('hashchange', () => {
     const next = location.hash.slice(1);
-    view = views.has(next) ? next : 'overview';
-    if(view!=='coordination')scenario='live';
-    renderView();
-    refresh();
+    navigate(views.has(next) ? next : 'overview');
   });
+  $('desk-return').onclick=goBack;
   $('refresh').onclick = refresh;
   $('advisor-open').onclick=()=>consult();
   $('fleet-shortcut').onclick=$('open-fleet').onclick=openWave;
@@ -411,11 +566,25 @@ export function createDispatchDesk({act, history, issueHistory, note, refresh, t
   $('all-resources').onclick = () => openFleet();
   $('all-open').onclick = () => openIssues();
   $('support-queue').onclick = () => openIssues('', 'support');
-  $('order-query').oninput = $('order-filter').onchange = () => {orderPage = 1; refresh();};
+  function bindSearch(input, table, resetPage){
+    const run=immediate=>{
+      resetPage();
+      table.inert=true;
+      table.setAttribute('aria-busy','true');
+      if(immediate)refresh();
+      else scheduleSearch();
+    };
+    input.oninput=event=>{if(!event.isComposing)run(!input.value);};
+    input.oncompositionend=()=>run(false);
+    input.onkeydown=event=>{if(event.key==='Enter'&&!event.isComposing)run(true);};
+  }
+  bindSearch($('order-query'),$('orders-table'),()=>{orderPage=1;});
+  bindSearch($('issue-query'),$('issues-table'),()=>{issuePage=1;});
+  $('order-filter').onchange = () => {orderPage = 1; refresh();};
   $('order-scope').onclick = () => {orderScope = null; orderPage = 1; refresh();};
   $('device-scope').onclick = () => {deviceScope = null; resources();};
-  $('fleet-filter').onchange = resources;
-  $('issue-query').oninput = $('issue-filter').onchange = $('issue-level').onchange = () => {
+  $('fleet-filter').onchange = () => {resources(); saveFilters();};
+  $('issue-filter').onchange = $('issue-level').onchange = () => {
     $('issue-level').disabled=$('issue-filter').value==='closed';
     if($('issue-level').disabled)$('issue-level').value='';
     issuePage=1;
@@ -423,6 +592,12 @@ export function createDispatchDesk({act, history, issueHistory, note, refresh, t
   };
 
   function render(next) {
+    if ($('workspace').hidden) $('view-loading').hidden=true;
+    $('workspace').inert=false;
+    for(const host of [$('orders-table'),$('issues-table')]){
+      host.inert=false;
+      host.removeAttribute('aria-busy');
+    }
     model = next;
     displayPolicy(next);
     const date = new Date(next.as_of * 1000);
@@ -437,19 +612,32 @@ export function createDispatchDesk({act, history, issueHistory, note, refresh, t
     $('workspace').hidden = false;
     const signature = JSON.stringify({...next, as_of:0, scanner:null, tracks:null, query:String(query())});
     if (signature !== previousData || (view==='fleet'&&fleet.pending())) {
+      const mark=rowFocus();
       renderView();
+      saveFilters();
+      restoreFocus(mark);
       previousData = signature;
     }else if(view==='overview')atlas.render(next);
     if (view==='overview') atlas.tick(next.as_of);
+    revealTarget();
     if (view==='tasks') {
       for (const age of document.querySelectorAll('#orders-table .age')) {
-        const minutes=Math.max(0,Math.floor((next.as_of-Number(age.dataset.since))/60));
-        age.textContent=minutes?'已等 '+minutes+' 分钟':'刚刚更新';
+        const since=Number(age.dataset.since);
+        const wait=waitTime(next.as_of,since);
+        age.textContent=wait==='刚刚'?'刚刚更新':'已等 '+wait;
+        age.title='最近更新 '+time(since);
       }
     }
   }
 
   function stale() {
+    $('workspace').inert=true;
+    if ($('workspace').hidden) {
+      $('view-loading').hidden=false;
+      $('view-loading').replaceChildren('暂时无法读取'+views.get(view)+'。',button('重新加载',refresh));
+      if (model && view!==model.screen && !origin)
+        $('view-loading').append(link('返回'+views.get(model.screen),()=>navigate(model.screen)));
+    }
     atlas.stale();
     if(view==='advisor')assistant.stale();
     if(view==='fleet')fleet.stale();

@@ -1,16 +1,42 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>协作工作台 · MOZI 配送</title><link rel="stylesheet" href="/assets/workspace.css?v=3">
-<script type="module" src="/assets/workspace.js?v=11"></script></head>
+<title>协作工作台 · MOZI 配送</title><link rel="stylesheet" href="/assets/workspace.css?v=4">
+<script type="module" src="/assets/workspace.js?v=12"></script></head>
 <body data-portal="partner">
-<header><strong>MOZI</strong><span>配送协作</span><span id="identity"></span><button id="logout" hidden>退出账号</button></header>
-<main><div class="heading"><h1 id="heading">协作工作台</h1><span id="as-of"></span></div>
+<header><strong lang="en">MOZI</strong><span>配送协作</span><span id="identity"></span><button id="logout" hidden>退出账号</button></header>
+<main><div class="heading"><h1 id="heading">协作工作台</h1><span id="scope" class="desktop"></span>
+  <span id="as-of">正在同步</span><button id="refresh" class="desktop" disabled>刷新</button>
+</div>
 <p role="alert" id="status"></p><p role="status" id="feedback"></p>
 <div id="workspace" hidden>
+  <section class="desktop guide" aria-labelledby="queue-title">
+    <div><h2><span id="queue-title"></span><span id="queue-total"></span></h2><p id="instructions"></p></div>
+    <svg class="route-art" aria-hidden="true" viewBox="0 0 300 92" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M2 82h296" opacity=".3"/>
+      <path d="M76 82V63h14V43h18v39m87 0V48h14v9h11v25M4 82V64h9V52h12v30m246 0V48h15v16h10v18" stroke="none" fill="currentColor" opacity=".08"/>
+      <path d="M44 30C49 8 81 2 104 11s13 20 1 13c-9-6 0-15 20-11m61 6c24-15 52-10 62 6" stroke-dasharray="3 6" opacity=".75"/>
+      <g class="store-art">
+        <path d="M24 51v31h41V51M21 48l5-11h37l5 11a6 6 0 0 1-12 0 6 6 0 0 1-12 0 6 6 0 0 1-12 0 5.5 5.5 0 0 1-11 0Zm11 0 2-11m10 11V37m12 11-2-11M31 82V61h11v21m7-21h10v11H49z" fill="#f7fcf9"/>
+      </g>
+      <g class="carrier-art">
+        <path d="M132 24h12l7 5h13l7-5h12m-24 16h-9l-8-10h-10v-6m32 16 8-10h11v-6M132 24v-7m51 7v-7M121 17h22m29 0h22m-41 23h12m-21 1-3 8m29-8 3 8"/>
+        <path d="M148 43h18v14h-18zM157 43v6" fill="#f7fcf9"/>
+        <path d="M125 37h10m-5 6h7m-11 7h5" opacity=".5"/>
+      </g>
+      <g class="station-art">
+        <path d="M227 82V54h41v28zm-2-28h45v-6h-45zm15 0v28m14-28v28m-27-14h41m-33-6v-2m13 2v-2m14 2v-2m-27 15v-2m13 2v-2m14 2v-2" fill="#f7fcf9"/>
+        <path d="M247 43s-9-8-9-13a9 9 0 0 1 18 0c0 5-9 13-9 13Z" fill="currentColor" stroke="none"/><circle cx="247" cy="30" r="3" fill="white" stroke="none"/>
+      </g>
+    </svg>
+  </section>
   <section id="devices" aria-label="配送设备" hidden></section>
   <nav id="tabs" aria-label="订单分类"></nav>
-  <section id="tickets" aria-label="订单"></section>
-  <p id="empty" hidden></p><div id="pages" aria-live="polite"></div>
+  <div class="queue">
+    <div id="columns" class="desktop" aria-hidden="true"><span>进度与时间</span><span>餐品与订单号</span><span>配送路线</span><span>当前操作</span></div>
+    <section id="tickets" aria-label="订单"></section>
+    <div id="empty" hidden><p></p><button type="button" class="desktop" id="next-task" hidden></button></div>
+    <div id="pages" aria-live="polite"></div>
+  </div>
 </div></main>
 <dialog aria-labelledby="dialog-title"><form id="edit"><h2 id="dialog-title"></h2><div id="fields"></div><p id="dialog-error" role="alert"></p><footer><button type="button" id="cancel">返回</button><button id="confirm" class="primary">确认</button></footer></form></dialog>
 </body></html>

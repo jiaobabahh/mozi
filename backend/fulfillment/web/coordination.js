@@ -112,7 +112,8 @@ export function renderBatch(model,{openOrders,openFleet,review,showExample}){
   const open=new Set([...document.querySelectorAll('#batch-pairs details[open]')].map(d=>d.dataset.order));
   $('live-batch').setAttribute('aria-pressed',String(!example));
   $('peak-batch').setAttribute('aria-pressed',String(example));
-  $('batch-source').textContent=example?'示例数据 · 仅试算，无法派单':'按全站待派订单计算';
+  $('batch-source').textContent=example?'批量匹配演练 · '+b.total+' 单 · 仅试算，无法派单':'按全站待派订单计算';
+  $('open-fleet').textContent=example?'切换至全局演练（独立样本）':'全局运力调度';
   $('batch-source').classList.toggle('demo-label',example);
   $('review-batch').hidden=!canSubmit(model,b.token);
   $('review-batch').disabled=false;

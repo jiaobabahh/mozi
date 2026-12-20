@@ -1,6 +1,6 @@
 import {el,button,etaText} from './workspace-ui.js?v=2';
 import {stampText} from './atlas.js';
-import {continuous,heading,mappable,positionAge} from './map-data.js';
+import {heading,mappable,positionAge} from './map-data.js?v=2';
 import {known,remainingProfile,exampleTrack,exampleAt} from './air-geometry.js';
 import {createAirScene} from './air-scene.js';
 
@@ -10,19 +10,17 @@ const mark=(node,value)=>node.setAttribute('aria-pressed',String(value));
 const stages={assigned:'待接货',transit:'配送中',arrived:'待交接'};
 const elapsed=seconds=>Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
 
-function activeJob(job,sites,device,disconnected){
-  const {order,last,state}=job;
+function activeJob(job,sites,disconnected){
+  const {order,last,resource,reason}=job;
   const path=order.flight?.path||[];
   const pickup=order.stage==='assigned'&&sites.find(s=>s.field==='store'&&s.name===order.store);
   const plan=path.every(mappable)?remainingProfile(path,last,pickup):[];
-  const reason=disconnected?'同步中断':!device?.online?'设备离线':state==='invalid'?'坐标超界':
-    state==='old'?'位置过期':!last?'等待定位':'';
   return {...job,id:order.id,device:order.device,store:order.store,station:order.station,
-    plan,reason,stale:!!reason&&reason!=='等待定位',
-    battery:device?.online&&device.telemetry_fresh&&!disconnected?device.battery:null};
+    plan,stale:!!reason&&reason!=='等待定位',
+    battery:resource?.online&&resource.telemetry_fresh&&!disconnected?resource.battery:null};
 }
 
-export function createAirspace({openOrders,track,plan,openFleet,api}){
+export function createAirspace({openOrders,track,plan,openFleet,api,liveView,select}){
   const counts=document.getElementById('geo-counts');
   let scene,provider,model,disconnected,live=[],jobs=[],selected,scope='',mode='all',asOf=0;
   let example=null,progress=0,frame=0,generation=0,error='',visible=false;
@@ -35,6 +33,7 @@ export function createAirspace({openOrders,track,plan,openFleet,api}){
   }
   function setMode(next){
     mode=next;
+    if(!example)liveView.mode=next;
     for(const id of ['all','single','follow'])mark($(id),mode===id);
     $('follow').title=mode==='follow'?'停止跟随，查看单机全程':'跟随设备，优先显示前方航线';
   }
@@ -43,7 +42,10 @@ export function createAirspace({openOrders,track,plan,openFleet,api}){
     refresh(true);
   }
   function choose(id){
-    if(!visible)return;
+    const job=jobs.find(j=>j.id===id);
+    if(!visible||!job)return;
+    error='';
+    if(!example)select(job);
     selected=id;
     setMode('single');
     refresh(true);
@@ -107,7 +109,7 @@ export function createAirspace({openOrders,track,plan,openFleet,api}){
       return number;
     }
     const stage=el('span',null,j.reason?'air-warning':'');
-    route.append(el('strong',j.store+' → '+j.station),stage);
+    route.append(el('strong',j.device+' · '+j.store+' → '+j.station),stage);
     readings={id:j.id,stage,height:metric(j.stale?'上次高度':'离地高度'),course:metric('航向')};
     if(j.stale)readings.height.className='air-warning';
     if(example){
@@ -116,19 +118,26 @@ export function createAirspace({openOrders,track,plan,openFleet,api}){
       actions.append(button('轨迹回放',()=>{stop();track({id:j.device+' · '+j.store+' → '+j.station,sample:j.sample})}));
     }else{
       const {order,last,ids}=j;
-      stage.textContent=j.reason||etaText(order.eta)||stages[order.stage];
+      const status=stages[order.stage],estimate=j.reason||etaText(order.eta);
+      stage.textContent=status+(estimate?' · '+estimate:'');
+      route.title=order.id+' · '+j.device+' · '+status;
       if(order.flight)metric('计划剩余',order.flight.km.toFixed(2)+' km');
       const power=metric('上报电量',j.battery==null?'—':j.battery+'%');
       if(j.battery==null)power.title='暂无有效电量数据';
       if(last){
         const age=readings.age=metric(disconnected?'末次定位':'位置上报');
-        age.title=stampText(last.at)+' 上报 · WGS84 · 经度 '+last.longitude.toFixed(6)+'，纬度 '+last.latitude.toFixed(6);
+        age.title=stampText(last.at)+' 上报'+(mappable(last)?' · WGS84 · 经度 '+last.longitude.toFixed(6)+'，纬度 '+last.latitude.toFixed(6):' · 坐标超界');
         if(j.reason)age.classList.add('air-warning');
       }
       actions.append(button('轨迹回放',()=>track(order)));
       if(order.eta)actions.append(button('比较航线',()=>plan(order)));
       actions.append(button('查看设备',()=>openFleet('all',j.device)));
-      for(const id of ids)actions.append(button(ids.length>1?id:'查看订单',()=>openOrders('all',{field:'id',value:id})));
+      for(const id of ids){
+        const link=button(ids.length>1?id:'查看订单 · '+id,()=>openOrders('all',{field:'id',value:id}));
+        link.title=(id===order.id?'当前订单 ':'合送订单 ')+id;
+        if(id===order.id)link.setAttribute('aria-current','true');
+        actions.append(link);
+      }
     }
     host.append(route,metrics,actions);
     updateReadings();
@@ -136,12 +145,16 @@ export function createAirspace({openOrders,track,plan,openFleet,api}){
   function refresh(fitAll=false){
     ensureScene();
     const config=model.geography;
-    const previous=current();
-    if(example)updateProgress();else jobs=live;
-    const j=current()||jobs.find(canFollow)||jobs[0];
-    selected=j?.id;
-    if(!j||previous?.id!==selected||previous?.device!==j.device)setMode('all');
-    else if(mode==='follow'&&(!canFollow(j)||!example&&!continuous(previous?.last,j.last)))setMode('single');
+    if(example)updateProgress();
+    else{
+      jobs=live;
+      selected=liveView.target?.orderId;
+      if(mode==='follow'&&liveView.mode!=='follow')fitAll=true;
+      setMode(liveView.mode);
+    }
+    const j=current();
+    if(!j)setMode('all');
+    else if(mode==='follow'&&!canFollow(j))setMode('single');
     const fresh=live.filter(canFollow).length;
     counts.textContent=example?exampleStatus():disconnected?'同步中断 · 显示上次记录':
       (live.length?fresh+' / '+live.length+' 台有近期坐标':config.sites.length+' 个配送点')+' · 每 4 秒同步';
@@ -168,11 +181,13 @@ export function createAirspace({openOrders,track,plan,openFleet,api}){
     if(focus)[...document.querySelectorAll('#air-jobs button,#air-details button')]
       .find(b=>b.textContent===focus)?.focus({preventScroll:true});
     const note=example?'点击航线聚焦，拖动旋转。演示数据独立于实时订单。':
+      !j&&jobs.length?'点击航线或选择设备，查看本趟任务。':
       !j?'分配设备后可跟踪配送任务。选择「航线演示」体验三维跟随和回放。':
       j.stale?'跟随已暂停，仅保留最近记录。计划高度为示意。':
       !j.last?'等待设备上报坐标。计划高度为示意。':
       '计划高度为示意。未上报高度的点仅显示地面投影。';
-    if($('message').textContent!==(error||note))$('message').textContent=error||note;
+    const message=!example&&liveView.notice?liveView.notice:error||note;
+    if($('message').textContent!==message)$('message').textContent=message;
     const watched=mode==='all'?jobs:[j];
     const nextScope=example?'example':JSON.stringify([config.sites.map(s=>[s.latitude,s.longitude]),
       watched.map(x=>[x.id,x.device,x.last?.leg,mappable(x.last),!!x.plan.length])]);
@@ -215,7 +230,7 @@ export function createAirspace({openOrders,track,plan,openFleet,api}){
   $('example').onclick=async()=>{
     error='';
     if(example){
-      stop();example=null;setMode('all');selected=null;refresh(true);
+      stop();example=null;refresh(true);
       return;
     }
     const token=++generation;
@@ -234,23 +249,26 @@ export function createAirspace({openOrders,track,plan,openFleet,api}){
       if(token===generation)$('message').textContent=error='演示加载失败，请重试。';
     }finally{if(token===generation)$('example').disabled=false}
   };
+  function leaveExample(){
+    generation++;
+    $('example').disabled=false;
+    stop();example=null;scope='';error='';
+  }
   function hide(){
     if(!visible)return;
     visible=false;
-    generation++;
-    $('example').disabled=false;
-    stop();setMode('all');example=null;scope='';error='';
+    leaveExample();
     scene?.show(false);
   }
   return {
-    render(next,trips,interrupted){
+    render(next,trips,interrupted,focus){
+      if(focus)leaveExample();
       model=next;
       disconnected=interrupted;
       asOf=next.as_of;
-      const devices=new Map(model.devices.map(d=>[d.id,d]));
-      live=trips.map(j=>activeJob(j,model.geography.sites,devices.get(j.order.device),interrupted));
+      live=trips.map(j=>activeJob(j,model.geography.sites,interrupted));
       visible=true;
-      if(example)counts.textContent=exampleStatus();else refresh();
+      if(example)counts.textContent=exampleStatus();else refresh(focus);
     },
     tick(stamp){
       asOf=stamp;

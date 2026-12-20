@@ -1,10 +1,21 @@
-export function activeTrips(orders){
+export function activeTrips(orders,preferredId){
   const devices=new Map();
   for(const order of orders){
     if(!devices.has(order.device))devices.set(order.device,{order,ids:[]});
-    devices.get(order.device).ids.push(order.id);
+    const trip=devices.get(order.device);
+    trip.ids.push(order.id);
+    // Keep replay and route actions bound to the requested parcel of a shared trip.
+    if(order.id===preferredId)trip.order=order;
   }
   return [...devices.values()];
+}
+
+export function resolveTrip(jobs,target){
+  const {orderId,device}=target||{};
+  if(!orderId&&!device)return null;
+  const matches=jobs.filter(j=>j.order.device&&(!device||j.order.device===device)&&
+    (!orderId||j.ids.includes(orderId)));
+  return matches.length===1?matches[0]:null;
 }
 
 export function mappable(p){

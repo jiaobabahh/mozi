@@ -202,7 +202,7 @@ def companions(db):
         pairs[row['parent']]=dict(id=row['id'],version=row['version'])
     return pairs
 
-def project_orders(db, actor, rows):
+def project_orders(db, actor, rows, planner=None):
     by_order={}
     # Bound the number of SQLite parameters even on an exceptionally busy shift.
     for first in range(0,len(rows),500):
@@ -214,7 +214,7 @@ def project_orders(db, actor, rows):
                 continue
             message='资源已恢复，等待分配' if issue['status']=='等待分配' else ISSUES[issue['kind']]
             by_order.setdefault(issue['order_id'],[]).append(message)
-    result=[project(actor,o,by_order.get(o['id'],[])) for o in rows]
+    result=[project(actor,o,by_order.get(o['id'],[]),planner) for o in rows]
     if actor['role'] in ('dispatch','observer','carrier') and any(o['stage'] in ('assigned','transit') for o in rows):
         shared=companions(db)
         for item in result:
@@ -222,7 +222,7 @@ def project_orders(db, actor, rows):
                 item['companion']=shared[item['id']]
     return result
 
-def project(actor, o, issues):
+def project(actor, o, issues, planner):
     stage, role = o['stage'], actor['role']
     carrier = o['carrier'] or '配送方'
     owner, successor = {
@@ -238,10 +238,10 @@ def project(actor, o, issues):
                 '工作人员正在跟进，进度会在这里更新') if role=='customer' else '、'.join(issues)
     result = {k:o[k] for k in ('id','stage','item','store','station','amount','scheduled','version','changed')}
     result.update(label=STAGES[stage],hint=hint,reason=o['reason'],actions=actions(actor,o))
-    if role=='carrier' and stage=='assigned' and not online(o,now()):
-        result.update(actions=[],hint='设备离线，请先恢复在线，已接货请联系调度补录')
-    elif role=='carrier' and stage=='assigned' and ISSUES['equipment'] in issues:
-        result.update(actions=[],hint='当前电量、充电状态或载荷不符合要求，请更新设备状态或联系调度改派')
+    if role=='carrier' and stage=='assigned':
+        problem=planner.load_issue(o)
+        if problem:
+            result.update(actions=[],hint=problem)
     if stage=='ready':
         result['pickup_reported']=bool(o['pickup_reported'])
         if role=='customer':

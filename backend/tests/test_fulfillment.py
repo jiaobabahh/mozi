@@ -389,6 +389,27 @@ class FulfillmentTests(unittest.TestCase):
         self.assertTrue(flying['flight']['energy']['risk'])
         self.assertEqual('D-02',flying['device'])
 
+    def test_carrier_load_action_matches_at_store_reserve_check(self):
+        self.telemetry()
+        oid=self.queued()
+        self.act('调度员',oid,'assign',device='D-01')
+        def task():
+            return workspace('partner',self.keys['东区配送员'],screen='tasks')['orders'][0]
+        self.telemetry(order_id=oid,battery=23)
+        self.assertNotIn('load',task()['actions'])
+        with self.assertRaises(HTTPException) as blocked:
+            self.act('东区配送员',oid,'load')
+        self.assertEqual(409,blocked.exception.status_code)
+        self.assertIn('余电',blocked.exception.detail)
+        self.assertEqual(blocked.exception.detail,task()['hint'])
+        # The pre-pickup estimate includes travel to the store. A carrier already
+        # at the store only needs enough power for the delivery leg.
+        self.telemetry(order_id=oid,longitude=114.070,battery=29)
+        self.assertIn('余电',task()['hint'])
+        self.assertIn('load',task()['actions'])
+        self.act('东区配送员',oid,'load')
+        self.assertEqual('transit',self.order(oid)['stage'])
+
     def test_charge_queue_is_serialized_separate_from_pickup_and_only_released_by_confirmation(self):
         from backend.fulfillment.app import ChargeChange, manage_charge,PolicyChange,set_policy
         ops=self.keys['调度员']
@@ -755,6 +776,30 @@ class FulfillmentTests(unittest.TestCase):
         self.assertEqual('ready',self.view('顾客乙','customer')['orders'][0]['stage'])
         self.assertEqual(1,next(s for s in self.view('调度员','dispatch')['stations'] if s['id']=='海棠站')['load'])
 
+    def test_pair_load_uses_combined_reserve_and_offline_record_needs_both_versions(self):
+        a,b=self.queued(),self.queued()
+        self.telemetry()
+        self.confirm_fleet(self.fleet_plan())
+        self.telemetry(order_id=a,battery=29)
+        pair=self.view('东区配送员','partner')['orders']
+        self.assertCountEqual([a,b],[o['id'] for o in pair])
+        for order in pair:
+            self.assertNotIn('load',order['actions'])
+            self.assertIn('余电',order['hint'])
+            with self.assertRaises(HTTPException):
+                self.act('东区配送员',order['id'],'load',companion=order['companion'])
+        self.assertTrue(all('record_load' not in o['actions'] for o in self.view('调度员','dispatch')['orders']))
+        report('D-01',DeviceReport(action='offline'),self.keys['东区配送员'])
+        first,second=self.view('调度员','dispatch')['orders']
+        self.assertIn('record_load',first['actions'])
+        self.act('调度员',second['id'],'priority',priority=2)
+        def record(companion):
+            self.act('调度员',first['id'],'record_load',companion=companion,reason='已核实合送两份餐品')
+        with self.assertRaises(HTTPException):
+            record(first['companion'])
+        record(next(o for o in self.view('调度员','dispatch')['orders'] if o['id']==first['id'])['companion'])
+        self.assertEqual(['transit','transit'],[self.order(oid)['stage'] for oid in (a,b)])
+
     def test_fleet_shared_weight_rechecked_at_pickup_and_split_never_releases_busy_device(self):
         from backend.fulfillment.app import choose_route,RouteChoice,set_policy,PolicyChange,preview_route
         a,b=self.queued(),self.queued()
@@ -962,6 +1007,20 @@ class FulfillmentTests(unittest.TestCase):
             db.execute('UPDATE orders SET changed=changed-650 WHERE id=?',(oid,))
         report('D-01',DeviceReport(action='offline'),self.keys['东区配送员'])
         return oid
+
+    def test_advisor_focus_matches_related_issue_and_never_substitutes_another_case(self):
+        self.interrupted_pickup()
+        case=self.advisor()['selected']
+        for issue in case['issues']:
+            panel=self.advisor(focus=issue['id'])
+            self.assertFalse(panel['focus_missing'])
+            self.assertEqual(case['id'],panel['selected']['id'])
+        self.review(case)
+        self.assertTrue(self.advisor()['selected'])
+        for panel in (self.advisor(focus=case['id']),self.advisor(scenario='peak',focus=99999)):
+            self.assertTrue(panel['focus_missing'])
+            self.assertTrue(panel['cases'])
+            self.assertIsNone(panel['selected'])
 
     def test_advisor_groups_related_signals_explains_the_replacement_without_acting(self):
         from backend.fulfillment.store import db_path
@@ -1386,6 +1445,12 @@ class FulfillmentTests(unittest.TestCase):
             db.execute('UPDATE web_sessions SET expires=?',(now()-1,))
         with self.assertRaises(HTTPException):
             current_session(second)
+
+    def test_only_partner_workspace_exposes_own_assigned_scope(self):
+        for who,scope in [('禾田店员','禾田厨房'),('东区配送员','东区配送'),('海棠站员','海棠站')]:
+            self.assertEqual(scope,workspace('partner',self.keys[who],screen='tasks')['scope'])
+        for who,portal in [('顾客甲','customer'),('调度员','dispatch'),('运维观察员','dispatch')]:
+            self.assertNotIn('scope',self.view(who,portal))
 
     def test_dispatch_network_includes_catalog_before_first_order(self):
         for actor in ('调度员','运维观察员'):

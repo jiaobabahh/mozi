@@ -211,7 +211,7 @@ export function createAdvisor(controls){
   }
   const buttons=document.querySelectorAll('[data-advisor]');
   for(const node of buttons)node.onclick=()=>switchTab(node.dataset.advisor);
-  $('advisor-issues').onclick=()=>controls.openIssues();
+  $('advisor-issues').onclick=controls.returnToIssues;
   $('advisor-support').onclick=()=>controls.openIssues('','support');
   function changePage(next){
     page=next;
@@ -238,7 +238,8 @@ export function createAdvisor(controls){
       return;
     }
     page=data.page;
-    focus=data.selected?.id||0;
+    // Keep the requested id across polling, even after its case closes.
+    if (!data.focus_missing) focus=data.selected?.id||0;
     $('case-totals').textContent=data.signals+' 条异常 · '+data.total+' 组';
     const rows=$('case-items');
     rows.replaceChildren(...data.cases.map(row=>{
@@ -260,7 +261,14 @@ export function createAdvisor(controls){
     if(active&&rows.scrollWidth>rows.clientWidth)rows.scrollLeft=active.offsetLeft-rows.offsetLeft;
     const file=$('case-file');
     if(data.selected)file.replaceChildren(...detail(data.selected,model,tools));
-    else{
+    else if(data.focus_missing){
+      const empty=el('div',null,'advice-empty');
+      empty.setAttribute('role','status');
+      empty.append(el('h2','这条异常已解除或发生变化'),
+        el('p',data.total?'请从处置队列重新选择要核实的异常。':'当前没有其他待研判的异常。'),
+        button('查看异常明细',controls.returnToIssues,true));
+      file.replaceChildren(empty);
+    }else{
       rows.append(el('p','当前没有待研判的异常。','review-empty'));
       const empty=el('div',null,'advice-empty');
       empty.append(el('h2','暂无运行异常'),el('p','可用异常演练预览改派和跟进流程。'),button('进入异常演练',()=>switchTab('peak'),true));

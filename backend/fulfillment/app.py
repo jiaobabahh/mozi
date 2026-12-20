@@ -14,7 +14,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, field_validator
 
 from .store import digest, initialize, log, now, transaction
-from .workflow import (ISSUES, ROLES, SUPPORT_KINDS, actions, device_issue, find_order,
+from .workflow import (ISSUES, ROLES, SUPPORT_KINDS, actions, find_order,
                        companions, manually_offline, project_orders, require, resources)
 from .views import daily_view, describe_issue, dispatch_overview, incident_select, incident_view, order_view
 from .wechat import credentials, exchange_code
@@ -263,7 +263,7 @@ def workspace(portal: Literal['customer','partner','dispatch'], authorization: s
     with transaction(write=False) as db:
         actor=identify(db,authorization,PORTALS[portal])
         stamp=now()
-        planner=None
+        planner=Planner(db,stamp) if actor['role']=='carrier' else None
         if screen=='fleet':
             data=fleet_exercise(stamp,objective) if scenario=='peak' else fleet_plan(db,actor,stamp,objective)
             return dict(screen=screen,as_of=stamp,name=actor['name'],role=actor['role'],role_label=ROLES[actor['role']],
@@ -290,7 +290,7 @@ def workspace(portal: Literal['customer','partner','dispatch'], authorization: s
             view=dispatch_overview(db,actor)
             view['daily']=daily_view(db,stamp)
         else:
-            view=order_view(db,actor,portal,screen,phase,page,q.strip(),oid,store,station)
+            view=order_view(db,actor,portal,screen,phase,page,q.strip(),oid,store,station,planner)
         view.update(name=actor['name'],role=actor['role'],role_label=ROLES[actor['role']],as_of=stamp)
         if portal=='customer':
             # Stable across sessions. No account name or credential in a local storage key.
@@ -301,9 +301,10 @@ def workspace(portal: Literal['customer','partner','dispatch'], authorization: s
                 receipt=db.execute('SELECT id FROM orders WHERE customer=? AND request_key=?',
                                    (actor['name'],pending_key)).fetchone()
                 view['receipt']=receipt['id'] if receipt else None
-        if actor['role']=='carrier':
-            devices,_=resources(db,stamp)
-            view['devices']=[d for d in devices if d['carrier']==actor['scope']]
+        if portal=='partner':
+            view['scope']=actor['scope']
+            if actor['role']=='carrier':
+                view['devices']=[d for d in planner.devices if d['carrier']==actor['scope']]
         if portal=='dispatch':
             devices,stations=resources(db,stamp)
             view.update(incident_view(db,screen,status,page,q.strip(),compact,level))
@@ -573,9 +574,8 @@ def change(oid: str, body: Change, authorization: str=Header(default='')):
             planner=Planner(db,stamp)
             current=planner.fleet[device]
             require(current['carrier']==actor['scope'] and oid in current['order_ids'],'当前配送任务已变化')
-            problem=device_issue(current,planner.payload(order))
-            problem=problem or planner.reserve_issue(order,current,at_store=True)
-            require(not problem,problem+'，请更新设备状态或联系调度改派')
+            problem=planner.load_issue(order)
+            require(not problem,problem)
         if action=='record_load':
             detail=body.reason.strip()
             require(detail,'请填写接货核实情况及补录原因',422)
