@@ -1,7 +1,6 @@
 <view class="{{detailId ? 'screen' : 'home'}}">
   <view wx:if="{{detailId}}" class="bar">
     <button class="plain back" bindtap="back" disabled="{{busy}}">‹ 返回订单</button>
-    <button class="plain" bindtap="reset">{{name}} · 退出</button>
   </view>
   <view wx:else class="sky">
     <image class="skyline" src="./skyline.svg" mode="scaleToFill" aria-hidden="true"/>
@@ -9,25 +8,19 @@
     <view class="mast">
       <image src="./wordmark.svg" mode="aspectFit" class="wordmark" aria-label="MOZI"/>
       <text class="service">低空配送</text>
-      <button wx:if="{{signed}}" class="account" hover-class="pressed" bindtap="reset" aria-label="{{name}}，退出账号">
-        <text class="account-name">{{name}}</text><text class="exit">退出</text>
-      </button>
     </view>
-    <view class="headline">{{signed ? '今天吃点什么？' : '下一站，开饭！'}}</view>
+    <view class="headline">今天吃点什么？</view>
     <view class="subline">选站下单，凭码取餐</view>
   </view>
   <view wx:if="{{detailId && error}}" class="notice" role="alert">{{error}}</view>
   <view wx:if="{{!signed}}" class="landing">
     <image class="tasting" src="./menu.png" mode="aspectFit" aria-hidden="true"/>
-    <view class="section">欢迎来点餐</view>
-    <view class="muted">登录后可以选餐、预约和查看配送进度。</view>
-    <view wx:if="{{error}}" class="notice" role="alert">{{error}}</view>
-    <button wx:if="{{wechatEnabled}}" class="primary" hover-class="pressed" loading="{{busy}}" disabled="{{busy}}" bindtap="wechatLogin">微信登录</button>
+    <view wx:if="{{connecting}}" class="loading-menu" aria-live="polite">正在准备今日菜单…</view>
     <block wx:else>
-      <input class="access" password value="{{keyInput}}" bindinput="inputKey" bindconfirm="login" confirm-type="done" placeholder="输入顾客访问码" aria-label="顾客访问码" />
-      <button class="primary" hover-class="pressed" bindtap="login" disabled="{{!keyInput || busy}}">进入点餐</button>
+      <view class="section">暂时无法加载菜单</view>
+      <view wx:if="{{error}}" class="notice" role="alert">{{error}}</view>
+      <button class="primary" hover-class="pressed" bindtap="enterCustomer">重新加载</button>
     </block>
-    <button class="plain demo" disabled="{{busy}}" bindtap="demo">浏览仿真配送示例 ›</button>
   </view>
   <block wx:elif="{{detailId}}">
     <block wx:if="{{detail}}">
@@ -183,6 +176,7 @@
         <text>{{page}} / {{pages}}</text>
         <button class="secondary" data-step="1" disabled="{{busy || page === pages}}" bindtap="turn">下一页</button>
       </view>
+      <button class="plain demo" disabled="{{busy}}" bindtap="demo">浏览仿真配送示例 ›</button>
     </view>
     <view wx:if="{{!uncertain && products.length}}" class="checkout">
       <view wx:if="{{error}}" class="notice" role="alert">{{error}}</view>

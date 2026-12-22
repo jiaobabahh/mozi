@@ -140,14 +140,15 @@ def initialize():
 def digest(key):
     return hashlib.sha256(key.encode()).hexdigest()
 
+LOCAL_CUSTOMER = '微信点餐'
 TRIAL_ACTORS = (
     ('调度员','dispatch',''),('运维观察员','observer',''),
     ('禾田店员','merchant','禾田厨房'),('南街店员','merchant','南街面馆'),
     ('东区配送员','carrier','东区配送'),('西区配送员','carrier','西区配送'),
     ('海棠站员','station','海棠站'),('南门站员','station','南门站'),
-    ('顾客甲','customer',''),('顾客乙','customer',''))
+    (LOCAL_CUSTOMER,'customer',''))
 
-def seed():
+def seed(*, extra_customers=()):
     """Explicitly provision local acceptance resources. Existing keys are never rotated."""
     initialize()
     keys = {}
@@ -160,7 +161,8 @@ def seed():
         db.execute('INSERT OR IGNORE INTO charge_sites(station) SELECT id FROM stations')
         db.executemany('INSERT OR IGNORE INTO devices(id,carrier) VALUES(?,?)',
                        [('D-01','东区配送'),('D-02','西区配送')])
-        for name, role, scope in TRIAL_ACTORS:
+        actors = TRIAL_ACTORS + tuple((name,'customer','') for name in extra_customers)
+        for name, role, scope in actors:
             if not db.execute('SELECT 1 FROM actors WHERE name=?',(name,)).fetchone():
                 key = secrets.token_urlsafe(32)
                 db.execute('INSERT INTO actors VALUES(?,?,?,?)',(name,role,scope,digest(key)))

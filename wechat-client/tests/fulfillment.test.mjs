@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
+import {readFileSync} from 'node:fs';
 
 const require=createRequire(import.meta.url);
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
-async function pageTest(run,storage=new Map(),serviceOrigin=''){
+async function pageTest(run,storage=new Map(),serviceOrigin='',boot=null){
   const requests=[];
   globalThis.wx={
     getStorageSync:key=>structuredClone(storage.get(key)),
@@ -17,16 +18,91 @@ async function pageTest(run,storage=new Map(),serviceOrigin=''){
   globalThis.Page=value=>{template=value};
   const path=require.resolve('../build/miniprogram/pages/fulfillment/index.js');
   const config=require('../build/miniprogram/services/fulfillment-config.js');
-  const original=config.serviceOrigin;
-  config.serviceOrigin=serviceOrigin;
+  const original={...config};
+  Object.assign(config,{serviceOrigin,wechatEnabled:!!serviceOrigin});
   delete require.cache[path];require(path);
   const page={...template,data:structuredClone(template.data),setData(values){Object.assign(this.data,values)}};
-  page.onLoad();page.onShow();
-  try{await run(page,requests)}finally{page.onUnload();config.serviceOrigin=original;delete globalThis.wx;delete globalThis.Page}
+  if(boot)boot(wx);
+  page.onLoad();
+  if(!boot)page.reset(); // Order tests inject an established test session after logout.
+  page.onShow();
+  try{await run(page,requests)}finally{page.onUnload();Object.assign(config,original);delete globalThis.wx;delete globalThis.Page}
 }
 const model=name=>({name,receipt_scope:(name==='甲'?'a':'b').repeat(24),products:[{id:'rice',price:2200,store:'禾田',name:'鸡肉饭'}],stations:['南门站'],orders:[]});
 const ok=(req,data)=>req.success({statusCode:200,data});
-const login=(p,key)=>{p.inputKey({detail:{value:key}});p.login()};
+const login=(p,key)=>{p.reset();p.key=key;void p.refresh()};
+
+test('点餐页面没有访问码、身份选择或退出入口',()=>{
+  const markup=readFileSync(new URL('../build/miniprogram/pages/fulfillment/index.wxml',import.meta.url),'utf8');
+  assert.doesNotMatch(markup,/访问码|顾客甲|顾客乙|data-customer|bindtap="reset"|退出|微信登录|切换账号/);
+  assert.match(markup,/今日菜单/);
+});
+
+test('开发者工具首次显示即进入顾客菜单，不输入凭据，不重复申请会话',async()=>{
+  await pageTest(async(p,req)=>{
+    p.onShow();
+    assert.equal(req.length,1);
+    assert.match(req[0].url,/^http:\/\/127\.0\.0\.1:\d+\/api\/local\/customer-session$/);
+    assert.equal(req[0].header['X-Mozi-Miniprogram'],'1');
+    assert.equal(req[0].header.Authorization,undefined);
+    assert.deepEqual(req[0].data,{});
+    ok(req[0],{portal:'customer',session:'ws.auto'});await tick();
+    assert.equal(req[1].header.Authorization,'Bearer ws.auto');
+    ok(req[1],model('甲'));await tick();
+    assert.ok(p.data.signed&&!p.data.connecting);
+    assert.equal(p.data.products.length,1);
+    assert.doesNotMatch(JSON.stringify(p.data),/ws\.auto|keyInput/);
+    p.reset();p.onHide();p.onShow();
+    assert.equal(req.length,3);assert.equal(req[2].method,'DELETE');
+    assert.ok(!p.data.signed&&!p.data.connecting);
+    const next=p.enterCustomer();
+    assert.deepEqual(req[3].data,{});
+    ok(req[3],{portal:'customer',session:'ws.next'});await tick();
+    ok(req[4],model('甲'));await next;
+    assert.ok(p.data.signed);
+  },new Map(),'',()=>{});
+});
+
+test('回到菜单时会话过期只自动重连一次，不显示访问码或重发订单',async()=>{
+  await pageTest(async(p,req)=>{
+    const expire=r=>r.success({statusCode:401,data:{detail:'请输入访问码'}});
+    ok(req[0],{portal:'customer',session:'ws.first'});await tick();
+    ok(req[1],model('甲'));await tick();
+    p.onHide();p.onShow();
+    expire(req[2]);await tick();
+    assert.equal(req[3].method,'DELETE');
+    assert.equal(req[4].url,req[0].url);
+    assert.ok(p.data.connecting);
+    ok(req[4],{portal:'customer',session:'ws.second'});await tick();
+    expire(req[5]);await tick();
+    assert.equal(req[6].method,'DELETE');
+    assert.equal(req.length,7);
+    assert.ok(!p.data.connecting&&!p.data.signed);
+    assert.match(p.data.error,/重新加载/);
+    assert.doesNotMatch(p.data.error,/访问码/);
+    assert.ok(!req.some(r=>r.url.endsWith('/orders')));
+  },new Map(),'',()=>{});
+});
+
+test('进入顾客端失败可重试，非顾客会话被撤销且不读取业务数据',async()=>{
+  await pageTest(async(p,req)=>{
+    req[0].fail();await tick();
+    assert.ok(!p.data.connecting&&p.data.error);
+    const retry=p.enterCustomer();
+    ok(req[1],{portal:'dispatch',session:'ws.wrong'});await retry;
+    assert.equal(req[2].method,'DELETE');
+    assert.equal(p.key,'');assert.equal(p.data.signed,false);
+    assert.ok(!req.some(r=>r.url.includes('/workspace/')));
+    assert.equal(req.length,3);
+  },new Map(),'',()=>{});
+});
+
+test('真机未配置 HTTPS 时不得尝试本机试用身份',async()=>{
+  await pageTest(async(p,req)=>{
+    await tick();assert.equal(req.length,0);
+    assert.match(p.data.error,/HTTPS/);
+  },new Map(),'',wx=>{wx.getDeviceInfo=()=>({platform:'ios'})});
+});
 
 test('送达预估随订单更新，延误提示、过期与到站会结束倒计时',async()=>{
   await pageTest(async(p,req)=>{
@@ -52,11 +128,11 @@ test('切换账号同步清空视图，旧请求迟到成功或拒绝均不能�
     login(p,'customer-a');ok(req[0],{...model('甲'),orders:[{id:'A',stage:'ready',amount:200,pickup_code:'A1'}]});await tick();
     assert.equal(p.data.orders[0].pickup_code,'A1');
     const old=p.refresh();const older=p.refresh();p.reset();login(p,'customer-b');
-    assert.deepEqual(p.data.orders,[]);assert.equal(p.data.name,'');assert.equal(p.key,'customer-b');
+    assert.deepEqual(p.data.orders,[]);assert.ok(!('name' in p.data));assert.equal(p.key,'customer-b');
     assert.deepEqual(req.map(r=>r.header.Authorization),['Bearer customer-a','Bearer customer-a','Bearer customer-a','Bearer customer-b']);
     ok(req[2],model('甲'));req[1].success({statusCode:403,data:{detail:'旧拒绝'}});await Promise.all([old,older]);
     assert.equal(p.data.error,'');assert.equal(p.data.signed,false);
-    ok(req[3],model('乙'));await tick();assert.equal(p.data.name,'乙');assert.equal(p.data.signed,true);
+    ok(req[3],model('乙'));await tick();assert.match(p.storageKey,/:b{24}$/);assert.equal(p.data.signed,true);
   });
 });
 
@@ -71,7 +147,7 @@ test('下单响应丢失后手动重试沿用请求编号，离开页面后迟�
     p.onHide();ok(req[2],{id:'only-order'});await retry;
     assert.equal(p.data.notice,'');assert.deepEqual(p.data.orders,[]);
     p.onShow();assert.equal(req[3].method,'GET');ok(req[3],model('甲'));await tick();
-    assert.equal(p.data.name,'甲');
+    assert.match(p.storageKey,/:a{24}$/);
   });
 });
 
@@ -191,7 +267,7 @@ test('详情按单加载配送手记，反馈与撤回等待核验，页面隐�
     p.onShow();assert.match(req[6].url,/orders\/M001\/progress$/);
     p.reset();login(p,'b');
     ok(req[6],{order,milestones});ok(req[7],model('乙'));await tick();
-    assert.equal(p.data.detail,null);assert.equal(p.data.name,'乙');
+    assert.equal(p.data.detail,null);assert.match(p.storageKey,/:b{24}$/);
   });
 });
 
@@ -316,33 +392,34 @@ test('损坏的记录不自动提交，只允许核对后清除本账号的损�
 
 test('微信登录只提交临时凭证，使用服务器会话，退出即清除并撤销会话',async()=>{
   await pageTest(async(p,req)=>{
-    wx.getDeviceInfo=()=>({platform:'android'});
-    wx.login=opts=>opts.success({code:'temporary'});
-    const loginRequest=p.wechatLogin();await tick();
+    await tick();
     assert.deepEqual(req[0].data,{code:'temporary'});
     assert.equal(req[0].header.Authorization,undefined);
     assert.equal(req[0].url,'https://trial.example.org/api/session/wechat');
     ok(req[0],{portal:'customer',session:'ws.test'});await tick();
     assert.equal(req[1].header.Authorization,'Bearer ws.test');
     assert.ok(req[1].url.startsWith('https://trial.example.org/api/'));
-    ok(req[1],model('甲'));await loginRequest;
+    ok(req[1],model('甲'));await tick();
     assert.equal(p.data.signed,true);
     assert.doesNotMatch(JSON.stringify(p.data),/temporary|ws\.test/);
     p.reset();assert.equal(p.key,'');assert.equal(req[2].method,'DELETE');
     ok(req[2],{});
-  },new Map(),'https://trial.example.org');
+  },new Map(),'https://trial.example.org',wx=>{
+    wx.getDeviceInfo=()=>({platform:'android'});
+    wx.login=opts=>opts.success({code:'temporary'});
+  });
 });
 
 test('迟到的微信登录不能替换后续登录，旧会话会被注销',async()=>{
   await pageTest(async(p,req)=>{
     wx.login=opts=>opts.success({code:'temporary'});
-    const attempt=p.wechatLogin();await tick();
+    const attempt=p.enterCustomer();await tick();
     p.reset();login(p,'new');ok(req[1],model('乙'));await tick();
     ok(req[0],{portal:'customer',session:'ws.old'});await attempt;
-    assert.equal(p.data.name,'乙');assert.equal(p.key,'new');
+    assert.match(p.storageKey,/:b{24}$/);assert.equal(p.key,'new');
     assert.equal(req[2].method,'DELETE');assert.equal(req[2].header.Authorization,'Bearer ws.old');
     ok(req[2],{});
-  });
+  },new Map(),'https://trial.example.org');
 });
 
 test('取消订单需要二次确认，成功后详情归档且不能重复取消',async()=>{

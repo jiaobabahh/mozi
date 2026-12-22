@@ -11,5 +11,5 @@ export function clientConfig(env){
   const loginFlag=env.MOZI_WECHAT_LOGIN??(serviceOrigin?'1':'0');
   if(!['0','1'].includes(loginFlag))throw Error('MOZI_WECHAT_LOGIN 必须为 0 或 1');
   if(!Number.isInteger(localPort)||localPort<1||localPort>65535)throw Error('本地端口无效');
-  return {serviceOrigin,localPort,wechatEnabled:loginFlag==='1'};
+  return {serviceOrigin,localPort,wechatEnabled:!!serviceOrigin||loginFlag==='1'};
 }

@@ -1,9 +1,13 @@
 import {lifecycle} from '../../services/runtime';
 import {BrokenIntent,clearBroken,forgetIntent,Intent,pendingKey,persist,readIntent} from '../../services/pending-order';
 import {serviceOrigin,localPort,wechatEnabled} from '../../services/fulfillment-config';
+const useWechat=!!serviceOrigin||wechatEnabled;
+function devtools(){
+  return wx.getDeviceInfo().platform==='devtools'&&wx.getAccountInfoSync().miniProgram.envVersion==='develop';
+}
 function origin(){
   if(/^https:\/\/[a-zA-Z0-9.-]+(:\d+)?$/.test(serviceOrigin))return serviceOrigin;
-  if(wx.getDeviceInfo().platform==='devtools'&&wx.getAccountInfoSync().miniProgram.envVersion==='develop'){
+  if(!serviceOrigin&&devtools()){
     return 'http://127.0.0.1:'+localPort;
   }
   throw Error('请先配置配送服务的 HTTPS 域名');
@@ -16,11 +20,12 @@ function meal(p:Product){
 interface Order {id:string;stage:string;label:string;item:string;store:string;station:string;amount:number;
   eta?:{state:string;at:number|null;minutes:number|null};
   reason:string;hint:string;pickup_code?:string;pickup_reported?:boolean;version:number;scheduled:number|null;actions?:string[]}
-interface View {name:string;products:Product[];stations:string[];orders:Order[];page:number;page_size:number;total:number;receipt?:string|null;receipt_scope:string}
+interface View {products:Product[];stations:string[];orders:Order[];page:number;page_size:number;total:number;receipt?:string|null;receipt_scope:string}
 class Failure extends Error {constructor(message:string,readonly status:number){super(message)}}
 function request<T>(key:string,path:string,data?:unknown,method:'POST'|'GET'|'DELETE'=data?'POST':'GET'):Promise<T>{
   const header:Record<string,string>={'Content-Type':'application/json'};
   if(key)header.Authorization='Bearer '+key;
+  if(path==='local/customer-session')header['X-Mozi-Miniprogram']='1';
   return new Promise((resolve,reject)=>wx.request({url:origin()+'/api/'+path,method,
     header,data,dataType:'json',timeout:8000,
     success:r=>{
@@ -31,6 +36,15 @@ function request<T>(key:string,path:string,data?:unknown,method:'POST'|'GET'|'DE
 }
 function revoke(key:string){
   if(key.startsWith('ws.'))void request(key,'session',undefined,'DELETE').catch(()=>{});
+}
+type CustomerSession={session:string;portal:string};
+async function wechatSession(p:Instance,epoch:number){
+  origin(); // Reject a missing device service before requesting a WeChat credential.
+  const code=await new Promise<string>((resolve,reject)=>wx.login({
+    timeout:8000,success:r=>r.code?resolve(r.code):reject(Error('未获取微信登录凭证')),
+    fail:()=>reject(Error('微信登录暂不可用，请稍后重试'))
+  }));
+  if(live(p,epoch))return request<CustomerSession>('','session/wechat',{code});
 }
 type SupportKind='complaint'|'refund';
 interface Support {id:number;label:string;opened:number;closed:number|null;message:string;reply:string|null}
@@ -66,16 +80,17 @@ const emptyDetail={
 };
 const immediate={scheduleOpen:false,date:'',time:''};
 const initial={
-  ...emptyDetail,...immediate,wechatEnabled,
-  signed:false,name:'',products:[] as ReturnType<typeof meal>[],stations:[] as string[],orders:[] as Ticket[],
+  ...emptyDetail,...immediate,connecting:true,
+  signed:false,products:[] as ReturnType<typeof meal>[],stations:[] as string[],orders:[] as Ticket[],
   productId:null as string|null,stationId:null as string|null,
-  product:0,station:0,today:'',keyInput:'',history:false,busy:false,error:'',notice:'',
+  product:0,station:0,today:'',history:false,busy:false,error:'',notice:'',
   uncertain:false,pendingText:'',storageError:'',corrupt:false,page:1,pages:1,emptyText:'',detailId:'',detail:null as Ticket|null,
   journal:[] as {label:string;time:string}[]
 };
 interface Instance {
   data:typeof initial;setData(value:Record<string,unknown>):void;key:string;epoch:number;
   timer:number|null;visible:boolean;unsubscribe:(()=>void)|null;pending:Intent|null;storageKey:string;brokenKey:string;
+  enterCustomer():Promise<void>;
   supportIntent:{kind:SupportKind;message:string;request_key:string}|null;
   reset():void;pause():void;refresh():Promise<void>;resume():void;list(history:boolean,page:number):void;
 }
@@ -93,8 +108,10 @@ function settle(p:Instance,intent:Intent){
   p.pending=null;
 }
 function failed(p:Instance,error:unknown){
+  const expired=error instanceof Failure&&error.status===401;
   if(error instanceof Failure&&[401,403].includes(error.status))p.reset();
-  p.setData({error:errorText(error),uncertain:!!p.pending,pendingText:summary(p.pending,p.data.products)});
+  p.setData({connecting:false,error:expired?'连接已过期，请重新加载菜单。':errorText(error),
+    uncertain:!!p.pending,pendingText:summary(p.pending,p.data.products)});
 }
 function requestKey(){return Date.now().toString(36)+'-'+Math.random().toString(36).slice(2)}
 function localDate(){
@@ -110,7 +127,9 @@ function newIntent(d:typeof initial):Intent{
 }
 Page({
   data:initial,key:'',epoch:0,timer:null,visible:false,unsubscribe:null,pending:null,storageKey:'',brokenKey:'',supportIntent:null,
-  onLoad(this:Instance){this.unsubscribe=lifecycle.subscribe(active=>{if(!active)this.pause();else if(this.visible)this.resume()})},
+  onLoad(this:Instance){
+    this.unsubscribe=lifecycle.subscribe(active=>{if(!active)this.pause();else if(this.visible)this.resume()});
+  },
   onShow(this:Instance){this.visible=true;this.resume()},
   onHide(this:Instance){this.visible=false;this.pause()},
   onUnload(this:Instance){this.visible=false;this.pause();this.unsubscribe?.();revoke(this.key);this.key='';this.pending=null;this.storageKey=''},
@@ -118,31 +137,34 @@ Page({
     this.epoch++;
     if(this.timer!==null)clearTimeout(this.timer);
     this.timer=null;
-    this.setData({orders:[],products:[],stations:[],detail:null,journal:[],support:[],cancelVersion:0,pendingText:'',emptyText:'',busy:false,keyInput:''});
+    this.setData({orders:[],products:[],stations:[],detail:null,journal:[],support:[],cancelVersion:0,pendingText:'',emptyText:'',busy:false});
   },
-  resume(this:Instance){if(this.key&&lifecycle.foreground)void this.refresh()},
-  reset(this:Instance){this.pause();revoke(this.key);this.key='';this.pending=null;this.supportIntent=null;this.storageKey='';this.brokenKey='';this.setData({...initial})},
+  resume(this:Instance){
+    if(!lifecycle.foreground||this.data.busy)return;
+    if(this.key)void this.refresh();
+    else if(this.data.connecting)void this.enterCustomer();
+  },
+  reset(this:Instance){
+    this.pause();revoke(this.key);this.key='';this.pending=null;this.supportIntent=null;
+    this.storageKey='';this.brokenKey='';
+    this.setData({...initial,connecting:false});
+  },
   clearCorrupt(this:Instance){
     if(!this.data.corrupt||!this.brokenKey||!this.key)return;
     try{clearBroken(this.brokenKey);void this.refresh()}
     catch{this.setData({error:'未能清除损坏的下单记录，请稍后重试'})}
   },
-  inputKey(this:Instance,e:EventValue){this.setData({keyInput:e.detail.value})},
-  login(this:Instance){const key=this.data.keyInput.trim();if(!key)return;this.reset();this.key=key;void this.refresh()},
-  async wechatLogin(this:Instance){
+  async enterCustomer(this:Instance){
     if(this.data.busy||this.data.signed||!this.visible||!lifecycle.foreground)return;
-    this.reset();
-    const epoch=this.epoch;
-    this.setData({busy:true});
+    if(this.key)this.reset();
+    const epoch=++this.epoch;
+    this.setData({busy:true,connecting:true,error:''});
     try{
-      const code=await new Promise<string>((resolve,reject)=>wx.login({
-        timeout:8000,success:r=>r.code?resolve(r.code):reject(Error('未获取微信登录凭证')),
-        fail:()=>reject(Error('微信登录暂不可用，请稍后重试'))
-      }));
-      if(!live(this,epoch))return;
-      const auth=await request<{session:string;portal:string}>('','session/wechat',{code});
+      const auth=useWechat?await wechatSession(this,epoch):
+        await request<CustomerSession>('','local/customer-session',{});
+      if(!auth?.session?.startsWith('ws.'))throw Error('未能获取顾客会话，请重试');
       if(!live(this,epoch)){revoke(auth.session);return}
-      if(auth.portal!=='customer'||!auth.session?.startsWith('ws.'))throw Error('微信登录未完成，请重试');
+      if(auth.portal!=='customer'){revoke(auth.session);throw Error('当前身份无法进入顾客端')}
       this.key=auth.session;
     }catch(error){
       if(live(this,epoch))failed(this,error);
@@ -204,7 +226,7 @@ Page({
       const productId=this.data.productId??v.products[0]?.id??null;
       const stationId=this.data.stationId??v.stations[0]??null;
       this.setData({
-        signed:true,name:v.name,products:v.products.map(meal),productId,stationId,today:localDate(),
+        signed:true,connecting:false,products:v.products.map(meal),productId,stationId,today:localDate(),
         product:v.products.findIndex(p=>p.id===productId),station:stationId===null?-1:v.stations.indexOf(stationId),
         stations:v.stations,orders:v.orders.map(display),page:v.page||1,pages:Math.max(1,Math.ceil((v.total||0)/(v.page_size||10))),
         emptyText:v.orders.length?'':history?'暂无历史订单':'暂无进行中的订单',error:'',uncertain:!!this.pending,
@@ -212,9 +234,14 @@ Page({
       });
     }catch(error){
       if(!live(this,epoch))return;
+      // Only renew an established session on a read. The new session must load once before it can renew.
+      if(this.data.signed&&error instanceof Failure&&error.status===401){
+        this.reset();
+        return this.enterCustomer();
+      }
       if(detailId)this.setData({detail:null,journal:[]});
       failed(this,error);
-    }finally{if(live(this,epoch)&&this.key)this.timer=setTimeout(()=>void this.refresh(),4000)}
+    }finally{if(live(this,epoch)&&this.key&&this.data.signed)this.timer=setTimeout(()=>void this.refresh(),4000)}
   },
   select(this:Instance,e:{detail?:{value?:string|number};currentTarget:{dataset:{field:string;id?:string}}}){
     if(this.pending||this.data.busy)return;

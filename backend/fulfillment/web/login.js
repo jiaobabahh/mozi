@@ -4,7 +4,6 @@ const $ = id => document.getElementById(id);
 const input = $('key');
 function enter(account) {
   if (account.portal === 'customer') {
-    $('customer-name').textContent = account.name;
     $('signin').hidden = true;
     $('customer').hidden = false;
     $('open-mini').focus();
@@ -44,7 +43,6 @@ $('login').onsubmit = async event => {
 };
 
 $('switch').onclick = async () => {
-  $('customer-name').textContent='';
   $('customer').hidden=true;
   $('signin').hidden=false;
   $('submit').disabled=true;

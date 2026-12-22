@@ -9,7 +9,7 @@ from fastapi import FastAPI, Header, Request
 from fastapi.responses import FileResponse
 
 from .app import WEB, Body, app as core, identify, issue_session, lifespan
-from .store import TRIAL_ACTORS, db_path, seed, transaction
+from .store import LOCAL_CUSTOMER, TRIAL_ACTORS, db_path, seed, transaction
 from .workflow import require
 
 
@@ -29,15 +29,20 @@ class LocalRole(Body):
     name: str
 
 
-def check_local(request):
+def loopback_origin(request):
     server=request.scope.get('server')
     require(server and request.client and request.client.host=='127.0.0.1' and
             server[0]=='127.0.0.1' and request.scope['scheme']=='http','仅限本机试用',403)
     port='' if server[1]==80 else f':{server[1]}'
     host=request.headers.get('host','')
     require(host in ('127.0.0.1'+port,'localhost'+port),'请使用本机入口',403)
+    return 'http://'+host
+
+
+def check_local(request):
+    origin=loopback_origin(request)
     if request.method=='POST':
-        require(request.headers.get('origin')=='http://'+host,'请从本机页面进入',403)
+        require(request.headers.get('origin')==origin,'请从本机页面进入',403)
 
 
 def active_trials(db):
@@ -69,6 +74,18 @@ def local_session(body: LocalRole, request: Request):
     with transaction() as db:
         actor=active_trials(db).get(body.name)
         require(actor,'此试用身份已停用或变更，请选择其他身份',403)
+        return issue_session(db,actor)
+
+
+@app.post('/api/local/customer-session')
+def customer_session(body: Body, request: Request):
+    # wx.request may omit Origin. Only this loopback-only customer route accepts that transport.
+    origin=loopback_origin(request)
+    require(request.headers.get('x-mozi-miniprogram')=='1' and
+            request.headers.get('origin') in (None,origin),'请从本机小程序进入',403)
+    with transaction() as db:
+        actor=active_trials(db).get(LOCAL_CUSTOMER)
+        require(actor and actor['role']=='customer','本机点餐暂不可用',403)
         return issue_session(db,actor)
 
 

@@ -2,11 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {clientConfig} from '../scripts/client-config.mjs';
 
-test('本机默认使用访问码，配置 HTTPS 后启用微信登录，构建值不含服务端凭据',()=>{
+test('本机默认试用顾客，HTTPS 始终使用微信登录，构建值不含服务端凭据',()=>{
   assert.deepEqual(clientConfig({}),{serviceOrigin:'',localPort:18081,wechatEnabled:false});
   const env={MOZI_FULFILLMENT_ORIGIN:' https://trial.example.org:8443/ ',MOZI_WECHAT_APP_SECRET:'private'};
   assert.deepEqual(clientConfig(env),{serviceOrigin:'https://trial.example.org:8443',localPort:18081,wechatEnabled:true});
-  assert.equal(clientConfig({...env,MOZI_WECHAT_LOGIN:'0'}).wechatEnabled,false);
+  assert.equal(clientConfig({...env,MOZI_WECHAT_LOGIN:'0'}).wechatEnabled,true);
   assert.equal(clientConfig({MOZI_WECHAT_LOGIN:'1'}).wechatEnabled,true);
   assert.equal(clientConfig({MOZI_FULFILLMENT_ORIGIN:'HTTPS://TRIAL.Example.org/'}).serviceOrigin,'https://trial.example.org');
 });

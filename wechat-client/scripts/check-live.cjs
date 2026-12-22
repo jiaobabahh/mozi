@@ -23,8 +23,28 @@ global.wx={
     return {abort(){}};
   }
 };
-require('../build/miniprogram/pages/fulfillment/index.js');
-const makePage=()=>({...template,data:structuredClone(template.data),setData(values){Object.assign(this.data,values)}});
+function makePage(wechat=origin.startsWith('https:')){
+  const config=require('../build/miniprogram/services/fulfillment-config.js');
+  Object.assign(config,{serviceOrigin:wechat?'https://trial.example.org':'',wechatEnabled:wechat});
+  const script=require.resolve('../build/miniprogram/pages/fulfillment/index.js');
+  delete require.cache[script];require(script);
+  return {...template,data:structuredClone(template.data),setData(values){Object.assign(this.data,values)}};
+}
+async function automaticSession(p){
+  p.onLoad();p.onShow();
+  await new Promise(resolve=>setImmediate(resolve));
+  const {portal,session}=await deliver();
+  assert.equal(portal,'customer');
+  assert.equal(requests[0].opt.header.Authorization,'Bearer '+session);
+  await deliver();
+}
+async function endSession(p){
+  p.onUnload();
+  const logout=requests.shift();
+  assert.equal(logout.opt.method,'DELETE');
+  assert.equal((await logout.response).status,204);
+  logout.opt.success({statusCode:204,data:null});
+}
 const tap=dataset=>({currentTarget:{dataset}});
 async function deliver(drop=false){
   const {opt,response}=requests.shift();
@@ -200,14 +220,22 @@ async function checkPortal(){
   const login=source=>fetch(origin+'/api/local/session',{
     method:'POST',headers:{'Content-Type':'application/json',Origin:source},body:JSON.stringify({name:'调度员'})
   });
+  const mini=(headers,body={})=>fetch(origin+'/api/local/customer-session',{
+    method:'POST',headers:{'Content-Type':'application/json',...headers},body:JSON.stringify(body)
+  });
+  const marker={'X-Mozi-Miniprogram':'1'};
   if(origin.startsWith('https://')){
     assert.match(page,/id="login"/);
+    assert.equal((await mini(marker)).status,404);
     assert.equal((await login(origin)).status,404);
     assert.equal((await fetch(origin+'/api/local/roles')).status,404);
     return;
   }
   assert.doesNotMatch(page,/访问码|type="password"/);
   assert.match(page,/local\.js/);
+  assert.equal((await mini({})).status,403);
+  assert.equal((await mini({...marker,Origin:'https://example.org'})).status,403);
+  assert.equal((await mini(marker,{name:'调度员'})).status,422);
   assert.equal((await login('https://example.org')).status,403);
   const response=await login(origin);
   assert.equal(response.status,200);
@@ -224,9 +252,9 @@ async function checkPortal(){
 async function check(){
   await checkPortal();
   let p=makePage();
-  p.onLoad();p.onShow();
   try{
-    p.inputKey({detail:{value:accounts['顾客甲']}});p.login();await deliver();
+    await automaticSession(p);
+    assert.ok(p.data.signed);
     p.select(tap({field:'product',id:'rice'}));
     p.select({currentTarget:{dataset:{field:'station'}},detail:{value:p.data.stations.indexOf('海棠站')}});
     const first=p.submit(tap({}));
@@ -237,15 +265,15 @@ async function check(){
     await second;
     assert.notEqual(other.id,id);
     assert.equal(p.data.uncertain,true);
-    p.onUnload();
+    await endSession(p);
     assert.equal(storage.size,1);
-    p=makePage();p.onLoad();p.onShow();
-    p.inputKey({detail:{value:accounts['顾客乙']}});p.login();await deliver();
+    // Inject another account only in this harness to verify receipt isolation.
+    p=makePage();p.onLoad();p.key=accounts['顾客乙'];p.onShow();await deliver();
     assert.equal(p.data.orders.length,0);
     assert.equal(p.data.uncertain,false);
     assert.equal(requests.length,0);
-    p.reset();
-    p.inputKey({detail:{value:accounts['顾客甲']}});p.login();await deliver();
+    p.onUnload();
+    p=makePage();await automaticSession(p);
     assert.equal(requests[0].opt.method,'GET');
     await deliver();
     assert.equal(storage.size,0);
@@ -336,13 +364,10 @@ async function check(){
     p.back();await deliver();
     p.filter(tap({tab:'history'}));await deliver();
     assert.deepEqual(p.data.orders.map(o=>o.id).sort(),[id,other.id].sort());
-    p.reset();
-    const login=p.wechatLogin();await new Promise(resolve=>setImmediate(resolve));
-    await deliver();await deliver();await login;
+    await endSession(p);
+    p=makePage(true);await automaticSession(p);
     assert.ok(p.data.signed);assert.equal(p.data.orders.length,0);
-    p.reset();assert.equal(requests[0].opt.method,'DELETE');
-    const logout=requests.shift();assert.equal((await logout.response).status,204);
-    logout.opt.success({statusCode:204,data:null});
+    await endSession(p);
     assert.equal(requests.length,0);
     await checkOperations(id);
     await checkBatch();

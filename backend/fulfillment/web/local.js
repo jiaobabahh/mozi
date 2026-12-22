@@ -19,7 +19,7 @@ function showError(error){
 
 function enter(account){
   if(account.portal!=='customer'){route(account.portal);return}
-  $('heading').textContent=account.name+' · 微信小程序';
+  $('heading').textContent='微信小程序点餐';
   $('picker').hidden=true;
   $('customer').hidden=false;
   $('open-mini').focus();
@@ -32,6 +32,11 @@ async function choose(name){
   try{
     const account=await requestJson('/api/local/session',{method:'POST',
       headers:{'Content-Type':'application/json'},body:JSON.stringify({name})});
+    if(account.portal==='customer'){
+      try{await openMini(account.session)}
+      finally{await sessionRequest('DELETE',account.session).catch(()=>{})}
+      return;
+    }
     if(sessionToken())await signOut();
     remember(account.session,true);
     enter(account);
@@ -52,9 +57,10 @@ async function showRoles(){
       const section=el('section');
       section.append(el('h2',label));
       for(const actor of actors.filter(a=>roles.includes(a.role))){
-        const option=button(actor.name,()=>choose(actor.name));
+        const option=button(actor.role==='customer'?'打开小程序点餐':actor.name,()=>choose(actor.name));
         option.className=actor.role;
         section.append(option);
+        if(actor.role==='customer')break;
       }
       if(section.childElementCount>1)$('roles').append(section);
     }
@@ -63,14 +69,15 @@ async function showRoles(){
 }
 
 $('retry').onclick=()=>location.reload();
-$('open-mini').onclick=async()=>{
+$('open-mini').onclick=()=>openMini(sessionToken());
+async function openMini(token){
   busy(true);
   try{
-    await sessionRequest('POST',sessionToken(),'/api/local/open-miniprogram');
+    await sessionRequest('POST',token,'/api/local/open-miniprogram');
     $('status').textContent='请切换到微信开发者工具查看小程序。';
   }catch(error){$('status').textContent=error.message}
   finally{busy(false)}
-};
+}
 $('switch').onclick=async()=>{
   busy(true);
   await signOut();

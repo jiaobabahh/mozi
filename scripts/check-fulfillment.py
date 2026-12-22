@@ -40,7 +40,7 @@ def main():
     with tempfile.TemporaryDirectory() as tmp, socket.socket() as sock, patch.dict(
             os.environ, MOZI_FULFILLMENT_DB=str(Path(tmp)/'orders.sqlite3'), MOZI_DISPATCH_MAP=''), patch(
             'backend.fulfillment.app.exchange_code',return_value='isolated-trial-customer'):
-        keys = seed()
+        keys = seed(extra_customers=('顾客甲','顾客乙'))
         sock.bind(('127.0.0.1', 0))
         options=test_tls(tmp,args.openssl) if args.https else {}
         server = uvicorn.Server(uvicorn.Config(app if args.https else local_app,

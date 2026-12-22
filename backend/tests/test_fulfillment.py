@@ -17,7 +17,8 @@ class FulfillmentTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.enterContext(patch.dict(os.environ, MOZI_FULFILLMENT_DB=str(Path(tmp.name)/'business.db'),
                                      MOZI_DISPATCH_MAP=''))
-        self.keys = {name:'Bearer '+key for name,key in seed().items()}
+        keys = seed(extra_customers=('顾客甲','顾客乙'))
+        self.keys = {name:'Bearer '+key for name,key in keys.items()}
         self.counter = 0
 
     def place(self, **kwargs):
@@ -269,6 +270,7 @@ class FulfillmentTests(unittest.TestCase):
         from starlette.requests import Request
         from backend.fulfillment.local import LocalRole,local_session,local_roles
         from backend.fulfillment.accounts import provision, set_access
+        from backend.fulfillment.store import LOCAL_CUSTOMER
         def request(host='127.0.0.1:18081',origin='http://127.0.0.1:18081',peer='127.0.0.1'):
             return Request(dict(type='http',scheme='http',method='POST',path='/api/local/session',
                 client=(peer,42510),server=('127.0.0.1',18081),
@@ -290,12 +292,46 @@ class FulfillmentTests(unittest.TestCase):
         provision('其他员工','dispatch')
         set_access('禾田店员','assign',role='dispatch')
         set_access('调度员','suspend')
-        names=[a['name'] for a in local_roles(request())]
+        roles=local_roles(request())
+        self.assertEqual([LOCAL_CUSTOMER],[a['name'] for a in roles if a['role']=='customer'])
+        names=[a['name'] for a in roles]
         self.assertIn('运维观察员',names)
         for name in ('调度员','其他员工','禾田店员'):
             self.assertNotIn(name,names)
             with self.assertRaises(HTTPException):
                 enter(name)
+
+    def test_miniprogram_direct_entry_only_issues_a_loopback_customer_session(self):
+        from starlette.requests import Request
+        from backend.fulfillment.accounts import set_access
+        from backend.fulfillment.app import Body
+        from backend.fulfillment.local import customer_session
+        from backend.fulfillment.store import LOCAL_CUSTOMER
+        def request(*, peer='127.0.0.1', host='127.0.0.1:18081', origin=None, marker=True):
+            headers=[(b'host',host.encode())]
+            if origin is not None:
+                headers.append((b'origin',origin.encode()))
+            if marker:
+                headers.append((b'x-mozi-miniprogram',b'1'))
+            return Request(dict(type='http',scheme='http',method='POST',path='/api/local/customer-session',
+                client=(peer,42510),server=('127.0.0.1',18081),headers=headers))
+        self.place()
+        session=customer_session(Body(),request())
+        self.assertEqual('customer',session['portal'])
+        auth='Bearer '+session['session']
+        self.assertEqual([],workspace('customer',auth)['orders'])
+        for portal in ('dispatch','partner'):
+            with self.assertRaises(HTTPException) as denied:
+                workspace(portal,auth)
+            self.assertEqual(403,denied.exception.status_code)
+        for args in [dict(peer='192.0.2.1'),dict(host='example.org'),dict(origin='https://example.org'),
+                     dict(marker=False)]:
+            with self.assertRaises(HTTPException) as denied:
+                customer_session(Body(),request(**args))
+            self.assertEqual(403,denied.exception.status_code)
+        set_access(LOCAL_CUSTOMER,'suspend')
+        with self.assertRaises(HTTPException):
+            customer_session(Body(),request())
 
     def test_route_preview_compares_algorithms_objectives_and_simulated_closure(self):
         from backend.fulfillment.app import preview_route
