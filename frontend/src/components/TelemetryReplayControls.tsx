@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Download, Pause, Play, Radio, Upload, X } from 'lucide-react'
 import { feedback } from '../services/interactionFeedback'
 import { telemetryStore, type PlaybackState } from '../services/telemetryStore'
@@ -9,9 +9,17 @@ export function TelemetryReplayControls() {
   const [error, setError] = useState<string | null>(null)
   const fileInput = useRef<HTMLInputElement>(null)
   const dialogRef = useRef<HTMLDialogElement>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
 
-  useEffect(() => {
-    if (open && !dialogRef.current?.open) dialogRef.current?.showModal()
+  useLayoutEffect(() => {
+    const dialog = dialogRef.current
+    if (!open || !dialog) return
+    const trigger = triggerRef.current
+    dialog.showModal()
+    return () => {
+      dialog.close()
+      trigger?.focus({ preventScroll: true })
+    }
   }, [open])
 
   useEffect(() => telemetryStore.subscribePlayback(setState), [])
@@ -52,14 +60,15 @@ export function TelemetryReplayControls() {
   return (
     <div className="telemetry-workbench">
       <button className={`telemetry-workbench-trigger ${state.mode !== 'live' ? 'is-active' : ''}`}
-        type="button" aria-expanded={open} aria-controls="telemetry-workbench-panel"
+        type="button" aria-haspopup="dialog" aria-expanded={open} aria-controls="telemetry-workbench-panel"
+        ref={triggerRef} title="录制与回放"
         onClick={() => setOpen((current) => !current)}>
         <Radio size={14} />
         {state.mode === 'recording' ? '录制中' : state.mode === 'replay' ? '正在回放' : '录制与回放'}
       </button>
       {open && (
         <dialog ref={dialogRef} className="telemetry-replay-controls" id="telemetry-workbench-panel" aria-label="遥测录制与回放"
-          onClose={() => setOpen(false)} onCancel={() => setOpen(false)}
+          onCancel={event => { event.preventDefault(); setOpen(false) }}
           onClick={(event) => { if (event.target === event.currentTarget) {
             const rect = event.currentTarget.getBoundingClientRect()
             if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) setOpen(false)

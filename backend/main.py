@@ -2,12 +2,11 @@ import asyncio
 import math
 import os
 import sys
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, contextmanager
 from dataclasses import asdict
 from pathlib import Path
 from time import perf_counter
 from typing import AsyncIterator
-from uuid import uuid4
 
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
@@ -22,6 +21,10 @@ from algorithms.conflict_resolver import AirspaceConflictResolver, RA_CRITICAL
 from algorithms.task_scheduler import ContractNetScheduler
 from backend.ai_decision_engine import AIDecisionEngine, WindHazardZone
 from backend.compliance import FlightComplianceEngine
+from backend.flight_dispatch import (
+    AircraftNotFound, DispatchConflict, DispatchError, FleetUnavailable, FlightDispatch,
+    InvalidIntent, remaining_route_distance_m as _remaining_route_distance_m,
+)
 from backend.flight_model import BATTERY_DRAIN_PERCENT_PER_SECOND, BATTERY_DRAIN_SOURCE
 from backend.delivery_api import router as delivery_router, initialize_storage, checkpoint_runs, close_storage
 from backend.delivery_workbench import router as workbench_router, shutdown_experiments
@@ -310,169 +313,35 @@ def _sync_px4_to_fleet() -> set[str]:
     return set()
 
 
+@contextmanager
+def _flight_dispatch():
+    """Bind this simulation's dependencies and translate failures at the HTTP edge."""
+    try:
+        yield FlightDispatch(
+            fleet=fleet, air_ground=air_ground_coord, engine=ai_engine, scheduler=scheduler,
+            planner=planner, compliance=compliance_engine, certificates=FLEET_CERTIFICATES,
+            obstacles=NFZ_DATABASE, sync_telemetry=_sync_px4_to_fleet,
+        )
+    except DispatchError as error:
+        status = {
+            AircraftNotFound: 404, DispatchConflict: 409, InvalidIntent: 422,
+            FleetUnavailable: 503,
+        }.get(type(error), 500)
+        raise HTTPException(status_code=status, detail=str(error)) from error
+
+
 def _dispatch_unavailable_reason(drone: GuidedDroneSim) -> str | None:
     _sync_px4_to_fleet()
-    if drone.external_control:
-        return "REJECTED: UAV-001 正由 PX4 SITL 接管；只读遥测桥不接受仿真派单"
-    if drone.flight_mode.startswith("RTH_"):
-        return "REJECTED: 飞行器正执行紧急返航，不能接收新任务"
-    if drone.flight_mode.startswith("TCAS_"):
-        return "REJECTED: 飞行器正执行 TCAS 冲突解脱"
-    if drone.flight_mode.startswith("FORMATION_") or drone.leader_id is not None:
-        return "REJECTED: 飞行器正处于双机编队"
-    if drone.flight_mode in {
-        "DESCENT_TO_VERTIPORT",
-        "HOVER_TRANSFER",
-        "RETURNING_TO_BASE",
-        "RETURNED_TO_BASE",
-    }:
-        return "REJECTED: 飞行器正执行空地接驳或返航流程"
-    if (
-        air_ground_coord.active_uav_id == drone.id
-        and air_ground_coord.mission_state in {"APPROACHING", "TRANSFERRING", "DELIVERING"}
-    ):
-        return "REJECTED: 飞行器正参与空地接驳"
-    return None
+    with _flight_dispatch() as dispatch:
+        return dispatch.unavailable_reason(drone)
 
 
 @app.post("/api/ai/natural-dispatch")
 async def dispatch_natural_language_command(
     request: AICommandRequest,
 ) -> dict[str, object]:
-    candidates: list[dict[str, object]] = []
-    for drone in fleet.drones:
-        candidate: dict[str, object] = {
-            "id": drone.id,
-            "lon": drone.lon,
-            "lat": drone.lat,
-            "heading": drone.heading,
-            "speed": drone.ground_speed,
-            "battery": drone.battery,
-            "flight_mode": drone.flight_mode,
-            "leader_id": drone.leader_id,
-            "remaining_route_distance_m": _remaining_route_distance_m(drone),
-            "is_available": _dispatch_unavailable_reason(drone) is None,
-        }
-        candidate.update(FLEET_CERTIFICATES.get(drone.id, {}))
-        candidates.append(candidate)
-
-    try:
-        intent = ai_engine.parse_natural_language_intent(
-            request.command,
-            candidates,
-        )
-    except ValueError as error:
-        raise HTTPException(status_code=422, detail=str(error)) from error
-
-    winner_id = str(intent["assigned_uav"])
-    winner = fleet.get_drone(winner_id)
-    if winner is None:
-        raise HTTPException(status_code=503, detail="AI 选派的飞行器当前不可用")
-
-    coordinates = intent["target_coordinates"]
-    if not isinstance(coordinates, dict):
-        raise HTTPException(status_code=500, detail="AI 目标坐标格式无效")
-    start = (winner.lon, winner.lat, winner.alt)
-    goal = (
-        float(coordinates["lon"]),
-        float(coordinates["lat"]),
-        float(coordinates["alt"]),
-    )
-    try:
-        planned_route = await asyncio.to_thread(
-            planner.plan,
-            start,
-            goal,
-            NFZ_DATABASE,
-        )
-    except NoSafePathError as error:
-        ai_engine.record_log(
-            "WARNING",
-            "AI 派单因安全航路取消",
-            f"{winner_id} 至目标区域不存在可审查的无障碍航路。",
-        )
-        raise HTTPException(status_code=409, detail=str(error)) from error
-
-    unavailable_reason = _dispatch_unavailable_reason(winner)
-    if unavailable_reason is not None:
-        raise HTTPException(status_code=409, detail=unavailable_reason)
-    if math.hypot(
-        (winner.lon - start[0]) * METERS_PER_DEGREE_LON,
-        (winner.lat - start[1]) * METERS_PER_DEGREE_LAT,
-    ) > 25.0:
-        start = (winner.lon, winner.lat, winner.alt)
-        try:
-            planned_route = await asyncio.to_thread(
-                planner.plan,
-                start,
-                goal,
-                NFZ_DATABASE,
-            )
-        except NoSafePathError as error:
-            raise HTTPException(status_code=409, detail=str(error)) from error
-        unavailable_reason = _dispatch_unavailable_reason(winner)
-        if unavailable_reason is not None:
-            raise HTTPException(status_code=409, detail=unavailable_reason)
-    mission_distance_km = math.hypot(
-        (goal[0] - winner.lon) * METERS_PER_DEGREE_LON,
-        (goal[1] - winner.lat) * METERS_PER_DEGREE_LAT,
-    ) / 1000.0
-    required_mission_battery = min(
-        100.0,
-        25.0
-        + mission_distance_km
-        * 2.0
-        * ai_engine.estimated_battery_percent_per_km(winner.speed),
-    )
-    if winner.battery < required_mission_battery:
-        raise HTTPException(
-            status_code=409,
-            detail="规划期间电量已低于任务往返航程储备，任务未派发",
-        )
-
-    route_coordinates = [
-        {"lon": lon, "lat": lat, "alt": alt}
-        for lon, lat, alt in planned_route
-    ]
-    compliant, audit_reason, clearance_token = compliance_engine.audit_flight_plan(
-        route_coordinates,
-        NFZ_DATABASE,
-    )
-    if not compliant or clearance_token is None:
-        ai_engine.record_log(
-            "WARNING",
-            "AI 派单未通过空域审查",
-            f"{winner_id} 的规划航路未获本地仿真空域批准：{audit_reason}",
-        )
-        raise HTTPException(status_code=409, detail=audit_reason)
-
-    task_id = f"AI-{uuid4().hex[:10].upper()}"
-    previous_mission = fleet.missions.get(winner.task_id)
-    if previous_mission is not None:
-        previous_mission["state"] = "QUEUEING"
-    waypoints = [Waypoint(lon, lat, alt) for lon, lat, alt in planned_route]
-    winner.task_id = task_id
-    winner.set_new_route(waypoints)
-    winner.flight_mode = "AI_DISPATCHED"
-    fleet.missions[task_id] = {
-        "id": task_id,
-        "name": str(intent["mission_name"]),
-        "assigned_uav": winner_id,
-        "sector_id": str(intent["target_sector"]),
-        "state": "RUNNING",
-        "waypoints": route_coordinates,
-        "clearance_token": clearance_token,
-    }
-    ai_engine.record_log(
-        "INFO",
-        "AI 安全审查与派单完成",
-        f"{winner_id} 已通过适航、电量和禁飞区航路审查，执行任务 {task_id}。",
-    )
-    intent["task_id"] = task_id
-    intent["clearance_token"] = clearance_token
-    intent["planned_waypoints"] = route_coordinates
-    intent["status"] = "SUCCESS"
-    return intent
+    with _flight_dispatch() as dispatch:
+        return await dispatch.natural(request.command)
 
 
 @app.get("/api/ai/logs")
@@ -496,22 +365,6 @@ async def toggle_demo_wind_hazard() -> dict[str, object]:
         f"{hazard.name} 当前风速 {hazard.wind_speed_mps:.1f} m/s（{state}）。",
     )
     return {"status": "SUCCESS", "wind_hazards": [asdict(hazard)]}
-
-
-def _remaining_route_distance_m(drone: GuidedDroneSim) -> float:
-    if drone.is_forward:
-        waypoints = drone.route[drone.current_wp_idx :]
-    else:
-        waypoints = list(reversed(drone.route[: drone.current_wp_idx + 1]))
-    previous_lon, previous_lat = drone.lon, drone.lat
-    distance_m = 0.0
-    for waypoint in waypoints:
-        distance_m += math.hypot(
-            (waypoint.lon - previous_lon) * METERS_PER_DEGREE_LON,
-            (waypoint.lat - previous_lat) * METERS_PER_DEGREE_LAT,
-        )
-        previous_lon, previous_lat = waypoint.lon, waypoint.lat
-    return distance_m
 
 
 async def _trigger_emergency_rth(
@@ -630,127 +483,10 @@ async def get_air_ground_status() -> dict[str, object]:
     return air_ground_coord.get_state()
 
 
-def _mission_sector_id(lon: float, lat: float) -> str:
-    closest_sector: str | None = None
-    closest_distance = float("inf")
-    for sector_id, sector in fleet.sectors.items():
-        center = sector["center"]
-        if not isinstance(center, dict):
-            continue
-        distance = math.hypot(
-            (lon - float(center["lon"])) * 102600.0,
-            (lat - float(center["lat"])) * 111000.0,
-        )
-        if distance < closest_distance:
-            closest_sector = sector_id
-            closest_distance = distance
-    if closest_sector is None:
-        raise HTTPException(status_code=503, detail="没有可用空域分区")
-    return closest_sector
-
-
-def _active_task_load_penalty(drone: GuidedDroneSim) -> float:
-    mission = fleet.missions.get(drone.task_id)
-    if mission is None or mission.get("state") != "RUNNING":
-        return 0.0
-
-    route = drone.route
-    next_index = min(drone.current_wp_idx, len(route) - 1)
-    previous = (drone.lon, drone.lat)
-    remaining_distance_m = 0.0
-    for waypoint in route[next_index:]:
-        remaining_distance_m += math.hypot(
-            (waypoint.lon - previous[0]) * METERS_PER_DEGREE_LON,
-            (waypoint.lat - previous[1]) * METERS_PER_DEGREE_LAT,
-        )
-        previous = (waypoint.lon, waypoint.lat)
-    return min(30.0, remaining_distance_m / 1000.0 * 1.2)
-
-
 @app.post("/api/dispatch/tender-task")
 async def tender_and_dispatch(request: TenderRequest) -> dict[str, object]:
-    if request.task_id in fleet.missions:
-        raise HTTPException(status_code=409, detail="任务编号已存在，不能重复派单")
-
-    task_origin = {
-        "lon": request.target_lon - 0.02,
-        "lat": request.target_lat - 0.015,
-        "alt": request.target_alt,
-    }
-    task_destination = {
-        "lon": request.target_lon,
-        "lat": request.target_lat,
-        "alt": request.target_alt,
-    }
-    task = {
-        "id": request.task_id,
-        "name": request.task_name,
-        "payload_kg": request.payload_kg,
-        "waypoints": [task_origin, task_destination],
-    }
-    candidates = []
-    for drone in fleet.drones:
-        unavailable_reason = _dispatch_unavailable_reason(drone)
-        candidate: dict[str, object] = {
-            "id": drone.id,
-            "task_id": drone.task_id,
-            "lon": drone.lon,
-            "lat": drone.lat,
-            "alt": drone.alt,
-            "heading": drone.heading,
-            "speed": drone.speed,
-            "battery": drone.battery,
-            "task_load_penalty": _active_task_load_penalty(drone),
-            "is_available": unavailable_reason is None,
-            "availability_reason": unavailable_reason,
-        }
-        candidate.update(FLEET_CERTIFICATES.get(drone.id, {}))
-        candidates.append(candidate)
-
-    result = scheduler.dispatch_tender(task, candidates, NFZ_DATABASE)
-    if result["status"] != "SUCCESS":
-        return result
-
-    winner_id = str(result["winner_id"])
-    winner = fleet.get_drone(winner_id)
-    awarded_waypoints = result.get("awarded_waypoints")
-    if winner is None or not isinstance(awarded_waypoints, list):
-        raise HTTPException(status_code=500, detail="拍卖结果无法应用到机队")
-    sector_id = _mission_sector_id(request.target_lon, request.target_lat)
-
-    previous_mission = fleet.missions.get(winner.task_id)
-    if previous_mission is not None:
-        previous_mission["state"] = "QUEUEING"
-    winner.task_id = request.task_id
-    winner.set_new_route(
-        [
-            Waypoint(
-                float(point["lon"]),
-                float(point["lat"]),
-                float(point["alt"]),
-            )
-            for point in awarded_waypoints
-        ]
-    )
-    winner.flight_mode = "DISPATCHED_CONTRACT"
-    fleet.missions[request.task_id] = {
-        "id": request.task_id,
-        "name": request.task_name,
-        "assigned_uav": winner_id,
-        "sector_id": sector_id,
-        "state": "RUNNING",
-        "waypoints": [
-            {
-                "lon": waypoint.lon,
-                "lat": waypoint.lat,
-                "alt": waypoint.alt,
-            }
-            for waypoint in winner.route
-        ],
-        "clearance_token": result["clearance_token"],
-    }
-    result.pop("awarded_waypoints", None)
-    return result
+    with _flight_dispatch() as dispatch:
+        return dispatch.tender(**request.model_dump())
 
 
 def _current_fleet_telemetry() -> list[dict[str, object]]:
@@ -862,41 +598,8 @@ async def get_obstacles() -> list[dict[str, object]]:
 
 @app.post("/api/plan-avoidance/{uav_id}")
 async def trigger_avoidance(uav_id: str) -> dict[str, object]:
-    _sync_px4_to_fleet()
-    target_drone = next((drone for drone in fleet.drones if drone.id == uav_id), None)
-    if target_drone is None:
-        raise HTTPException(status_code=404, detail=f"未找到无人机 {uav_id}")
-    if target_drone.external_control:
-        raise HTTPException(status_code=409, detail="PX4 遥测接管期间不能修改仿真航路")
-    if target_drone.flight_mode.startswith("RTH_"):
-        raise HTTPException(status_code=409, detail="紧急返航航路不能被普通避障请求覆盖")
-
-    start = (target_drone.lon, target_drone.lat, target_drone.alt)
-    final_waypoint = target_drone.route[-1]
-    goal = (final_waypoint.lon, final_waypoint.lat, final_waypoint.alt)
-    original_route = [
-        {"lon": start[0], "lat": start[1], "alt": start[2]},
-        {"lon": goal[0], "lat": goal[1], "alt": goal[2]},
-    ]
-    try:
-        safe_route = await asyncio.to_thread(planner.plan, start, goal, NFZ_DATABASE)
-    except NoSafePathError as error:
-        raise HTTPException(status_code=409, detail=str(error)) from error
-
-    new_waypoints = [Waypoint(lon, lat, alt) for lon, lat, alt in safe_route]
-    target_drone.set_new_route(new_waypoints)
-    mission = fleet.get_missions().get(target_drone.task_id)
-    if mission is not None:
-        mission["waypoints"] = [vars(waypoint) for waypoint in new_waypoints]
-
-    return {
-        "status": "SUCCESS",
-        "uav_id": uav_id,
-        "original_waypoints": original_route,
-        "planned_waypoints": [
-            {"lon": lon, "lat": lat, "alt": alt} for lon, lat, alt in safe_route
-        ],
-    }
+    with _flight_dispatch() as dispatch:
+        return await dispatch.avoid(uav_id)
 
 
 _telemetry_lock = asyncio.Lock()
@@ -1015,6 +718,10 @@ async def _telemetry_payload() -> dict[str, object]:
 @app.websocket("/ws/telemetry")
 async def websocket_telemetry(websocket: WebSocket) -> None:
     await websocket.accept()
+    await stream_telemetry(websocket)
+
+
+async def stream_telemetry(websocket: WebSocket) -> None:
     next_tick = perf_counter()
 
     try:

@@ -22,16 +22,17 @@ function cameraFor(points,w,h){
   }
   camera.x=(left+right)/2;
   camera.y=(top+bottom)/2;
-  // Reserve the right edge for the compass and zoom controls on small screens.
+  // Leave space for both the station model's footprint and the camera column.
   const margin=w<480?41:76;
-  camera.offset=w<480?-15:0;
+  const rightMargin=w<360?80:w<480?94:108;
+  camera.offset=(margin-rightMargin)/2;
   const fits=scale=>{
     const v=projection({...camera,scale},w,h);
     for(const fix of points){
       const {x,y}=mercator(fix);
       for(const z of [0,known(fix)?fix.altitude_m:0]){
         const p=v.point(x,y,z);
-        if(p.depth<50||p.x<margin||p.x>w-72||p.y<(z?75:56)||p.y>h-66)return false;
+        if(p.depth<50||p.x<margin||p.x>w-rightMargin||p.y<(z?75:56)||p.y>h-66)return false;
       }
     }
     return true;
@@ -72,8 +73,14 @@ export function createAirScene(host,tiles,{select,site,manual,overview,changeVie
   const reset=textButton('全图','全图复位',()=>overview?overview():fit());
   const height=button('',()=>{realScale=!realScale;draw()});
   height.title='切换真实比例和高度增强';
+  const models=button('三维模型',()=>{
+    if(failed){failed=false;useModels=true}
+    else useModels=!useModels;
+    draw();
+  });
+  models.className='air-model-toggle';
   tools.append(compass,magnify,reduce,top,reset);
-  stats.append(ruler,height);
+  stats.append(ruler,height,models);
   canvas.tabIndex=0;
   canvas.setAttribute('aria-label','三维地图，拖动或方向键旋转，滚轮或加减键缩放，按住 Shift 拖动平移，Home 恢复全图');
   canvas.title=(select?'点击航线聚焦 · ':'')+'拖动旋转 · 滚轮缩放 · Shift 拖动平移';
@@ -82,8 +89,39 @@ export function createAirScene(host,tiles,{select,site,manual,overview,changeVie
   const controls=new Map();
   let camera,view,data,fitPoints=[],frame=0,disposed=false,visible=true,realScale=false,following=null;
   let W=0,H=0,pan=null,targets=[],tap=null,autoScale=null;
+  let layer=null,surface=null,loading=false,failed=false,useModels=true,markers=[],baseScale=1;
+  function releaseModels(){
+    if(surface){
+      surface.removeEventListener('webglcontextlost',fallback);
+      surface.remove();surface=null;
+    }
+    layer?.dispose();layer=null;
+  }
+  function fallback(){
+    failed=true;
+    releaseModels();
+    draw();
+  }
+  async function loadModels(){
+    loading=true;
+    try{
+      surface=el('canvas',null,'air-model-layer');
+      surface.setAttribute('aria-hidden','true');
+      const context=surface.getContext('webgl2',{alpha:true,antialias:true});
+      if(!context)throw Error('WebGL 2 不可用');
+      const engine=await import('./air-models.js');
+      const assets=await engine.prepareModels();
+      if(disposed)return;
+      layer=engine.createRenderer(surface,context,assets);
+      surface.addEventListener('webglcontextlost',fallback);
+      pins.before(surface);
+    }catch{
+      if(!disposed)fallback();
+    }finally{loading=false;draw()}
+  }
   function fit(points=fitPoints){
     camera=cameraFor(points,W,H);
+    baseScale=camera.scale;
     following=null;pan=null;autoScale=null;
     draw();
   }
@@ -109,7 +147,12 @@ export function createAirScene(host,tiles,{select,site,manual,overview,changeVie
     if(!disposed&&visible&&!frame&&data&&W&&H)frame=requestAnimationFrame(paint);
   }
   function labelBoxes(labels){
-    const keep=new Set(),boxes=labels.map(({point,job})=>{
+    const foot=view.tilt<30 ? .41 : .32;
+    const keep=new Set(),boxes=labels.map(({point,job,model})=>{
+      if(model){
+        const w=model.width;
+        return {x:point.x-w*.57,y:point.y-w*.59,w:w*1.14,h:w*(job?1.18:.59+foot)};
+      }
       const r=job?18:8;
       return {x:point.x-r,y:point.y-r,w:r*2,h:r*2};
     });
@@ -124,7 +167,8 @@ export function createAirScene(host,tiles,{select,site,manual,overview,changeVie
         controls.set(l.key,node);
         pins.append(node);
       }
-      const tag=l.site?(l.kind==='station'?'收':'发'):l.detail;
+      const charge=l.site?.charging;
+      const tag=l.site?(l.kind==='station'?(l.model&&charge?'充 '+charge.used+'/'+charge.slots:'收'):'发'):l.detail;
       const signature=[l.text,tag,l.kind,l.active].join('|');
       if(node.dataset.value!==signature){
         node.dataset.value=signature;
@@ -137,11 +181,21 @@ export function createAirScene(host,tiles,{select,site,manual,overview,changeVie
       if(clickable)node.onclick=()=>l.job?select(l.job.id):site(l.site);
       const w=node.offsetWidth,h=node.offsetHeight;
       const center=x-w/2;
-      const candidates=l.job?[[center,y-h-23],[x+23,y-h/2],[x-w-23,y-h/2],[center,y+22]]:
-        [[center,y+13],[center,y-h-13],[x+16,y-h/2],[x-w-16,y-h/2]];
+      const side=l.model?Math.ceil(l.model.width*.58)+6:l.job?23:16;
+      const under=l.model?Math.ceil(l.model.width*(l.job ? .59 : foot))+5:l.job?22:13;
+      const above=l.model?Math.ceil(l.model.width*.6)+7:l.job?23:13;
+      const sides=[[x+side,y-h/2],[x-w-side,y-h/2]];
+      const candidates=l.job?[[center,y-h-above],...sides,[center,y+under]]:
+        [[center,y+under],[center,y-h-above],...sides];
+      const pad=l.model?.pad;
+      if(pad){
+        const edge=pad.width*.58+6;
+        candidates.push([center,pad.point.y-pad.width*.6-h-6],
+          [pad.point.x-w-edge,y-h/2],[pad.point.x+edge,y-h/2]);
+      }
       for(let [a,b] of candidates){
         a=clamp(a,5,W-w-(b<246?50:6));
-        if(b<(compact?39:43)||b+h>H-36||a+w>W-49&&b<246)continue;
+        if(b<(compact?39:43)||b+h>H-(compact?53:36)||a+w>W-49&&b<246)continue;
         if(boxes.some(r=>r.x<a+w+3&&r.x+r.w>a-3&&r.y<b+h+4&&r.y+r.h>b-4))continue;
         node.style.transform='translate('+Math.round(a)+'px,'+Math.round(b)+'px)';
         boxes.push({x:a,y:b,w,h});
@@ -183,8 +237,24 @@ export function createAirScene(host,tiles,{select,site,manual,overview,changeVie
     }
     view=projection(pose,W,H);
     ground.render(view);
-    const drawing=drawScene(ctx,view,data);
+    const available=data.sites.some(s=>s.field==='station'&&mappable(s))||data.jobs.some(j=>mappable(j.last));
+    if(available&&useModels&&!layer&&!loading&&!failed)loadModels();
+    const enabled=useModels&&!!layer;
+    models.hidden=!available;
+    models.disabled=loading;
+    const modelText=loading?'加载中…':failed?'重试模型':'三维模型';
+    if(models.textContent!==modelText)models.textContent=modelText;
+    models.setAttribute('aria-pressed',String(enabled));
+    models.title=failed?'当前显示简图，检查网络和 WebGL 2 后重试':enabled?
+      '切换为简图。模型按显示比例放大，充电位显示已用数 / 总数':'显示配送站与无人机三维模型';
+    let drawing=drawScene(ctx,view,data,enabled?camera.scale/baseScale:0,!!following);
+    if(layer){
+      surface.hidden=!enabled;
+      if(enabled)try{layer.render(view,drawing.markers)}
+      catch{fallback();drawing=drawScene(ctx,view,data)}
+    }
     targets=drawing.targets;
+    markers=drawing.markers.reverse();
     labelBoxes(drawing.labels);
     arrow.style.transform='rotate('+camera.yaw+'deg)';
     top.textContent=camera.tilt===0?'倾斜':'俯视';
@@ -207,6 +277,7 @@ export function createAirScene(host,tiles,{select,site,manual,overview,changeVie
     else{
       // Reframe the watched trip when the map changes size, retaining orientation.
       const target=cameraFor(fitPoints,W,H);
+      baseScale=target.scale;
       if(autoScale)camera.scale=autoScale=target.scale;
       camera.boost=target.boost;
       pan=null;
@@ -216,7 +287,12 @@ export function createAirScene(host,tiles,{select,site,manual,overview,changeVie
   const pointers=new Map();
   function hit(e){
     const bounds=canvas.getBoundingClientRect();
-    return routeAt(targets,e.clientX-bounds.left,e.clientY-bounds.top,e.pointerType==='touch'?16:9);
+    const x=e.clientX-bounds.left,y=e.clientY-bounds.top;
+    for(const {job,site:station,point:p,width:w} of markers){
+      if(job&&Math.hypot(x-p.x,y-p.y)<w*.55)return job.id;
+      if(site&&station&&Math.abs(x-p.x)<w*.52&&y>p.y-w*.55&&y<p.y+w*.33)return station;
+    }
+    return routeAt(targets,x,y,e.pointerType==='touch'?16:9);
   }
   canvas.oncontextmenu=e=>e.preventDefault();
   canvas.onpointerdown=e=>{
@@ -263,8 +339,10 @@ export function createAirScene(host,tiles,{select,site,manual,overview,changeVie
     pointers.delete(e.pointerId);
     if(!pointers.size)canvas.classList.remove('dragging');
     const picked=tap;tap=null;
-    if(e.type==='pointerup'&&picked?.id!=null&&Math.hypot(e.clientX-picked.x,e.clientY-picked.y)<5)
-      select(picked.id);
+    if(e.type==='pointerup'&&picked?.id!=null&&Math.hypot(e.clientX-picked.x,e.clientY-picked.y)<5){
+      if(typeof picked.id==='object')site(picked.id);
+      else select(picked.id);
+    }
   };
   canvas.onwheel=e=>{
     e.preventDefault();
@@ -295,6 +373,7 @@ export function createAirScene(host,tiles,{select,site,manual,overview,changeVie
     disposed=true;
     cancelAnimationFrame(frame);
     observer.disconnect();
+    releaseModels();
     ground.dispose();
     controls.clear();stage.remove();
   }};

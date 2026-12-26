@@ -106,6 +106,17 @@ export function flightPanel(model,order,api){
   closure.value=saved.closed;
   const hint=el('small',order?'模拟路线仅用于到站预估与运力匹配。全自动模式下，接货前可能因余电不足改派。':
     '按里程模拟时间与电量变化，可拖动进度条。推演不会写入订单。','muted flight-hint');
+  let linked;
+  if(document.documentElement?.dataset?.platform==='dispatch' && !order?.sample) {
+    linked=el('div',null,'platform-flight-link');
+    linked.append(el('span',order?'按原单取送点与重量，独立计算虚拟机队方案。':
+      '沿用取送点，在 SkyMind 中单独设置重量与机队。'));
+    linked.append(button('转入三维推演',()=>{
+      if (order) sessionStorage.setItem('mozi.platform.focus',order.id);
+      else sessionStorage.setItem('mozi.platform.route',new URLSearchParams({pickup:store.value,dropoff:station.value}).toString());
+      location.assign('/');
+    }));
+  }
   if(order?.companion)hint.textContent='两单合送中，按合计重量试算。合送期间不可单独更改航线。';
   function validate(){
     $('confirm').disabled=!result||changed||(goal===saved.goal&&closure.value===saved.closed);
@@ -185,7 +196,7 @@ export function flightPanel(model,order,api){
       summary.replaceChildren(el('span',error.message),button('重试',load));
     }
   }
-  return {className:'route-dialog',title:order?'比较航线':'航线推演',fields:[filters,frame,player?.host,summary,options,stats,hint].filter(Boolean),
+  return {className:'route-dialog',title:order?'比较航线':'航线推演',fields:[filters,frame,player?.host,summary,options,stats,hint,linked].filter(Boolean),
     refresh(next,active){
       current=active;
       const row=order&&next.orders.find(o=>o.id===order.id);

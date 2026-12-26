@@ -1,0 +1,319 @@
+/* The command map, fleet and task panels share the layout of live delivery.
+   Keep map overlays readable on satellite imagery, including in fullscreen. */
+#root .command-center {
+  --bg-primary:#0b1926; --bg-secondary:#102638; --bg-panel:#112a3c; --border-color:#344e60;
+  --text-main:#e9f5fa; --text-muted:#abbdcc; --accent-cyan:#64e5d0; --accent-blue:#84caff;
+  --status-green:#51d6ae; --status-amber:#ffd08c;
+  display:flex; flex-direction:column; overflow:hidden; background:var(--mz-paper);
+  --detail-width:clamp(337px,27vw,420px); --detail-gap:var(--mz-pad);
+  --inspector-right:calc(var(--detail-width) + var(--mz-pad) + var(--mz-gap))
+}
+#root .command-center .topbar {
+  flex:0 0 auto; display:flex; height:auto; min-height:0; gap:12px; margin:0; align-items:center;
+  padding:var(--mz-gap) var(--mz-pad); background:transparent; box-shadow:none; border:0;
+  justify-content:space-between; flex-wrap:wrap; position:relative; inset:auto
+}
+#root .command-center .mz-command-title { margin:0; font-size:var(--mz-h1); color:var(--mz-ink); white-space:nowrap }
+#root .command-center .topbar-actions { flex:0 1 auto; margin:0; align-items:center; justify-content:flex-end; padding:0; width:auto }
+#root .command-center .topbar :is(.mode-toggle,.guide-button,.fleet-toggle,.expert-actions-toggle,.mode-switch) {
+  border:1px solid #cddce4; border-radius:var(--mz-control); background:white; color:var(--mz-ink);
+  min-height:34px; height:auto; padding:6px 10px; font-size:13px; box-shadow:none; cursor:pointer
+}
+#root .command-center .topbar :is(.mode-toggle,.guide-button,.fleet-toggle,.expert-actions-toggle,.mode-switch) :is(svg,span) { color:inherit }
+#root .command-center .topbar :is(.guide-button:not(.mode-switch)) { width:34px; padding:6px }
+#root .command-center .topbar :is(.mode-toggle,.guide-button,.fleet-toggle,.expert-actions-toggle,.mode-switch):hover,
+#root .command-center .topbar [aria-pressed=true].mode-toggle { color:var(--mz-hover); border-color:var(--mz-picked); background:var(--mz-tint) }
+#root .command-center .topbar .expert-actions-toggle { background:var(--mz-accent); border-color:var(--mz-accent); color:white }
+#root .command-center .topbar .expert-actions-toggle:hover { color:white; background:var(--mz-hover) }
+#root .command-center .expert-controls { background:white; color:var(--mz-ink); border-radius:12px; border-color:var(--mz-line); box-shadow:0 12px 40px #0015232b }
+#root .command-center .expert-controls button { background:white; color:var(--mz-ink); border-color:var(--mz-line); font-size:13px; min-height:38px }
+#root .command-center .expert-controls button:hover { color:var(--mz-hover); background:var(--mz-tint) }
+#root .command-center .workspace {
+  --detail-top:53px; --detail-width:clamp(337px,27vw,420px); --detail-gap:var(--mz-pad);
+  position:relative; flex:1 1 auto; min-height:0; color:#deedf6; background:var(--mz-paper); overflow:hidden
+}
+#root .command-center :is(.map-vignette,.overview-context) { display:none }
+#root .command-center .map-toolbar { gap:8px; flex-wrap:wrap }
+#root .command-center :is(.sector-switcher,.map-tools) { color:#eaf5fc; background:#0f2c3ef5; border-color:#385365; box-shadow:none }
+#root .command-center .sector-switcher button { font-size:12px; border:0; color:#dceaf1; padding:7px 10px; background:none }
+#root .command-center .sector-switcher button.selected { color:#0c3838; background:#9debd8; box-shadow:none; font-weight:650 }
+#root .command-center .map-camera-tools button { color:#dceaf1; font-size:12px }
+#root .command-center .map-camera-tools button:hover { color:white; background:#326273 }
+#root .command-center .workspace .expert-mobile-tabs { padding:3px; border-radius:9px; border:1px solid var(--mz-line); gap:2px; background:#e7eff3 }
+#root .expert-mobile-tabs button { color:var(--mz-muted); font-size:13px; padding:5px 2px }
+#root .expert-mobile-tabs button.is-active { color:var(--mz-hover); font-weight:650; background:white; box-shadow:0 1px 3px #0b304216 }
+#root .command-center :is(.metrics-bar,.status-footer) {
+  color:var(--mz-muted); padding-inline:var(--mz-pad); background:white; border-color:var(--mz-line); font-size:12px; min-height:32px
+}
+#root .command-center .status-footer { display:none }
+#root .command-center .metrics-bar :is(.metric-item,.system-clock) { color:var(--mz-muted); font:500 12px/1.4 var(--mz-font); letter-spacing:0 }
+#root .command-center .metric-item strong { color:var(--mz-ink); font-size:12px }
+#root .command-center .safety-metric.is-safe :is(strong,svg) { color:var(--mz-accent) }
+#root .command-center .safety-metric.is-alert :is(strong,svg) { color:var(--mz-danger) }
+@media(min-width:761px) {
+  #root .command-center .workspace:not(.mz-expanded) .map-layer {
+    position:absolute; inset:0 var(--inspector-right) var(--mz-gap) var(--mz-pad);
+    width:auto; height:auto; min-height:0; border:1px solid #203d4f; border-radius:var(--mz-round);
+    overflow:hidden; isolation:isolate; background:#0c2637
+  }
+  #root .command-center .workspace:not(.mz-expanded) .map-toolbar {
+    inset:12px calc(var(--inspector-right) + 12px) auto calc(var(--mz-pad) + 12px); width:auto; flex-wrap:wrap
+  }
+  #root .command-center .workspace:not(.mz-expanded) .map-tools { margin-left:auto }
+  #root .command-center .workspace:not(.mz-expanded) .scenario-dock.is-collapsed {
+    top:auto; bottom:calc(var(--mz-gap) + 10px); left:calc(var(--mz-pad) + 12px)
+  }
+  #root .command-center .workspace:not(.mz-expanded) .scenario-dock:not(.is-collapsed) { top:110px; left:calc(var(--mz-pad) + 12px) }
+  #root .command-center .workspace:not(.mz-expanded) .scenario-feedback { top:106px }
+  #root .command-center .workspace .product-tour { top:114px; left:calc(var(--mz-pad) + 15px); transform:none; max-width:calc(100% - var(--inspector-right) - 70px) }
+  #root .command-center.client-mode .workspace .task-dock {
+    top:0!important; bottom:var(--mz-gap)!important; right:var(--mz-pad)!important;
+    width:var(--detail-width)!important; max-height:none
+  }
+  #root .command-center.expert-mode .workspace .expert-mobile-tabs { top:0; right:var(--mz-pad); width:var(--detail-width) }
+  #root .command-center.expert-mode .workspace :is(.left-rail,.task-dock,.conflict-radar-dock,.focused-inspector-dock,.expert-mobile-ground) { bottom:var(--mz-gap)!important }
+  #root .command-center.expert-tab-map .workspace:not(.mz-expanded) .map-layer { right:var(--mz-pad) }
+  #root .expert-tab-map .workspace .expert-mobile-tabs { top:12px; right:calc(var(--mz-pad) + 12px) }
+  #root .command-center .workspace:not(.mz-expanded) .map-layer .map-basemap-status { bottom:65px }
+}
+#root .command-center .workspace.mz-expanded { position:fixed; inset:0; z-index:1100; width:100%; height:100dvh; background:#0c2637; margin:0; border-radius:0 }
+#root .command-center .workspace.mz-expanded .scenario-dock.is-collapsed { inset:auto auto 14px 14px }
+#root .command-center .workspace.mz-expanded .map-basemap-status { bottom:64px }
+#root .command-center .workspace.mz-expanded .map-layer { inset:0; width:100%; height:100%; border:none; border-radius:0 }
+#root .command-center .workspace.mz-expanded .map-toolbar { inset:14px 20px auto }
+#root .command-center .workspace.mz-expanded :is(.left-rail,.task-dock,.conflict-radar-dock,.focused-inspector-dock,.expert-mobile-ground,.expert-mobile-tabs) { display:none }
+#root .command-center :is(.left-rail,.task-dock,.conflict-radar-dock,.expert-mobile-ground,.focused-inspector-dock,.expert-ground-progress) {
+  --text-main:var(--mz-ink); --text-muted:var(--mz-muted); --accent-cyan:var(--mz-accent); --accent-blue:var(--mz-blue);
+  --status-green:var(--mz-accent); --status-amber:var(--mz-warn); --bg-panel:white; --border-color:var(--mz-line);
+  color:var(--mz-ink); background:white; border:1px solid var(--mz-line); border-radius:var(--mz-round);
+  box-shadow:var(--mz-elevation); backdrop-filter:none; scrollbar-color:#b9ccd7 transparent;
+  & :is(.glass-panel,.airspace-card,.ugv-card,.task-panel,.panel-heading) { color:var(--mz-ink); background:white; border-color:var(--mz-rule); box-shadow:none; backdrop-filter:none }
+  & .glass-panel { border:0; border-radius:0 }
+  & .panel-heading { font-size:15px; font-weight:650; color:var(--mz-ink); border-color:var(--mz-rule) }
+  & .panel-heading>span { color:var(--mz-ink) }
+  & :is(.task-panel-toggle,.cooperation-button,.mission-retry-button,.avoidance-action,.client-fleet-heading button,.mobile-inspector-empty button,.conflict-radar-actions button) {
+    color:var(--mz-accent); background:var(--mz-tint); font-size:12px; border:1px solid var(--mz-picked); border-radius:6px; padding:6px 9px
+  }
+  & :is(.task-item,.fleet-item,.inspector-mission,.ugv-item,.conflict-item) { background:white; border-color:var(--mz-rule); color:var(--mz-ink); box-shadow:none }
+  & :is(.task-item,.fleet-item,.ugv-item):hover { background:var(--mz-soft) }
+  & :is(.task-item,.fleet-item,.ugv-item).selected { background:var(--mz-tint); border-color:var(--mz-picked) }
+  & :is(.task-item,.fleet-item,.overview-task-detail,.inspector-grid,.ugv-item,.mobile-inspector-empty,.airspace-content,.conflict-item,.inspector-mission,.air-ground-pair,.air-ground-state,.client-fleet-heading) :is(strong,b,dd) { color:var(--mz-ink) }
+  & :is(.task-id,.mission-hint,.overview-mission-id,.task-detail,.panel-count,.conflict-clear,.mission-placeholder,.mission-empty,.ugv-empty,.mission-progress-detail,
+        .fleet-sector,.fleet-type,.fleet-stats,.fleet-details,.airspace-content span,.airspace-foot,.air-ground-heading,.overview-task-detail p,.overview-mission-metrics dt,
+        .overview-mission-route span,.mobile-inspector-empty p,.expert-ground-progress p,.inspector-grid dt,.inspector-mission span,.handoff-progress,.ugv-item-details,.ai-latest-log) {
+    color:var(--mz-muted); font-size:12px; line-height:1.62; text-shadow:none
+  }
+  & :is(.fleet-title,.task-name,.ugv-item-heading,.task-selection,.airspace-foot strong,.fleet-main,.air-ground-pair,.conflict-item-heading) { color:var(--mz-ink); font-size:13px }
+  & :is(.fleet-title strong,.task-name) { font-size:14px; font-weight:650 }
+  & :is(.task-state,.overview-mission-status,.status-safe,.fleet-certificate,.conflict-clear,.heading-icon,.airspace-symbol,.task-progress-summary,.highlight-value) { color:var(--mz-accent) }
+  & :is(.heading-icon,.airspace-symbol,.status-safe,.status-pill) { background:var(--mz-tint); color:var(--mz-hover); border-color:var(--mz-picked) }
+  & :is(.fleet-certificate.unverified,.status-warning,.mission-error,.overview-mission-issue,.is-alert) { color:var(--mz-warn) }
+  & :is(.fleet-certificate.is-error,.status-danger,.air-ground-error) { color:var(--mz-danger) }
+  & :is(.overview-mission-route,.overview-task-detail,.airspace-foot,.fleet-item,.client-fleet-heading,.task-panel-body,.inspector-grid) { border-color:var(--mz-rule) }
+  & :is(.mission-stages,.handshake-stages) span { color:var(--mz-muted); font-size:12px }
+  & .mission-stages span>i { background:var(--mz-rule); box-shadow:none }
+  & .mission-stages .done { color:var(--mz-accent) }
+  & .mission-stages .current { color:var(--mz-blue) }
+  & .mission-stages .done>i { background:var(--mz-accent) }
+  & .mission-stages .current>i { background:var(--mz-blue) }
+}
+#root .command-center .task-panel { padding:18px }
+#root .command-center .overview-task-detail>strong { color:var(--mz-ink); font-size:19px }
+#root .command-center .overview-mission-metrics dd { color:var(--mz-ink) }
+#root .command-center .expert-mobile-ground .glass-panel { border-radius:var(--mz-control) }
+#root .command-center .left-rail .glass-panel { padding:8px; scrollbar-color:#b9ccd7 transparent }
+#root .command-center .left-rail .fleet-list { padding:0 }
+#root .command-center .left-rail .fleet-item { padding-block:13px }
+#root .command-center :is(.left-rail,.task-dock) .status-muted { color:var(--mz-muted); background:var(--mz-soft); border-color:var(--mz-line) }
+#root .command-center :is(.left-rail,.task-dock) .fleet-indicator { box-shadow:none }
+#root .command-center .fleet-stats span { color:var(--mz-muted) }
+#root .command-center .task-panel .mission-stages .current { font-weight:650 }
+#root .command-center .mission-stages span>i { border-color:currentColor }
+
+/* A native dialog keeps map, rail and simulation shortcuts behind the active task. */
+#root .command-center dialog.telemetry-replay-controls {
+  box-sizing:border-box; width:min(460px,calc(100vw - 32px)); padding:20px;
+  border:1px solid var(--mz-line); color:var(--mz-ink); background:white; border-radius:14px;
+  box-shadow:0 22px 74px #00132838; gap:16px; font-family:var(--mz-font); overscroll-behavior:contain;
+  &::backdrop { background:#071f325c; backdrop-filter:blur(3px) }
+  & .telemetry-replay-heading { display:grid; grid-template-columns:1fr auto; gap:3px 12px; text-align:left }
+  & .telemetry-replay-heading strong { font:650 17px/1.5 var(--mz-font) }
+  & :is(.telemetry-replay-heading span,p) { font:400 13px/1.6 var(--mz-font); color:var(--mz-muted); text-align:left }
+  & button { border:1px solid var(--mz-line); border-radius:var(--mz-control); background:white; color:var(--mz-ink);
+    font:500 13px/1.45 var(--mz-font); padding:7px 10px; cursor:pointer; min-height:36px }
+  & .telemetry-replay-close { grid-area:1/2; width:32px; min-height:32px; padding:6px; background:var(--mz-soft); border:none }
+  & .telemetry-replay-actions { display:flex; gap:8px; flex-wrap:wrap }
+  & .telemetry-replay-actions button:first-child { color:white; background:var(--mz-accent); border-color:var(--mz-accent) }
+  & button:hover:enabled { background:var(--mz-tint); color:var(--mz-hover); border-color:var(--mz-picked) }
+  & .telemetry-replay-actions button:first-child:hover:enabled { background:var(--mz-hover) }
+  & button:disabled { cursor:not-allowed; color:var(--mz-muted); background:var(--mz-soft); opacity:.68 }
+  & input[type=range] { accent-color:var(--mz-accent) }
+  & .telemetry-replay-error { color:var(--mz-danger); font-size:13px; overflow-wrap:anywhere }
+}
+#root .mz-dialog {
+  --text-main:var(--mz-ink); --text-muted:var(--mz-muted); --accent-cyan:var(--mz-accent);
+  --accent-blue:var(--mz-blue); --status-green:var(--mz-accent); --status-amber:var(--mz-warn);
+  position:fixed; inset:0; margin:auto; box-sizing:border-box; width:min(620px,calc(100vw - 32px));
+  max-width:none; max-height:88dvh; padding:0; border:1px solid var(--mz-line); border-radius:14px;
+  background:white; color:var(--mz-ink); box-shadow:0 22px 74px #00132838; overflow:auto; overscroll-behavior:contain;
+  &::backdrop { background:#071f325c; backdrop-filter:blur(3px) }
+  & :is(.ai-command-panel,.dispatch-modal) {
+    position:static; box-sizing:border-box; margin:0; width:100%; min-width:0; max-width:none; max-height:none;
+    background:white; color:var(--mz-ink); border:0; padding:22px; box-shadow:none; border-radius:0; backdrop-filter:none
+  }
+  & :is(.ai-command-heading,.dispatch-modal-header) {
+    display:flex; flex-wrap:wrap; align-items:center; gap:10px; justify-content:space-between;
+    font-size:16px; margin-bottom:18px; padding:0; border:0
+  }
+  & :is(.ai-command-heading>span,.dispatch-modal-header h2) { color:var(--mz-ink); font:650 17px/1.45 var(--mz-font); gap:9px }
+  & .ai-command-heading>span svg { color:var(--mz-accent); width:19px; height:19px }
+  & :is(.ai-local-badge,.dispatch-kicker,.winner-tag,.disqualified-tag) { background:var(--mz-tint); color:var(--mz-hover); font-size:12px; border:0; border-radius:6px; padding:5px 8px }
+  & button { font:500 13px/1.4 var(--mz-font); border-radius:var(--mz-control); cursor:pointer; color:var(--mz-ink); background:white; border:1px solid var(--mz-line); padding:7px 12px }
+  & button:hover:enabled { border-color:var(--mz-picked); color:var(--mz-hover); background:var(--mz-tint) }
+  & :is(.ai-command-close,.dispatch-close-button) { width:32px; height:32px; padding:6px; color:var(--mz-muted); border:0; background:var(--mz-soft) }
+  & .ai-command-form { margin:0; gap:10px }
+  & .ai-command-form input {
+    width:100%; min-width:0; min-height:40px; padding:8px 12px; background:white; color:var(--mz-ink);
+    font-size:14px; border:1px solid #cbd9e1; border-radius:var(--mz-control); box-shadow:none
+  }
+  & .ai-command-form input::placeholder { color:#677f8c }
+  & .ai-command-form input:focus { outline:2px solid #078f893b; border-color:var(--mz-focus) }
+  & :is(.ai-command-form,.dispatch-error) button { padding:9px 14px; color:white; background:var(--mz-accent); white-space:nowrap; border:none; box-shadow:none }
+  & :is(.ai-command-form,.dispatch-error) button:hover:enabled { background:var(--mz-hover); color:white }
+  & .ai-command-form button:disabled { cursor:not-allowed; background:#e0e9eb; color:#536a77; opacity:1 }
+  & .ai-command-presets { margin-top:14px; gap:8px; flex-wrap:wrap }
+  & :is(.dispatch-clearance,.dispatch-winner,.ai-command-feedback,.ai-dispatch-result) { border-color:var(--mz-picked); background:var(--mz-tint); color:var(--mz-hover); font-size:13px; line-height:1.6; border-radius:var(--mz-control) }
+  & :is(.dispatch-clearance,.dispatch-winner,.ai-dispatch-result) :is(div,p,strong,span,code) { color:inherit; overflow-wrap:anywhere }
+  & :is(.ai-command-feedback.is-error,.dispatch-error,.disqualified-tag) { background:var(--mz-rose); color:var(--mz-danger); border-color:#efd2d4; font-size:13px }
+  & :is(.dispatch-note,.dispatch-bids,.dispatch-bids-heading,.dispatch-bid) { color:var(--mz-muted); font-size:13px; line-height:1.65; border-color:var(--mz-rule); background:white }
+  & .dispatch-bid :is(strong,b) { color:var(--mz-ink) }
+  & .dispatch-bid.winner { background:var(--mz-tint); color:var(--mz-hover) }
+  & .dispatch-bid.disqualified { background:var(--mz-rose); color:var(--mz-danger); opacity:1 }
+}
+@media (max-width:760px) {
+  #root .command-center .topbar { gap:9px; padding-block:10px }
+  #root .command-center .topbar-actions { gap:6px }
+  #root .command-center .topbar :is(.mode-toggle,.guide-button,.fleet-toggle,.expert-actions-toggle) { padding:6px 8px; font-size:12px }
+  #root .command-center .mz-command-title { font-size:19px }
+  #root .command-center .workspace { margin:0 var(--mz-pad) 10px; border-radius:var(--mz-round) }
+  #root .command-center .workspace.mz-expanded { margin:0; border-radius:0 }
+  #root .command-center.client-mode .workspace:not(.mz-expanded) {
+    --overview-task-height:clamp(148px,36%,288px); overflow:auto; overscroll-behavior:contain;
+    & .map-layer { inset:0 0 calc(var(--overview-task-height) + 12px); min-height:0; border-radius:var(--mz-round); border-color:#244653 }
+    & .map-toolbar { inset:10px 10px auto }
+    & .map-basemap-status { bottom:62px; max-width:calc(100% - 24px); font-size:11px }
+    & .task-dock {
+      inset:auto 0 0!important; width:100%!important; max-width:none; min-width:0;
+      overflow:auto; overscroll-behavior:contain
+    }
+    & .scenario-dock.is-collapsed { top:auto; bottom:calc(var(--overview-task-height) + 24px); left:12px }
+    & .scenario-dock:not(.is-collapsed) { top:110px; bottom:auto; left:12px; width:calc(100% - 24px) }
+    & .product-tour { top:110px; left:12px; width:calc(100% - 24px); transform:none }
+  }
+  #root .command-center .task-panel { padding:13px }
+  #root .command-center.client-mode .task-panel {
+    padding:0 14px 12px;
+    & .panel-heading { position:sticky; z-index:2; top:0; padding:9px 0; margin:0; gap:8px }
+    & .overview-task-detail { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:5px 8px; margin:0; padding:9px 0 0 }
+    & .overview-mission-id { grid-row:1; margin:0; overflow-wrap:anywhere; font-size:12px }
+    & .overview-mission-status { grid-area:1/2; font-size:12px }
+    & .overview-task-detail>strong { font-size:16px; line-height:1.35; overflow-wrap:anywhere }
+    & .overview-task-detail :is(strong,.mission-stages,dl,p,.overview-mission-route) { grid-column:1/-1 }
+    & .overview-task-detail .mission-stages { margin:5px 0 0 }
+    & .overview-task-detail p { margin:3px 0 0; line-height:1.55; font-size:12px }
+    & .overview-mission-metrics { display:flex; flex-wrap:wrap; gap:5px 18px; margin:4px 0 0 }
+    & .overview-mission-metrics>div { display:flex; gap:6px; align-items:baseline }
+    & .overview-mission-metrics :is(dt,dd) { font-size:12px; margin:0 }
+    & .overview-mission-metrics dd { font-weight:650 }
+  }
+  #root .command-center .metrics-bar .safety-metric { display:flex; min-width:0 }
+  #root .command-center .metrics-bar .safety-metric strong { white-space:normal; font-size:12px; line-height:1.35 }
+  #root .command-center .metrics-bar .system-clock { margin-left:auto; white-space:nowrap }
+  #root .command-center .task-panel .mission-stages span { font-size:11px }
+  #root .command-center .workspace .map-toolbar { gap:6px }
+  #root .mz-dialog :is(.ai-command-panel,.dispatch-modal) { padding:16px }
+}
+@media (min-width:542px) and (max-width:760px) {
+  #root .command-center .workspace .map-toolbar {
+    & .sector-switcher { gap:1px }
+    & .sector-switcher button { padding-inline:7px }
+    & .map-tools { padding:3px; gap:4px }
+    & .map-camera-tools { gap:2px }
+    & .map-camera-tools button, & .connection-dock-trigger { padding-inline:7px }
+    & .telemetry-workbench-trigger { padding-inline:6px }
+  }
+}
+@media (max-width:760px) and (max-height:640px) {
+  #root .command-center.client-mode .workspace:not(.mz-expanded) { --overview-task-height:clamp(164px,36%,220px) }
+  #root .command-center.client-mode .task-panel {
+    margin-block-start:0;
+    & .panel-heading { padding-block:5px }
+    & .overview-task-detail { padding-top:6px; row-gap:3px }
+    & .overview-task-detail .mission-stages { margin-top:3px }
+  }
+}
+@media (max-width:540px) {
+  #root .mz-dialog .ai-command-heading>div { display:contents }
+  #root .mz-dialog .ai-local-badge { order:3 }
+  #root .mz-dialog .ai-command-form { display:grid; grid-template-columns:1fr }
+  #root .mz-dialog .ai-command-form button { justify-content:center }
+}
+@media (max-width:760px) {
+  #root .command-center.expert-mode .workspace {
+    --detail-width:100%; --detail-gap:0px; --detail-top:50px;
+    background:var(--mz-paper); overflow:hidden
+  }
+  #root .command-center.expert-mode .workspace .expert-mobile-tabs {
+    top:0; left:0; right:0; width:100%; margin:0; box-sizing:border-box; box-shadow:none
+  }
+  #root .command-center.expert-mode:not(.expert-tab-map) .workspace:not(.mz-expanded) :is(.map-toolbar,.map-layer,.scenario-dock,.map-legend) { visibility:hidden; pointer-events:none }
+  #root .command-center.expert-mode.expert-tab-map .workspace:not(.mz-expanded) .map-layer { inset:50px 0 0; height:auto; width:auto; border-radius:var(--mz-round); overflow:hidden }
+  #root .command-center.expert-mode.expert-tab-map .workspace:not(.mz-expanded) .map-toolbar { top:60px }
+  #root .command-center.expert-mode .workspace .left-rail { gap:7px; padding:7px }
+  #root .command-center.expert-mode .workspace .fleet-list { display:flex; flex-direction:column; max-height:none; overflow:visible }
+  #root .command-center.expert-mode .left-rail .fleet-item { padding:10px }
+  #root .command-center.expert-mode .workspace .fleet-main { display:grid; gap:4px }
+  #root .command-center.expert-mode .workspace :is(.fleet-details,.fleet-type,.fleet-sector,.fleet-stats,.fleet-certificate) { display:flex; flex-wrap:wrap; line-height:1.4 }
+  #root .command-center .workspace .expert-mobile-tabs button { font-size:12px }
+  #root .command-center .workspace .map-layer { overflow:hidden }
+}
+#root .command-center .topbar .fleet-summary { color:var(--mz-muted); font-size:12px }
+#root .command-center .mz-dialog .left-rail.mz-fleet {
+  position:static; display:flex; flex-direction:column; gap:12px; width:100%; min-width:0; height:auto;
+  max-height:none; margin:0; border:0; border-radius:0; padding:0 16px 16px; overflow:visible; box-shadow:none
+}
+#root .command-center .mz-dialog .left-rail .client-fleet-heading,
+#root .mz-dialog .mz-guide>header {
+  position:sticky; top:0; z-index:1; display:flex; align-items:center; justify-content:space-between;
+  padding:16px 6px; background:white; gap:8px; border-bottom:1px solid var(--mz-rule)
+}
+#root .command-center .mz-dialog .client-fleet-heading>strong,
+#root .mz-dialog .mz-guide h2 { display:flex; align-items:center; gap:9px; color:var(--mz-ink); font:650 17px/1.5 var(--mz-font); margin:0 }
+#root .mz-dialog .mz-guide>header button,
+#root .mz-dialog .client-fleet-heading button { display:grid; place-items:center; width:32px; height:32px; padding:5px; border:0; color:var(--mz-muted); background:var(--mz-soft) }
+#root .mz-dialog .mz-guide { padding:0 22px 20px }
+#root .mz-dialog .mz-guide>header { padding-inline:0 }
+#root .mz-dialog .mz-guide :is(dt,h2 svg) { color:var(--mz-hover) }
+#root .mz-dialog .mz-guide dt { margin:18px 0 6px; font-weight:650; font-size:15px }
+#root .mz-dialog .mz-guide dd { margin:0; font-size:14px; line-height:1.75; color:var(--mz-muted) }
+#root .mz-dialog .mz-guide p { margin:22px 0 0; padding:10px 14px; border-radius:8px; background:var(--mz-tint); color:var(--mz-hover); font-size:13px; line-height:1.6 }
+#root .command-center .left-rail :is(.px4-readouts,.px4-readonly-note,.px4-status,.ugv-item-details) { color:var(--mz-muted); font:400 12px/1.65 var(--mz-font) }
+#root .command-center .left-rail .fleet-certificate { font-size:11px }
+#root .command-center .left-rail .fleet-list { max-height:none; overflow:visible }
+#root .command-center .left-rail .glass-panel { height:auto; max-height:none; overflow:visible }
+#root .command-center .left-rail .fleet-stats { gap:14px }
+#root .command-center .left-rail .ugv-item-details span { color:var(--mz-muted) }
+#root .command-center .left-rail .ugv-item-heading>span { color:var(--mz-muted); font-size:12px }
+#root .command-center .left-rail .airspace-card { display:block; margin:0; padding:10px; border-top:1px solid var(--mz-rule); border-radius:0 }
+#root .command-center .left-rail .airspace-content strong { font-size:14px; color:var(--mz-ink) }
+#root .command-center .left-rail .airspace-foot { flex-wrap:wrap; gap:6px; font-family:var(--mz-font) }
+@media (min-width:675px) {
+  #root .mz-dialog .mz-fleet .fleet-list { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 20px }
+}
+@media (max-width:674px) {
+  #root .mz-dialog .mz-fleet .fleet-list { display:flex; flex-direction:column; gap:0 }
+  #root .mz-dialog .mz-fleet .fleet-list .fleet-item { padding-inline:0 }
+  #root .mz-dialog .mz-fleet .fleet-list :is(.fleet-details,.fleet-stats,.fleet-type,.fleet-sector) {
+    display:flex; flex-wrap:wrap; font-size:12px; line-height:1.45; letter-spacing:0
+  }
+}

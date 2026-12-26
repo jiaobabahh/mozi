@@ -1,5 +1,6 @@
 import {el,button} from './workspace-ui.js?v=2';
 import {WORLD,clamp} from './air-geometry.js';
+import {attribution,createTileLoader,lowerDetail,tileSource,tileUrl} from './tile-source.js';
 
 // CSS and the elevated geometry share the same camera. Keep geographic tiles
 // on the z=0 plane so the map still works with ordinary, non-CORS tile servers.
@@ -9,30 +10,43 @@ export function createGround(host,tiles){
   plane.setAttribute('aria-hidden','true');
   credit.append(status,provider);
   host.append(plane,credit);
-  if(!tiles){
-    status.textContent='坐标网格';
-    return {render(){},dispose(){plane.remove();credit.remove()}};
-  }
-  const template=tiles==='osm'?'https://tile.openstreetmap.org/{z}/{x}/{y}.png':tiles.url;
-  if(tiles==='osm'){
-    const a=el('a','© OpenStreetMap 贡献者');
-    Object.assign(a,{href:'https://www.openstreetmap.org/copyright',target:'_blank',rel:'noopener'});
-    provider.append(a);
-  }else provider.textContent=tiles.credit;
-  let view,origin=null,images=new Map(),timer,timeout,dead=false;
+  const loader=createTileLoader();
+  let view,source,original,origin=null,images=new Map(),timer,dead=false;
+  status.textContent=tiles?'加载底图':'坐标网格';
+  if(tiles)tileSource(tiles).then(resolved=>{
+    if(dead)return;
+    if(!resolved){status.textContent='坐标网格';return}
+    source=original=resolved;
+    provider.append(attribution(source));
+    update();
+  });
+  const retry=button('重试底图',()=>{source=original;loader.reset();clear();update()});
   function feedback(){
     if(dead)return;
     const all=[...images.values()];
-    if(all.some(i=>i.dataset.error)){
-      status.replaceChildren(button('重试底图',()=>{clear();update()}));
-    }else if(all.every(i=>i.complete&&i.naturalWidth)){
-      status.replaceChildren();
-      clearTimeout(timeout);
+    const loading=all.some(i=>i.dataset.tile==='loading');
+    const failed=all.some(i=>i.dataset.tile==='error');
+    if(failed&&!loading&&loader.disconnected){
+      const fallback=lowerDetail(source,origin.z);
+      if(fallback){
+        source=fallback;
+        loader.reset();
+        update();
+        return;
+      }
+    }
+    if(!loading&&(failed||source.reduced)){
+      const visible=all.some(i=>i.dataset.tile==='ready');
+      provider.hidden=!visible;
+      const note=!visible?'坐标网格':failed?'部分缺失':'简化底图';
+      if(status.firstChild?.textContent!==note) status.replaceChildren(note,retry);
+    }else{
+      provider.hidden=false;
+      status.textContent=loading?'加载底图':'';
     }
   }
   function clear(){
-    clearTimeout(timeout);
-    for(const image of images.values())image.onload=image.onerror=null;
+    loader.dispose();
     images.clear();
     plane.replaceChildren();
     origin=null;
@@ -46,10 +60,10 @@ export function createGround(host,tiles){
   }
   function update(){
     timer=null;
-    if(dead||!view)return;
+    if(dead||!view||!source)return;
     const {ground,w,h,scale}=view;
     const corners=[ground(0,0),ground(w,0),ground(0,h),ground(w,h)];
-    let z=clamp(Math.floor(Math.log2(WORLD*scale/256)),0,19),lo,hi,top,bottom,span;
+    let z=clamp(Math.floor(Math.log2(WORLD*scale/256)),0,source.maxZoom),lo,hi,top,bottom,span;
     for(;z>=0;z--){
       const count=2**z;
       span=WORLD/count;
@@ -59,42 +73,41 @@ export function createGround(host,tiles){
       if((hi-lo+1)*(bottom-top+1)<=24)break;
     }
     if(!origin||origin.span!==span)clear();
-    origin={x:lo*span,y:top*span,span};
+    origin={x:lo*span,y:top*span,span,z};
     place();
     const next=new Map();
-    let added=false;
-    for(let x=lo;x<=hi;x++)for(let y=top;y<=bottom;y++){
-      const key=x+'/'+y;
-      let image=images.get(key);
-      if(!image){
-        added=true;
-        image=el('img');
-        image.draggable=false;
-        image.alt='';
-        image.onload=feedback;
-        image.onerror=()=>{image.dataset.error='1';image.hidden=true;feedback()};
-        image.src=template.replace('{x}',x).replace('{y}',y).replace('{z}',z);
-        plane.append(image);
+    for(const [index,layer] of source.layers.entries()){
+      for(let x=lo;x<=hi;x++)for(let y=top;y<=bottom;y++){
+        const key=index+'/'+x+'/'+y;
+        let image=images.get(key);
+        if(!image){
+          image=el('img');
+          image.draggable=false;
+          image.alt='';
+          image.style.zIndex=String(index);
+          image.dataset.tile='loading';
+          loader.load(image,tileUrl(layer,x,y,z),source.checked,ok=>{
+            image.dataset.tile=ok?'ready':'error';
+            feedback();
+          });
+          plane.append(image);
+        }
+        image.style.left=(x-lo)*256+'px';
+        image.style.top=(y-top)*256+'px';
+        next.set(key,image);
       }
-      image.style.left=(x-lo)*256+'px';
-      image.style.top=(y-top)*256+'px';
-      next.set(key,image);
     }
     for(const [key,image] of images)if(!next.has(key)){
-      image.onload=image.onerror=null;
+      loader.release(image);
       image.remove();
     }
     images=next;
-    if(added){
-      clearTimeout(timeout);
-      status.textContent='加载底图';
-      timeout=setTimeout(()=>status.replaceChildren(button('重试底图',()=>{clear();update()})),9000);
-    }
     feedback();
   }
   return {
     render(camera){
       view=camera;
+      if(!source)return;
       if(!origin)update();
       else{
         place();

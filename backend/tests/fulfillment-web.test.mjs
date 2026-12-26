@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
+import {drawScene} from '../fulfillment/web/air-draw.js';
 
 const data=await readFile(new URL('../fulfillment/web/map-data.js',import.meta.url),'utf8');
 const {activeTrips,resolveTrip,continuous,segments,coordinateState,timeline,heading,sampleRoute,positionAge,trackEvents}=
@@ -124,6 +125,57 @@ const session=await import('data:text/javascript;base64,'+Buffer.from(code).toSt
 
 const spatial=await readFile(new URL('../fulfillment/web/air-geometry.js',import.meta.url),'utf8');
 const air=await import('data:text/javascript;base64,'+Buffer.from(spatial).toString('base64'));
+
+function mapFrame(view,sites,jobs,zoom=1,follow=false){
+  const noop=()=>{};
+  const ctx={beginPath:noop,moveTo:noop,lineTo:noop,setLineDash:noop,stroke:noop,fill:noop,
+    arc:noop,clearRect:noop,translate:noop,rotate:noop,save:noop,restore:noop,scale:noop};
+  return drawScene(ctx,view,{jobs,sites,selected:jobs[0]?.id},zoom,follow);
+}
+
+test('三维模型与地面和轨迹用同一投影，门店及无坐标设备不生成模型',()=>{
+  const store={field:'store',name:'门店',latitude:22.54,longitude:114.05};
+  const station={...store,field:'station',name:'取餐站',longitude:114.075};
+  const start={...store,device:'D-01',at:120};
+  const last={...start,longitude:114.062,altitude_m:80,at:130};
+  const trip={id:'A',device:'D-01',points:[start,last],last,plan:[],station:station.name};
+  const jobs=[trip,{...trip,id:'B',last:null}],sites=[station,store];
+  for(const [tilt,yaw] of [[0,0],[54,-10],[66,130]]){
+    const view=air.projection({...air.mercator(last),scale:.13,tilt,yaw,boost:6,lift:23,offset:56},900,450);
+    const {markers,targets}=mapFrame(view,sites,jobs);
+    assert.deepEqual(markers.map(m=>m.kind),['station','drone']);
+    assert.deepEqual(markers[0].point,view.position(station));
+    assert.deepEqual(markers[1].point,view.position(last));
+    assert.equal(markers[1].course,90);
+    assert.deepEqual(targets[0].points,[markers[1].point]);
+    assert.equal(mapFrame(view,sites,jobs,0).markers.length,0);
+    assert.equal(mapFrame(view,[],[{...trip,stale:true}]).markers[0].course,null);
+    assert.equal(mapFrame(view,[],[{...trip,last:{...last,altitude_m:null}}]).labels[0].detail,'高度未知');
+  }
+});
+
+test('只有航线演示对准 H1，跟随拉近不会修改轨迹或改变实时上报',()=>{
+  const station={field:'station',name:'海棠站',latitude:22.54,longitude:114.08};
+  const track=air.exampleTrack({device:'S-01',station:station.name,seconds:400,
+    path:[{latitude:22.54,longitude:114.05},station]},0,100);
+  const arrival=air.exampleAt(track,1);
+  assert.equal(arrival.landing,1);
+  assert.equal(air.exampleAt(track,.6).landing,0);
+  const end=structuredClone(arrival.last);
+  for(const [yaw,tilt] of [[0,0],[-10,54],[110,60]]){
+    const view=air.projection({...air.mercator(station),scale:.2,tilt,yaw,boost:5},800,420);
+    const [pad,drone]=mapFrame(view,[station],[arrival],1,true).markers;
+    const goal=air.landingPose(view,pad);
+    assert.ok(Math.hypot(drone.point.x-goal.point.x,drone.point.y-goal.point.y)<1e-6);
+    assert.ok(drone.width<pad.width*.3);
+    const live=mapFrame(view,[station],[{...arrival,landing:undefined}],1,true);
+    assert.equal(live.markers[1].pad,undefined);
+    assert.ok(live.markers[0].width<pad.width);
+    assert.deepEqual(live.targets[0].points[0],view.position(end));
+    assert.deepEqual(arrival.last,end);
+  }
+});
+
 test('同屏航线选择按可见线段距离判断，保留断点、设备和前景的优先级',()=>{
   const line=(id,start,end,y)=>({id,points:[{x:start,y},{x:end,y}]});
   const lines=[line('S-01',0,45,50),line('S-01',80,102,50),line('S-02',0,45,60)];

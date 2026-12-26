@@ -1,4 +1,4 @@
-import {mercator,known,heightRuns,clamp} from './air-geometry.js';
+import {mercator,known,heightRuns,clamp,landingPose} from './air-geometry.js';
 import {segments,mappable,heading} from './map-data.js';
 
 const blue='#85bbff',mint='#52f2c8',amber='#ffbb65';
@@ -67,8 +67,8 @@ function ribbon(ctx,view,points,color,plan,guides){
   return high;
 }
 
-function craft(ctx,view,job,color){
-  const p=view.position(job.last),base=floor(view,job.last);
+function craft(ctx,view,job,color,model,p){
+  const base=floor(view,job.last);
   if(p.depth<=0)return;
   ctx.save();
   ctx.translate(base.x,base.y);
@@ -77,6 +77,23 @@ function craft(ctx,view,job,color){
   ctx.restore();
   stroke(ctx,[p,base],color,1.3,[4,3]);
   dot(ctx,base,2.5,color);
+  if(model){
+    const {width,course}=model;
+    const r=width*.54;
+    if(model.point!==p&&!job.landing)stroke(ctx,[p,model.point],color,1.4,[3,3]);
+    ctx.save();
+    ctx.globalAlpha*=1-(job.landing||0);
+    ctx.translate(model.point.x,model.point.y);
+    dot(ctx,{x:0,y:0},r,color+'14',color+(job.stale?'be':'85'),1.25);
+    if(course!=null){
+      const a=(course+view.yaw)*Math.PI/180;
+      ctx.rotate(Math.atan2(Math.sin(a),Math.cos(a)*Math.cos(view.tilt*Math.PI/180)));
+      path(ctx,[{x:-5,y:-r+2},{x:0,y:-r-8},{x:5,y:-r+2}]);
+      ctx.fillStyle=color;ctx.fill();
+    }
+    ctx.restore();
+    return;
+  }
   // Keep the vehicle symbol legible independent of area zoom. Rotor positions
   // and the nose are projected with the same bearing as the flight path.
   const yaw=job.stale?null:heading(job.points);
@@ -101,12 +118,36 @@ function craft(ctx,view,job,color){
   dot(ctx,p,2.5,'white');
 }
 
-export function drawScene(ctx,view,data){
+// Models are cartographic symbols. Their base points use the exact same
+// projection as the routes, while their screen size stays readable at city zoom.
+function modelMarker(view,p,kind,zoom,muted=false){
+  const station=kind==='station',compact=view.w<480;
+  const size=station?(compact?59:89):muted?(compact?35:52):(compact?45:67);
+  const max=Math.min(view.h*.44,view.w*.29,station?210:146);
+  const width=Math.min(max,size*clamp(1+.34*Math.log2(zoom),.67,2.45)*clamp(p.ratio,.86,1.1));
+  if(p.x < -width||p.x>view.w+width||p.y < -width||p.y>view.h+width)return null;
+  return {kind,point:p,width,course:null};
+}
+
+function land(model,station,view,t){
+  model.pad=station;
+  const goal=landingPose(view,station);
+  const mix=(a,b)=>a+(b-a)*t;
+  const {point:p}=model;
+  const depth=mix(p.depth,goal.point.depth);
+  // Align the skids with the platform without changing the actual route.
+  const lift=Math.sin(Math.PI*t)*station.width*.21;
+  model.point={x:mix(p.x,goal.point.x),y:mix(p.y,goal.point.y)-lift,depth,ratio:view.distance/depth};
+  model.width=mix(model.width,goal.width);
+  model.course=mix(model.course??180,180);
+}
+
+export function drawScene(ctx,view,data,modelZoom=0,following=false){
   const {sites,jobs,selected,guides,showTrace,showPlan}=data;
   ctx.clearRect(0,0,view.w,view.h);
   ctx.lineJoin='round';ctx.lineCap='round';
   grid(ctx,view);
-  const labels=[],targets=[];
+  const labels=[],targets=[],markers=[];
   const ordered=jobs.slice().sort((a,b)=>Number(a.id===selected)-Number(b.id===selected));
   for(const job of ordered){
     const color=job.stale?amber:mint;
@@ -133,6 +174,24 @@ export function drawScene(ctx,view,data){
     const p=floor(view,site);
     const origin=site.field==='store',color=origin?mint:amber;
     if(p.depth<=0)continue;
+    const model=!origin&&modelZoom?modelMarker(view,p,'station',modelZoom):null;
+    if(model){
+      model.site=site;
+      const incoming=following&&jobs.find(j=>j.id===selected&&j.station===site.name);
+      if(incoming?.landing){
+        const close=Math.min(view.h*.68,view.w*.56,392);
+        model.width+=(close-model.width)*incoming.landing;
+      }
+      markers.push(model);
+      ctx.save();
+      ctx.translate(p.x,p.y);
+      ctx.scale(1,Math.cos(view.tilt*Math.PI/180)*.75);
+      ctx.shadowColor='#061522';ctx.shadowBlur=9;
+      dot(ctx,{x:0,y:0},model.width*.58,'#0419249c',color+'ad',1.4);
+      ctx.restore();
+      labels.push({key:site.field+'/'+site.name,point:p,text:site.name,kind:site.field,site,model});
+      continue;
+    }
     ctx.save();ctx.translate(p.x,p.y);ctx.scale(1,.58);
     dot(ctx,{x:0,y:0},15,'#0c273a8a',color+'94',1.3);
     dot(ctx,{x:0,y:0},9,color+'49',color,1.5);
@@ -146,11 +205,30 @@ export function drawScene(ctx,view,data){
     if(p.depth<=0)continue;
     const muted=selected&&job.id!==selected;
     ctx.globalAlpha=muted ? .77 : 1;
-    craft(ctx,view,job,job.stale?amber:'#ffd27a');
+    const model=modelZoom?modelMarker(view,p,'drone',modelZoom,muted):null;
+    if(model){
+      model.course=job.stale?null:heading(job.points);
+      model.job=job;
+      // Separate overlapping symbols near touchdown without shifting the
+      // track endpoint or inventing a height for an unknown report.
+      const destination=markers.find(m=>m.site&&m.site.name===job.station);
+      if(destination&&job.landing){
+        land(model,destination,view,job.landing);
+      }else if(destination&&Math.abs(destination.point.x-p.x)<destination.width*.55+model.width*.35){
+        const gap=destination.point.y-p.y;
+        const top=destination.width*.52+model.width*.45;
+        if(gap>=-model.width*.45&&gap<top){
+          const fade=clamp((destination.width*.62+model.width*.35-Math.abs(destination.point.x-p.x))/(model.width*.45),0,1);
+          model.point={...p,y:p.y-(top-gap)*fade};
+        }
+      }
+      markers.push(model);
+    }
+    craft(ctx,view,job,job.stale?amber:'#ffd27a',model,p);
     targets.push({id:job.id,points:[p],radius:22});
     ctx.globalAlpha=1;
-    labels.unshift({key:'device/'+job.id,point:p,text:job.device,kind:job.stale?'expired':'device',
+    labels.unshift({key:'device/'+job.id,point:model?.point||p,model,text:job.device,kind:job.stale?'expired':'device',
       active:!muted,job,detail:known(job.last)?Number(job.last.altitude_m.toFixed(1))+' m':'高度未知'});
   }
-  return {labels,targets};
+  return {labels,targets,markers};
 }

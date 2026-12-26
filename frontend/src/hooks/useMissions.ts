@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
-import type { Mission, MissionState, Waypoint } from '../types'
+import type { Mission, MissionState } from '../types'
+import { isWaypoint } from '../services/waypoint'
 import { requestJson } from '../services/api'
 
 const INITIAL_RETRY_MS = 1000
@@ -7,14 +8,6 @@ const MAX_RETRY_MS = 10000
 const REFRESH_MS = 3000
 
 const MISSION_STATES: MissionState[] = ['RUNNING', 'QUEUEING', 'COMPLETED']
-
-function isWaypoint(value: unknown): value is Waypoint {
-  if (typeof value !== 'object' || value === null) return false
-  const waypoint = value as Record<string, unknown>
-  return ['lon', 'lat', 'alt'].every(
-    (key) => typeof waypoint[key] === 'number' && Number.isFinite(waypoint[key]),
-  )
-}
 
 function isMission(value: unknown): value is Mission {
   if (typeof value !== 'object' || value === null) return false

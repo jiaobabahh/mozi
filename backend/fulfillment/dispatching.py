@@ -235,10 +235,36 @@ def begin_leg(db,oid,stamp,due=None):
         (oid,stamp,due,oid))
 
 
-def latest_fix(db,order,prefs):
-    return db.execute("""SELECT latitude,longitude,at FROM position_reports
-        WHERE order_id=? AND device=? AND id>? AND at>=? ORDER BY id DESC LIMIT 1""",
-        (order['id'],order['device'],prefs.get('after_report',0),prefs.get('anchor') or order['changed'])).fetchone()
+def _trip_rows(db, ids):
+    """One indexed tail lookup per visible order, in bounded SQL batches.
+
+    Reassignment and loading can occur within the same second. Both the leg's
+    report watermark and its time anchor must match, even on an A -> B -> A trip.
+    """
+    for first in range(0, len(ids), 500):
+        batch = ids[first:first + 500]
+        marks = ','.join('?' for _ in batch)
+        rows = db.execute(f"""
+            SELECT o.id,o.product,o.store,o.station,o.device,o.stage,o.changed,
+                   p.latitude,p.longitude,p.at
+            FROM orders o LEFT JOIN order_routes r ON r.order_id=o.id
+            LEFT JOIN position_reports p ON p.id=(
+                SELECT point.id FROM position_reports point
+                WHERE point.order_id=o.id AND point.device=o.device
+                  AND point.id>coalesce(r.after_report,0)
+                  AND point.at>=coalesce(nullif(r.anchor,0),o.changed)
+                ORDER BY point.id DESC LIMIT 1
+            )
+            WHERE o.id IN ({marks})""", batch)
+        for order in rows:
+            fix = None if order['at'] is None else {k:order[k] for k in ('latitude','longitude','at')}
+            yield order, fix
+
+
+def latest_fix(db, oid):
+    """The route preview and the workspace must use the same leg."""
+    _, fix = next(_trip_rows(db, [oid]))
+    return fix
 
 
 def attach_forecasts(db,orders,role,stamp,planner=None):
@@ -253,12 +279,12 @@ def attach_forecasts(db,orders,role,stamp,planner=None):
             if pref:
                 item['plan']={key:pref[key] for key in ('goal','closed')}
     # Work only on visible active orders. No routes, device reports or power data in customer views.
-    for oid,item in active.items():
-        order=item if 'product' in item and 'device' in item else db.execute('SELECT * FROM orders WHERE id=?',(oid,)).fetchone()
+    for order,fix in _trip_rows(db,list(active)):
+        oid=order['id']
+        item=active[oid]
         prefs=planner.settings.get(oid,{})
         device=planner.fleet[order['device']]
         loaded=order['stage']=='transit'
-        fix=latest_fix(db,order,prefs)
         origin=fix if loaded else None
         flight=planner.planned(order,origin)
         observed=fix['at'] if fix else (prefs.get('anchor') or order['changed'])

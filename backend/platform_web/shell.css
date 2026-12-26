@@ -1,0 +1,188 @@
+@import url('./frame.css');
+
+/* The map is a dark working surface in every workspace. All surrounding
+   controls, panels, status marks and headings share the same light tokens. */
+html[data-platform] :is(.title-row,.topbar,.delivery-context,.benchmark-heading,.wb-toolbar,.china-entry-heading) h1 {
+  font:700 var(--mz-h1)/1.32 var(--mz-font); letter-spacing:0; color:var(--mz-ink)
+}
+html[data-platform] :is(.title-row,.topbar) { min-height:35px; margin-bottom:var(--mz-gap) }
+html[data-platform] :is(.title-row,.topbar) .sync { font-size:13px; gap:14px }
+html[data-platform] :is(#sync,#sync-state) { color:var(--mz-muted); font-size:13px }
+html[data-platform] :is(#sync:not(.offline),#sync-state[data-state=ok])::before { background:#13a285; box-shadow:0 0 0 4px #13a28516 }
+html[data-platform] :is(#sync-button,#refresh) {
+  display:inline-flex; align-items:center; justify-content:center; gap:7px; font-weight:500; font-size:13px;
+  padding:6px 11px; min-height:33px; background:white; color:var(--mz-ink);
+  border:1px solid #cddce4; border-radius:var(--mz-control)
+}
+html[data-platform] :is(#sync-button,#refresh) svg { width:15px; height:15px }
+html[data-platform] :is(#sync-button,#refresh):hover:not(:disabled) { border-color:var(--mz-accent); color:var(--mz-hover); background:var(--mz-tint) }
+html[data-platform] :is(#main,body>main) { max-width:1780px; padding:var(--mz-gap) var(--mz-pad) 32px; margin-inline:auto; min-width:0 }
+html[data-platform] :is(.metrics,.panel,.viewer,.history,.planner) { box-shadow:var(--mz-elevation); border-radius:var(--mz-round) }
+html[data-platform] .metrics { margin-bottom:var(--mz-gap) }
+html[data-platform] :is(.metrics a,.metrics .metric) { padding-inline:clamp(10px,1.45vw,26px); column-gap:clamp(8px,1vw,15px) }
+html[data-platform] :is(.metrics a,.metrics .metric) :is(svg,.desk-symbol) {
+  background:var(--mz-cool); color:var(--mz-blue); width:39px; height:39px; padding:9px; border-radius:11px
+}
+html[data-platform] :is(.metrics a,.metrics .metric):is(:nth-child(2),:nth-child(3)) svg { background:var(--mz-tint); color:var(--mz-accent) }
+html[data-platform] .metrics a:nth-child(4) svg { background:#eeeffb; color:#525ea1 }
+html[data-platform] :is(.metrics a,.metrics .metric):last-child svg { background:var(--mz-warm); color:var(--mz-warn) }
+html[data-platform] :is(.metric-label,.metrics a span) { color:var(--mz-muted); font-size:13px; font-weight:500 }
+html[data-platform] :is(.metric-value,.metrics a strong) { color:var(--mz-ink); font:650 26px/1.05 var(--mz-font); letter-spacing:-.03em }
+html[data-platform] .metrics :is(.needs-attention .metric-value,.attention strong) { color:var(--mz-warn) }
+@media (min-width:811px) {
+  html[data-platform=dispatch] .metrics .metric {
+    display:grid; grid-template-columns:auto max-content minmax(0,1fr); grid-template-rows:auto auto;
+    align-content:center; align-items:center; gap:3px 8px; text-align:left
+  }
+  html[data-platform=dispatch] .metric .desk-symbol { grid-area:1/1/3/2; margin-right:clamp(1px,.5vw,8px) }
+  html[data-platform=dispatch] .metric .metric-label { grid-area:1/2/2/4 }
+  html[data-platform=dispatch] .metric .metric-value { grid-area:2/2/3/3 }
+  html[data-platform=dispatch] .metric .summary-note {
+    grid-area:2/3/3/4; align-self:end; line-height:1.35; color:var(--mz-muted); font-size:12px; padding-bottom:2px;
+    overflow-wrap:anywhere; white-space:normal
+  }
+}
+html[data-platform] :is(#save,.primary,#policy-strip #advisor-open) { background:var(--mz-accent); border-color:var(--mz-accent); color:#fff; border-radius:var(--mz-control) }
+html[data-platform] :is(#save,.primary,#policy-strip #advisor-open):hover:not(:disabled) { color:white; background:var(--mz-hover); border-color:var(--mz-hover) }
+html[data-platform=hub] .workbench { gap:var(--mz-gap) }
+html[data-platform=hub] .history { margin-top:var(--mz-gap) }
+html[data-platform=hub] .params input:focus-visible { outline:none }
+html[data-platform=hub] .record-actions a { color:var(--mz-accent) }
+html[data-platform=hub] #source { color:#aac6d2 }
+html[data-platform=hub] .map-key { color:#cee4eb }
+html[data-platform=hub] .record { min-width:0 }
+html[data-platform=hub] .record select { max-width:min(184px,100%) }
+html[data-platform=dispatch] .rail { display:none }
+html[data-platform=dispatch] .skip-link { z-index:105 }
+html[data-platform=dispatch] .topbar { gap:12px }
+html[data-platform=dispatch] .desk-title { display:flex; align-items:baseline; gap:11px; flex-wrap:wrap }
+html[data-platform=dispatch] .desk-title .date { font-size:12px; color:var(--mz-muted); order:2 }
+html[data-platform=dispatch] #policy-strip { gap:9px; color:var(--mz-muted); font-size:13px; margin-block:0 14px }
+html[data-platform=dispatch] #policy-strip button { min-height:33px; font-size:13px; border-radius:var(--mz-control) }
+html[data-platform=dispatch] #policy-strip button:not(#advisor-open) { border-color:var(--mz-line); color:var(--mz-ink) }
+html[data-platform=dispatch] #policy-strip button:hover:not(#advisor-open) { background:var(--mz-tint); color:var(--mz-hover); border-color:var(--mz-picked) }
+html[data-platform=dispatch] .panel-head h2 { font-size:16px; font-weight:650; letter-spacing:0 }
+html[data-platform=dispatch] dialog[aria-labelledby=dialog-title] {
+  background:white; border:1px solid var(--mz-line); border-radius:14px; box-shadow:0 22px 74px #00132838;
+  color:var(--mz-ink); scrollbar-color:#bbccd6 transparent; overscroll-behavior:contain
+}
+html[data-platform=dispatch] dialog[aria-labelledby=dialog-title]::backdrop { background:#071f325c; backdrop-filter:blur(3px) }
+html[data-platform=dispatch] #dialog-title { color:var(--mz-ink); font:650 18px/1.5 var(--mz-font); padding-right:36px }
+html[data-platform=dispatch] #edit .mz-dismiss {
+  position:absolute; inset:18px 20px auto auto; display:grid; place-items:center; z-index:1;
+  color:var(--mz-muted); background:var(--mz-soft); width:32px; height:32px; min-height:32px; padding:6px;
+  border:0; box-shadow:none; border-radius:var(--mz-control); cursor:pointer
+}
+html[data-platform=dispatch] #edit .mz-dismiss:hover { background:var(--mz-tint); color:var(--mz-hover) }
+html[data-platform=dispatch] #edit .mz-dismiss svg { width:17px; height:17px; stroke:currentColor; stroke-width:2; stroke-linecap:round }
+html[data-platform=dispatch] #edit :is(#cancel,#confirm) { min-height:35px; border-radius:var(--mz-control); padding:7px 16px; font-size:14px }
+html[data-platform=dispatch] #edit #confirm { background:var(--mz-accent); border-color:var(--mz-accent); color:white }
+html[data-platform=dispatch] #edit #confirm:hover:enabled { background:var(--mz-hover) }
+html[data-platform=dispatch] .watch-column .panel-head h2 span { border-radius:5px }
+html[data-platform=dispatch] .overview-grid { gap:var(--mz-gap) }
+html[data-platform=dispatch] #delivery-map:not(.wide) { top:calc(var(--mozi-bar) + var(--mz-gap)); min-height:0 }
+html[data-platform=dispatch] .network, html[data-platform=hub] .viewer { background:#102a39; border:1px solid #1d4052; color:#d5e2ea }
+html[data-platform=dispatch] .network .panel-head,
+html[data-platform=hub] .view-top { background:#122f40; border-color:#284859; color:white }
+html[data-platform=dispatch] .network .panel-head .segmented { background:#0b2130; border-color:#345267 }
+html[data-platform=dispatch] #map-mode button[aria-pressed=true] { background:#9debd8; color:#0c3838 }
+html[data-platform=dispatch] :is(.air-key,.air-toolbar,#air-scrub,#air-message,#air-details) { border-color:#284757 }
+html[data-platform=dispatch] :is(.filters,.compact-label,dialog) :is(input:not([type=range]):not([type=checkbox]):not([type=radio]),select,textarea) {
+  min-height:35px; padding-block:6px; color:var(--mz-ink); background:white;
+  border-radius:var(--mz-control); border:1px solid #cbd9e1; font-size:13px
+}
+html[data-platform=dispatch] :is(.filters,.compact-label) label { color:var(--mz-muted); font-size:12px; font-weight:500 }
+html[data-platform=dispatch] :is(.table-wrap,.fleet-panel) th { background:var(--mz-soft); font-weight:600; color:var(--mz-muted); border-color:var(--mz-line) }
+html[data-platform=dispatch] :is(td,.inbox-row,.incident-brief,.panel-head,.watch-row) { border-color:var(--mz-rule) }
+html[data-platform=dispatch] :is(tbody tr,.incident-brief,.inbox-row):hover { background:#f4faf9 }
+html[data-platform=dispatch] .tag { font-size:12px; color:var(--mz-muted); background:#edf2f5; border-radius:5px }
+html[data-platform=dispatch] .tag.good { color:var(--mz-hover); background:var(--mz-tint) }
+html[data-platform=dispatch] .tag.warn { color:var(--mz-warn); background:var(--mz-warm) }
+html[data-platform=dispatch] .tag.moving { color:var(--mz-blue); background:var(--mz-cool) }
+html[data-platform=dispatch] .tag.danger { color:var(--mz-danger); background:var(--mz-rose) }
+html[data-platform=dispatch] #feedback:not(:empty) { border-radius:9px; background:var(--mz-navy); color:white; z-index:102 }
+html[data-platform=dispatch] .platform-review { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 16px; font-size:13px; color:#23495b; background:var(--mz-cool); border-block:1px solid #cadfe8 }
+.platform-review div { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 16px }
+.platform-review small { color:var(--mz-muted); font-size:12px }
+.platform-review small.changed { color:var(--mz-warn) }
+.platform-review a { font-weight:600; color:var(--mz-hover); white-space:nowrap; text-decoration:none }
+.platform-review a:hover { text-decoration:underline }
+.platform-flight-link { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; border-top:1px solid var(--mz-line); padding-top:10px; color:var(--mz-muted); font-size:13px }
+.platform-flight-link button { padding:7px 12px; background:var(--mz-tint); border-color:var(--mz-picked); color:var(--mz-hover); font-weight:600 }
+@media (min-width:951px) {
+  html[data-platform=hub] .workbench { grid-template-columns:minmax(0,1fr) clamp(367px,30vw,460px) }
+  .workbench .viewer { min-height:clamp(498px,61dvh,800px) }
+  html[data-platform=hub] .metrics { padding-block:13px }
+}
+@media(max-width:1150px), (max-width:1340px) and (min-width:1260px) {
+  html[data-platform] :is(.metrics a,.metrics .metric) { padding-inline:10px; column-gap:8px }
+  html[data-platform] :is(.metrics a,.metrics .metric) :is(svg,.desk-symbol) { width:32px; height:32px; padding:7px; border-radius:9px }
+}
+@media(max-height:830px) and (min-width:951px) {
+  html[data-platform] :is(#main,body>main) { padding-top:13px }
+  html[data-platform] :is(.title-row,.topbar,.metrics) { margin-bottom:12px }
+  html[data-platform=hub] .metrics { padding-block:10px }
+  html[data-platform] :is(.metric-value,.metrics a strong) { font-size:23px }
+  html[data-platform=dispatch] .metric { min-height:65px; padding-block:11px }
+  html[data-platform=dispatch] #policy-strip { margin-bottom:10px }
+}
+@media(max-width:1030px) {
+  html[data-platform] .metrics a svg { display:none }
+  html[data-platform=dispatch] #policy-strip { flex-wrap:wrap }
+}
+@media(max-width:760px) {
+  html[data-platform] :is(.title-row,.topbar) .sync { gap:8px }
+  html[data-platform] :is(#main,body>main) { padding-top:12px }
+  html[data-platform] :is(#sync,#sync-state) { font-size:11px }
+  html[data-platform] .topbar .date { display:none }
+  html[data-platform] :is(.metrics a,.metrics .metric) { padding-inline:4px }
+  html[data-platform] :is(.metric-label,.metrics a span) { font-size:12px }
+  html[data-platform] :is(.metric-value,.metrics a strong) { font-size:21px }
+  html[data-platform] :is(.title-row,.topbar) h1 { font-size:19px }
+}
+@media(max-width:520px) {
+  html[data-platform=hub] .metrics a span { font-size:11px }
+  html[data-platform=hub] #sync-button { padding:5px 8px }
+  html[data-platform=dispatch] .topbar { flex-wrap:wrap; gap:5px }
+  html[data-platform=dispatch] .platform-review { align-items:flex-start }
+}
+/* The same map controls stay in the header in every view, including the network. */
+html[data-platform] :is(#expand,#air-wide).mz-map-expand {
+  align-items:center; justify-content:center; display:flex; padding:5px; width:32px; height:32px;
+  min-height:32px; flex:none; color:#d5e2ea; background:transparent; border:0; border-radius:var(--mz-control)
+}
+html[data-platform] :is(#expand,#air-wide).mz-map-expand:hover { background:#23475b; color:white }
+html[data-platform] :is(#expand,#air-wide)[aria-pressed=true] svg:first-child,
+html[data-platform] :is(#expand,#air-wide)[aria-pressed=false] svg:last-child { display:none }
+html[data-platform] :is(#expand,#air-wide) svg { width:18px; height:18px; color:inherit; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round }
+html[data-platform=dispatch] #delivery-map .panel-head { display:flex; flex-wrap:wrap; gap:8px; align-items:center; padding:8px 14px; min-height:52px }
+html[data-platform=dispatch] #delivery-map .panel-head>div:first-child {
+  display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-right:auto; flex:1 1 auto
+}
+html[data-platform=dispatch] #network-title { color:white; white-space:nowrap }
+html[data-platform=dispatch] #delivery-map .panel-head>div:first-child>.mz-icon { width:18px; height:18px; color:var(--mz-sea); stroke:currentColor; fill:none; stroke-width:2; stroke-linecap:round; stroke-linejoin:round }
+html[data-platform=dispatch] #map-mode { padding:3px; gap:4px; border-radius:8px; border:1px solid #345267; min-width:0 }
+html[data-platform=dispatch] #map-mode button { transition:none; padding:5px 10px; min-height:26px; font-size:13px; line-height:1.2; border-radius:5px }
+html[data-platform=dispatch] #map-mode button:not([aria-pressed=true]) { color:#c6dbe4 }
+html[data-platform=dispatch] #map-mode button:not([aria-pressed=true]):hover { background:#224558; color:white }
+html[data-platform=dispatch] #delivery-map.wide {
+  display:flex; flex-direction:column; position:fixed; inset:0; z-index:1100; border:none; border-radius:0;
+  overflow:auto; overscroll-behavior:contain; min-height:0; max-height:100dvh; width:100%; height:100dvh
+}
+html[data-platform] body:has(#delivery-map.wide,.mz-expanded) { overflow:hidden }
+html[data-platform=dispatch] #delivery-map.wide .panel-head { flex:none; position:sticky; top:0; z-index:16 }
+html[data-platform=dispatch] #delivery-map.wide :is(#geography,#schematic):not([hidden]) { flex:1; display:flex; flex-direction:column }
+html[data-platform=dispatch] #delivery-map.wide :is(.atlas,.chart-viewport) { flex:1 }
+html[data-platform=dispatch] #delivery-map.wide #air-host { min-height:min(48svh,420px) }
+html[data-platform=hub] body.wide .viewer { border-radius:0 }
+@media (max-width:1380px) {
+  html[data-platform=dispatch] #delivery-map:not(.wide) #geo-counts { flex-basis:100%; margin:0 }
+  html[data-platform=dispatch] #delivery-map:not(.wide) .panel-head>div:first-child { flex:1 1 110px; row-gap:2px }
+}
+@media (max-width:600px) {
+  html[data-platform=dispatch] #delivery-map .panel-head { gap:7px; padding-inline:12px }
+  html[data-platform=dispatch] #delivery-map #map-mode { width:100%; order:2 }
+  html[data-platform=dispatch] #delivery-map #map-mode button { flex:1; padding:6px }
+  html[data-platform=dispatch] #delivery-map .panel-head>div:first-child { flex:1 1 110px; row-gap:3px }
+  html[data-platform=dispatch] #geo-counts { flex-basis:100%; margin:0 }
+}

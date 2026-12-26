@@ -1,6 +1,6 @@
 # MOZI 三端配送联调
 
-客户小程序、商家与第三方协作页、调度页共用独立的 FastAPI 服务和 SQLite 数据库。以下命令从源码根目录运行。现有 SkyMind 启动脚本及 Compose 用于仿真，履约服务单独启动。
+客户小程序、商家与第三方协作页、调度页共用 FastAPI 服务和 SQLite 数据库。以下命令从源码根目录运行。主仓库推荐使用[统一平台](mozi-platform.md)，它在 18081 提供履约接口和 SkyMind 联动。下文的独立启动命令供仅使用履约功能或独立源码包时选择。两个入口共用默认端口，只需启动一个。
 
 ## 第一次运行
 
@@ -257,6 +257,16 @@ $py='backend\.venv\Scripts\python.exe'
 
 ## 调度地图与今日履约
 
+### 查看配送站与无人机
+
+打开「运行总览 → 三维航线」。站点使用海棠站模型，站名来自地图配置。站名旁的「充 0/1」表示已用 0 个充电位、共 1 个。点击站体可筛选相关订单。地图按设备上报位置显示 D-01 机型，编号沿用任务中的设备编号。没有坐标的设备不会出现在站顶。
+
+点击「航线演示 → 跟随设备」，按「播放」或将进度条拖到末尾，查看无人机在 H1 降落。这个对接动作只用于演示。实时视图和轨迹回放沿用上报点，设备掉线不会自动触发降落。模型为了便于辨认按屏幕比例放大，图上尺寸不代表实际占地面积。
+
+左下角「三维模型」可切换为简图。浏览器不支持 WebGL 2 或加载失败时，地图自动使用简图，仍可选择任务、跟随和回放。恢复后点「重试模型」。GLB 与 Three.js 随试用包提供，不依赖外部模型服务。
+
+### 地图操作与统计
+
 1. 调度员和运维观察员从「运行总览」进入「三维航线」。在没有执行中订单时也可以点「航线演示」，拖动进度条或播放深圳的两条模拟路线。演示里的设备、时间、轨迹和高度均为示例，独立于实际订单，点「返回实时」可退出。点位和地理底图沿用下方的配置，关闭在线底图后仍可在坐标网格上使用三维视图。
 2. 蓝色虚线为剩余计划，起降和巡航高度仅供示意，不参与 ETA、能耗或调度决策。绿色实线连接有离地高度的上报点，地面虚线为投影，橙色轨迹表示位置已过期或同步中断。点图例可分别开关计划、轨迹和高度辅助线。左下角的高度倍数只影响显示，点按可切回等比。地图使用平面地表，不含地形、建筑物或净空校验，不能用作飞行指令。
 3. 「全局」显示全部任务。点航线、设备图标或设备名称进入「单机」，仅显示该趟路线和相关门店、站点。「跟随设备」会为已知的前方路线留出空间，抵近终点时自动放大，最多为初始视图的 3 倍。没有衔接当前位置的计划时，镜头以设备为中心。手动缩放后本次跟随沿用所选比例，平移会退出跟随。「全图」或在地图上按 Home 恢复全局。点击「发」「收」可查关联订单，也可切换到「地理底图」或无坐标的「关系图」。
@@ -304,9 +314,9 @@ $env:MOZI_DISPATCH_MAP = Join-Path $HOME 'mozi-map.local.json'
 ## 回归和打包
 
 ```powershell
-backend\.venv\Scripts\python.exe -m unittest backend.tests.test_fulfillment -v
-node --test backend/tests/fulfillment-web.test.mjs
-npm test --prefix wechat-client
+backend\.venv\Scripts\python.exe -m unittest discover -s backend/tests -p "test_fulfillment*.py" -v
+node --test backend/tests/*.test.mjs
+npm.cmd test --prefix wechat-client
 backend\.venv\Scripts\python.exe scripts/check-fulfillment.py
 backend\.venv\Scripts\python.exe scripts/package-fulfillment.py
 ```

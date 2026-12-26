@@ -74,20 +74,22 @@ def active_tracks(db):
     return tracks
 
 
-def dispatch_overview(db, actor):
+def dispatch_overview(db, actor, stamp):
     # Detail rows only for the three queue previews and devices currently on a trip.
     routes=[dict(r) for r in db.execute("""SELECT store,station,count(*) AS waiting FROM orders
         WHERE stage='queued' GROUP BY store,station ORDER BY store,station""")]
     queued=sum(r['waiting'] for r in routes)
     waiting=db.execute("SELECT count(*) FROM orders WHERE stage IN ('pending','preparing')").fetchone()[0]
     rows=db.execute(f"""{ORDER_SELECT} WHERE o.stage='queued'
-                        ORDER BY {queue_order(now())} LIMIT ?""",(PREVIEW_SIZE,)).fetchall()
+                        ORDER BY {queue_order(stamp)} LIMIT ?""",(PREVIEW_SIZE,)).fetchall()
     rows.extend(db.execute(f"{ORDER_SELECT} WHERE {PHASES['active']} ORDER BY o.id"))
-    return dict(orders=project_orders(db,actor,rows), tracks=active_tracks(db), routes=routes, backlog=queued+waiting,
+    return dict(orders=project_orders(db,actor,rows,stamp), tracks=active_tracks(db), routes=routes, backlog=queued+waiting,
                 queued_count=queued, page=1, page_size=PAGE_SIZE)
 
 
-def order_view(db, actor, portal, screen, phase, page, q, oid, store, station, planner=None):
+def order_view(db, actor, criteria, stamp, planner=None):
+    portal,screen,phase = criteria.portal,criteria.screen,criteria.phase
+    page,q = criteria.page,criteria.q
     where, args = scope(actor)
     counts = {}
     if portal == 'partner':
@@ -114,7 +116,7 @@ def order_view(db, actor, portal, screen, phase, page, q, oid, store, station, p
             phase = 'current'
         where += ' AND ' + PHASES[phase]
     if portal == 'dispatch' and screen == 'tasks':
-        for column,value in [('o.id',oid),('o.store',store),('o.station',station)]:
+        for column,value in [('o.id',criteria.oid),('o.store',criteria.store),('o.station',criteria.station)]:
             if value:
                 where += f' AND {column}=?'
                 args.append(value)
@@ -123,7 +125,7 @@ def order_view(db, actor, portal, screen, phase, page, q, oid, store, station, p
             where += ' AND (' + ' OR '.join(f'instr(lower({c}),lower(?))' for c in fields) + ')'
             args.extend([q]*len(fields))
     if portal=='dispatch' and phase=='queued':
-        sort=queue_order(now())
+        sort=queue_order(stamp)
     elif portal == 'customer' or phase == 'finished':
         sort='o.changed DESC,o.rowid DESC'
     else:
@@ -137,7 +139,7 @@ def order_view(db, actor, portal, screen, phase, page, q, oid, store, station, p
         query += ' LIMIT ? OFFSET ?'
         args.extend([PAGE_SIZE,offset])
     rows = db.execute(query,args).fetchall()
-    return dict(orders=project_orders(db,actor,rows,planner),total=total if paged else len(rows),
+    return dict(orders=project_orders(db,actor,rows,stamp,planner),total=total if paged else len(rows),
                 page=page if paged else 1,page_size=PAGE_SIZE,archive_count=archive,stage_counts=counts,**extra)
 
 
@@ -158,7 +160,7 @@ ADVICE={
     'complaint':'核实履约记录，答复顾客时请隐去调度内部信息。'}
 
 
-def urgency_sql():
+def urgency_sql(stamp):
     # Determine urgency before LIMIT so a recent idle-device alert cannot hide a live trip.
     return f"""CASE
         WHEN closed IS NOT NULL OR status='等待分配' THEN 3
@@ -167,12 +169,12 @@ def urgency_sql():
         WHEN kind IN ('equipment','reserve','eta_delay','handover','refund','complaint')
             OR (kind='offline' AND order_id IS NOT NULL)
             OR (kind='queue_time' AND EXISTS (SELECT 1 FROM orders o WHERE o.id=incidents.order_id
-                AND o.changed<={now()-QUEUE_LIMIT})) THEN 1
+                AND o.changed<={stamp-QUEUE_LIMIT})) THEN 1
         ELSE 2 END"""
 
 
-def incident_select():
-    return 'SELECT *, '+urgency_sql()+' AS urgency '
+def incident_select(stamp=None):
+    return 'SELECT *, '+urgency_sql(now() if stamp is None else stamp)+' AS urgency '
 
 
 def describe_issue(row):
@@ -192,11 +194,13 @@ def describe_issue(row):
     return issue
 
 
-def incident_view(db, screen, status, page, q, compact=False,level=''):
+def incident_view(db, criteria, stamp):
+    screen,status,page = criteria.screen,criteria.status,criteria.page
+    q,compact,level = criteria.q,criteria.compact,criteria.level
     if screen=='coordination' or (compact and screen=='overview'):
         opened,pending=db.execute("""SELECT count(*),count(*) FILTER (WHERE status='待处理')
                                      FROM incidents WHERE closed IS NULL""").fetchone()
-        rows=db.execute(incident_select()+'FROM incidents WHERE closed IS NULL ORDER BY urgency,id DESC LIMIT ?',(PREVIEW_SIZE,))
+        rows=db.execute(incident_select(stamp)+'FROM incidents WHERE closed IS NULL ORDER BY urgency,id DESC LIMIT ?',(PREVIEW_SIZE,))
         return dict(incidents=[describe_issue(r) for r in rows],open_count=opened,unhandled_count=pending)
     opened = db.execute('SELECT count(*) FROM incidents WHERE closed IS NULL').fetchone()[0]
     where, args = 'closed IS NULL', []
@@ -213,7 +217,7 @@ def incident_view(db, screen, status, page, q, compact=False,level=''):
             where += ' AND status=?'
             args.append(status)
         if level and status!='closed':
-            where+=' AND closed IS NULL AND ('+urgency_sql()+')=?'
+            where+=' AND closed IS NULL AND ('+urgency_sql(stamp)+')=?'
             args.append(SEVERITY.index(level))
         if q:
             fields = ('order_id','device','owner')
@@ -229,7 +233,7 @@ def incident_view(db, screen, status, page, q, compact=False,level=''):
                     args.append(kind)
             where += ' AND ('+' OR '.join(predicates)+')'
     sql = f'FROM incidents WHERE {where}'
-    query = incident_select()+sql+' ORDER BY closed IS NULL DESC,urgency,id DESC'
+    query = incident_select(stamp)+sql+' ORDER BY closed IS NULL DESC,urgency,id DESC'
     total = opened
     if screen == 'incidents':
         total = db.execute('SELECT count(*) '+sql,args).fetchone()[0]

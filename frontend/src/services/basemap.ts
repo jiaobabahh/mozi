@@ -1,6 +1,7 @@
 import * as Cesium from 'cesium'
+import { onPlatform } from './platformTransport.ts'
 import { installChinaCamera } from './mapWorkspace.ts'
-const TIANDITU_SUBDOMAINS = ['0', '1', '2', '3', '4', '5', '6', '7']
+import { tiandituLayers } from './tileSources.ts'
 // 同一次页面访问中，不在不同地图间重复请求已经失败的 Key。
 const unavailableTiandituTokens = new Set<string>()
 /**
@@ -17,25 +18,12 @@ const unavailableTiandituTokens = new Set<string>()
  */
 export function createBasemapProviders(tiandituToken?: string) {
   if (tiandituToken) {
-    const tileMatrixSetId = 'w'
-    const buildUrl = (layer: 'vec' | 'cva') =>
-      `https://t{s}.tianditu.gov.cn/${layer}_w/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0` +
-      `&LAYER=${layer}&STYLE=default&TILEMATRIXSET=${tileMatrixSetId}&FORMAT=tiles` +
-      `&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}&tk=${tiandituToken}`
-
-    return [
+    return tiandituLayers(tiandituToken).map(({ credit, ...layer }) =>
       new Cesium.UrlTemplateImageryProvider({
-        url: buildUrl('vec'),
-        subdomains: TIANDITU_SUBDOMAINS,
-        maximumLevel: 18,
-        credit: new Cesium.Credit('天地图 © 国家地理信息公共服务平台', true),
+        ...layer,
+        credit: credit ? new Cesium.Credit(credit, true) : undefined,
       }),
-      new Cesium.UrlTemplateImageryProvider({
-        url: buildUrl('cva'),
-        subdomains: TIANDITU_SUBDOMAINS,
-        maximumLevel: 18,
-      }),
-    ]
+    )
   }
 
   return [
@@ -49,7 +37,7 @@ export function createBasemapProviders(tiandituToken?: string) {
 }
 
 /** 在线瓦片不可用时仍保留本地地图，避免出现没有地表信息的空白地球。 */
-function installBasemap(viewer: Cesium.Viewer, tiandituToken?: string) {
+function installBasemap(viewer: Cesium.Viewer, tiandituToken?: string, statusHost?: HTMLElement | null) {
   const collection = viewer.imageryLayers
   const offline = collection.addImageryProvider(new Cesium.UrlTemplateImageryProvider({
     url: `${Cesium.buildModuleUrl('Assets/Textures/NaturalEarthII')}/{z}/{x}/{reverseY}.jpg`,
@@ -62,7 +50,8 @@ function installBasemap(viewer: Cesium.Viewer, tiandituToken?: string) {
   status.className = 'map-basemap-status'
   status.setAttribute('role', 'status')
   status.hidden = true
-  viewer.container.appendChild(status)
+  const host = statusHost ?? viewer.container
+  host.appendChild(status)
 
   let mode: 'tianditu' | 'openstreetmap' | 'offline' = tiandituToken && !unavailableTiandituTokens.has(tiandituToken)
     ? 'tianditu' : 'openstreetmap'
@@ -73,6 +62,7 @@ function installBasemap(viewer: Cesium.Viewer, tiandituToken?: string) {
   let disposed = false
   let loading = true
   let offlineFailed = false
+  let localGrid: Cesium.ImageryLayer | undefined
   let loadTimer: ReturnType<typeof setTimeout> | undefined
 
   const style = (layer: Cesium.ImageryLayer) => {
@@ -114,6 +104,18 @@ function installBasemap(viewer: Cesium.Viewer, tiandituToken?: string) {
         try { addOnline() } catch { switchMap() }
       } else {
         mode = 'offline'
+        // Natural Earth has no street detail. Use a globe-anchored reference
+        // grid at city zooms only, keeping the national view and credits intact.
+        if (onPlatform()) {
+          const grid = new Cesium.GridImageryProvider({
+            cells: 4,
+            color: Cesium.Color.fromCssColorString('#83bdce31'),
+            glowColor: Cesium.Color.TRANSPARENT,
+            backgroundColor: Cesium.Color.fromCssColorString('#07283de3'),
+          })
+          localGrid = new Cesium.ImageryLayer(grid, { minimumTerrainLevel: 8 })
+          collection.add(localGrid)
+        }
       }
       loading = false
       showStatus()
@@ -162,6 +164,7 @@ function installBasemap(viewer: Cesium.Viewer, tiandituToken?: string) {
     status.remove()
     if (!viewer.isDestroyed()) {
       clearOnline()
+      if (localGrid) collection.remove(localGrid, true)
       collection.remove(offline, true)
       viewer.container.removeAttribute('data-basemap')
     }
@@ -169,9 +172,9 @@ function installBasemap(viewer: Cesium.Viewer, tiandituToken?: string) {
 }
 
 /** 统一业务地图的底图显示和鼠标操作手感。 */
-export function configureMap(viewer: Cesium.Viewer, tiandituToken?: string) {
+export function configureMap(viewer: Cesium.Viewer, tiandituToken?: string, statusHost?: HTMLElement | null) {
   viewer.useBrowserRecommendedResolution = false
-  const removeBasemap = installBasemap(viewer, tiandituToken)
+  const removeBasemap = installBasemap(viewer, tiandituToken, statusHost)
   const removeCamera = installChinaCamera(viewer)
 
   // 日照不再改变底图明暗，页面切换和仿真时间推进时保持一致。
@@ -186,4 +189,3 @@ export function configureMap(viewer: Cesium.Viewer, tiandituToken?: string) {
   controller.inertiaZoom = 0.5
   return () => { removeCamera(); removeBasemap() }
 }
-

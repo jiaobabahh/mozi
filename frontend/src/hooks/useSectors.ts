@@ -1,3 +1,4 @@
+import { simulationFetch } from '../services/platformTransport.ts'
 import { useEffect, useState } from 'react'
 import type { Sector } from '../types'
 
@@ -60,7 +61,7 @@ export function useSectors() {
     const loadSectors = async () => {
       controller = new AbortController()
       try {
-        const response = await fetch('/api/sectors', { signal: controller.signal })
+        const response = await simulationFetch('/api/sectors', { signal: controller.signal })
         if (!response.ok) {
           throw new Error(`服务器返回 ${response.status}`)
         }

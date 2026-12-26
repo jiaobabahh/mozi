@@ -8,7 +8,16 @@ const cesiumPlugin = cesium as unknown as typeof import('vite-plugin-cesium').de
 
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [react(), cesiumPlugin({
+  plugins: [react(), {
+    name: 'mozi-dispatch-map-source',
+    apply: (_config, env) => env.command === 'build' && _config.build?.assetsDir === 'sky-assets',
+    buildStart() {
+      this.emitFile({
+        type: 'chunk', fileName: 'sky-assets/dispatch-map.js', preserveSignature: 'strict',
+        id: fileURLToPath(new URL('./src/services/platformTiles.ts', import.meta.url)),
+      })
+    },
+  }, cesiumPlugin({
     // The verification server starts from the repository root. The plugin's
     // defaults are relative to process.cwd(), not Vite's frontend root.
     cesiumBuildRootPath: fileURLToPath(new URL('./node_modules/cesium/Build', import.meta.url)),

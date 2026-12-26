@@ -8,9 +8,10 @@ import uvicorn
 from fastapi import FastAPI, Header, Request
 from fastapi.responses import FileResponse
 
-from .app import WEB, Body, app as core, identify, issue_session, lifespan
+from .access import issue_session
+from .app import WEB, app as core, check_access, lifespan, require_http as require
+from .contracts import Body
 from .store import LOCAL_CUSTOMER, TRIAL_ACTORS, db_path, seed, transaction
-from .workflow import require
 
 
 app = FastAPI(lifespan=lambda _: lifespan(core), docs_url=None, redoc_url=None, openapi_url=None)
@@ -122,8 +123,7 @@ def developer_cli():
 
 @app.post('/api/local/open-miniprogram')
 def open_miniprogram(authorization: str=Header(default='')):
-    with transaction(write=False) as db:
-        identify(db,authorization,('customer',))
+    check_access(authorization,('customer',))
     cli, project = developer_cli(), project_path()
     require((project/'project.config.json').is_file() and (project/'build/miniprogram/app.js').is_file(),
             '请先构建小程序项目，再导入微信开发者工具',503)
@@ -141,7 +141,8 @@ def open_miniprogram(authorization: str=Header(default='')):
 app.mount('/',core)
 
 
-def main():
+def provision():
+    """Preserve existing accounts and create credentials for any new trial roles."""
     path = db_path().with_suffix('.accounts.local')
     previous = json.loads(path.read_text(encoding='utf-8')) if path.exists() else {}
     keys = seed()
@@ -150,6 +151,10 @@ def main():
         temporary = path.with_suffix('.tmp.local')
         temporary.write_text(json.dumps(previous,ensure_ascii=False,indent=2),encoding='utf-8')
         temporary.replace(path)
+
+
+def main():
+    provision()
     port=int(os.environ.get('MOZI_FULFILLMENT_PORT','18081'))
     print(f'本机调度台 http://127.0.0.1:{port}/',flush=True)
     uvicorn.run(app,host='127.0.0.1',port=port,proxy_headers=False)

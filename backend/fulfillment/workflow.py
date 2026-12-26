@@ -1,5 +1,4 @@
-from fastapi import HTTPException
-
+from .lifecycle import FRESH, PICKUP_TIMEOUT, actions, online
 from .store import log, now
 from .batch import QUEUE_WARN
 
@@ -18,17 +17,18 @@ ISSUES = {
 SUPPORT_KINDS = ('refund','complaint')
 ROLES = {'customer':'客户','merchant':'商家','carrier':'配送方','station':'取餐站',
          'dispatch':'调度','observer':'运维'}
-FRESH = 300
 MIN_BATTERY = 20  # Local dispatch demo policy, not a flight range estimate.
-PICKUP_TIMEOUT = 1800
 ACTIVE = ('assigned','transit','arrived')
+
+class Rejection(Exception):
+    """A failed business rule. The caller rolls back before reporting it."""
+    def __init__(self, message, status):
+        super().__init__(message)
+        self.status = status
 
 def require(condition, message, status=409):
     if not condition:
-        raise HTTPException(status,message)
-
-def online(row, stamp):
-    return bool(row['enabled'] and row['heartbeat'] and stamp-row['heartbeat'] <= FRESH)
+        raise Rejection(message,status)
 
 def manually_offline(row):
     # A new device has never reported. An explicit offline report records a heartbeat.
@@ -174,25 +174,6 @@ def find_order(db, actor, oid):
     require(row,'找不到该订单',404)
     return row
 
-def actions(actor, order):
-    stage = order['stage']
-    if actor['role']=='customer' and stage in ('reserved','pending'):
-        return ['cancel']
-    if stage=='ready' and actor['role']=='customer':
-        return ['undo_collect' if order['pickup_reported'] else 'collect']
-    if stage=='ready' and actor['role']=='dispatch' and now()-order['changed']>=PICKUP_TIMEOUT:
-        return ['resolve_pickup']
-    if actor['role']=='dispatch' and stage in ('queued','assigned'):
-        choices=['assign','priority','resume' if order['manual_hold'] else 'takeover']
-        if stage=='assigned' and not online(order,now()):
-            choices.append('record_load')
-        return choices
-    return {
-        ('merchant','pending'):['accept','reject'],('merchant','preparing'):['ready'],
-        ('carrier','assigned'):['load'],('carrier','transit'):['arrive'],
-        ('station','arrived'):['handover'],('station','ready'):['verify_pickup'],
-    }.get((actor['role'],stage),[])
-
 def companions(db):
     """A shared trip is the pair currently bound to one device before arrival."""
     pairs={}
@@ -202,7 +183,7 @@ def companions(db):
         pairs[row['parent']]=dict(id=row['id'],version=row['version'])
     return pairs
 
-def project_orders(db, actor, rows, planner=None):
+def project_orders(db, actor, rows, stamp, planner=None):
     by_order={}
     # Bound the number of SQLite parameters even on an exceptionally busy shift.
     for first in range(0,len(rows),500):
@@ -214,7 +195,7 @@ def project_orders(db, actor, rows, planner=None):
                 continue
             message='资源已恢复，等待分配' if issue['status']=='等待分配' else ISSUES[issue['kind']]
             by_order.setdefault(issue['order_id'],[]).append(message)
-    result=[project(actor,o,by_order.get(o['id'],[]),planner) for o in rows]
+    result=[project(actor,o,by_order.get(o['id'],[]),planner,stamp) for o in rows]
     if actor['role'] in ('dispatch','observer','carrier') and any(o['stage'] in ('assigned','transit') for o in rows):
         shared=companions(db)
         for item in result:
@@ -222,7 +203,7 @@ def project_orders(db, actor, rows, planner=None):
                 item['companion']=shared[item['id']]
     return result
 
-def project(actor, o, issues, planner):
+def project(actor, o, issues, planner, stamp):
     stage, role = o['stage'], actor['role']
     carrier = o['carrier'] or '配送方'
     owner, successor = {
@@ -237,7 +218,7 @@ def project(actor, o, issues, planner):
         hint = ('调度正在安排运力，请留意订单更新' if '无可用运力' in issues else
                 '工作人员正在跟进，进度会在这里更新') if role=='customer' else '、'.join(issues)
     result = {k:o[k] for k in ('id','stage','item','store','station','amount','scheduled','version','changed')}
-    result.update(label=STAGES[stage],hint=hint,reason=o['reason'],actions=actions(actor,o))
+    result.update(label=STAGES[stage],hint=hint,reason=o['reason'],actions=actions(actor,o,stamp))
     if role=='carrier' and stage=='assigned':
         problem=planner.load_issue(o)
         if problem:

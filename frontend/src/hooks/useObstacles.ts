@@ -1,3 +1,4 @@
+import { simulationFetch } from '../services/platformTransport.ts'
 import { useEffect, useState } from 'react'
 import type { Obstacle } from '../types'
 
@@ -55,7 +56,7 @@ export function useObstacles() {
     const loadObstacles = async () => {
       controller = new AbortController()
       try {
-        const response = await fetch('/api/obstacles', { signal: controller.signal })
+        const response = await simulationFetch('/api/obstacles', { signal: controller.signal })
         if (!response.ok) {
           throw new Error(`服务器返回 ${response.status}`)
         }

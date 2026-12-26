@@ -1,5 +1,6 @@
 import {button,el} from './workspace-ui.js?v=2';
 import {mappable,segments} from './map-data.js';
+import {attribution,createTileLoader,lowerDetail,tileSource,tileUrl} from './tile-source.js';
 
 const coord=p=>[p.latitude,p.longitude];
 
@@ -23,37 +24,65 @@ export function createAtlas(host,tiles){
   note.setAttribute('role','status');
   host.append(note);
   L.DomEvent.disableClickPropagation(note);
-  let timeout,layer,loaded=false,failures=0;
-  function warn(){
-    note.hidden=false;
-    note.replaceChildren(el('span',loaded?'部分底图缺失':'底图暂不可用，已保留坐标'),
-      button('重试底图',()=>{
-        note.textContent='正在加载底图…';
-        layer.redraw();
-      }));
+  const loader=createTileLoader(),layers=[],pending=new Set(),failed=new Set();
+  let destroyed=false,current,original;
+  const retry=button('重试底图',()=>install(original));
+  function feedback(){
+    if(destroyed||pending.size)return;
+    if(failed.size&&loader.disconnected){
+      const fallback=lowerDetail(current,map.getZoom());
+      if(fallback){install(fallback);return}
+    }
+    note.hidden=!failed.size&&!current.reduced;
+    if(!note.hidden)note.replaceChildren(el('span',!failed.size?'已使用简化底图':
+      host.querySelector('.leaflet-tile-loaded')?'部分底图缺失':'底图暂不可用，已保留坐标'),retry);
   }
-  if(tiles){
-    const source=tiles==='osm'?'https://tile.openstreetmap.org/{z}/{x}/{y}.png':tiles.url;
-    const label=el('span',tiles.credit);
-    const credit=tiles==='osm'
-      ? '© <a target="_blank" rel="noopener" href="https://www.openstreetmap.org/copyright">OpenStreetMap 贡献者</a>'
-      : label.innerHTML;
-    L.control.attribution({prefix:false}).addTo(map);
-    layer=L.tileLayer(source,{attribution:credit,maxZoom:19,keepBuffer:1,noWrap:true,updateWhenIdle:true});
-    layer.on('loading',()=>{
-      loaded=false;failures=0;
-      clearTimeout(timeout);
-      timeout=setTimeout(warn,9000);
-    });
-    layer.on('tileload',()=>{loaded=true;if(!failures)note.hidden=true});
-    layer.on('tileerror',()=>{failures++});
-    layer.on('load',()=>{
-      clearTimeout(timeout);
-      if(failures)warn();else note.hidden=true;
-    });
+  function install(source){
+    current=source;
+    loader.dispose();
+    loader.reset();
+    for(const layer of layers)layer.remove();
+    layers.length=0;
+    failed.clear();
+    pending.clear();
+    note.hidden=false;
     note.textContent='正在加载底图…';
-    layer.addTo(map);
-  }else note.textContent='坐标视图 · 在线底图已关闭';
+    for(const [index,config] of source.layers.entries()){
+      const layer=L.tileLayer(config.url,{
+        attribution:index===0?attribution(source).outerHTML:'',
+        maxZoom:19,maxNativeZoom:source.maxZoom,keepBuffer:1,noWrap:true,updateWhenIdle:true,
+        ...(config.subdomains?{subdomains:config.subdomains}:{}),
+      });
+      layer.createTile=function(coords,done){
+        const image=el('img');
+        image.alt='';
+        image.draggable=false;
+        loader.load(image,tileUrl(config,coords.x,coords.y,coords.z),source.checked,ok=>{
+          if(!ok)failed.add(image);
+          done(ok?null:new Error('底图不可用'),image);
+        });
+        return image;
+      };
+      layer.on('tileunload',({tile})=>{
+        loader.release(tile);
+        if(failed.delete(tile))queueMicrotask(feedback);
+      });
+      layer.on('loading',()=>pending.add(layer));
+      layer.on('load',()=>{pending.delete(layer);queueMicrotask(feedback)});
+      layers.push(layer);
+      layer.addTo(map);
+    }
+  }
+  note.textContent=tiles?'正在加载底图…':'坐标视图 · 在线底图已关闭';
+  if(tiles){
+    L.control.attribution({prefix:false}).addTo(map);
+    tileSource(tiles).then(source=>{
+      if(destroyed)return;
+      if(!source){note.textContent='底图暂不可用，已保留坐标';return}
+      original=source;
+      install(source);
+    });
+  }
   L.control.zoom({position:'bottomright',zoomInTitle:'放大',zoomOutTitle:'缩小'}).addTo(map);
   const resize=new ResizeObserver(()=>{
     if(host.clientWidth && host.clientHeight)map.invalidateSize({animate:false,pan:true});
@@ -63,14 +92,21 @@ export function createAtlas(host,tiles){
     const visible=points.filter(mappable);
     if(!visible.length){map.setView([0,0],2,{animate:false});return}
     const small=host.clientWidth<500;
-    const compactOverview=small&&host.id==='street-map';
+    const compactOverview=host.id==='street-map'&&host.clientWidth<680;
     map.fitBounds(L.latLngBounds(visible.map(coord)),{
-      maxZoom:16,animate:false,paddingTopLeft:[small?47:68,58],paddingBottomRight:compactOverview?[82,94]:[small?52:72,62]
+      maxZoom:16,animate:false,paddingTopLeft:[small?47:68,68],paddingBottomRight:compactOverview?[82,114]:[small?52:72,76]
     });
   }
   return {map,fit,
     resize(){map.invalidateSize({animate:false})},
-    destroy(){clearTimeout(timeout);resize.disconnect();layer?.off();map.remove();note.remove()}
+    destroy(){
+      destroyed=true;
+      resize.disconnect();
+      loader.dispose();
+      for(const layer of layers)layer.off();
+      map.remove();
+      note.remove();
+    }
   };
 }
 

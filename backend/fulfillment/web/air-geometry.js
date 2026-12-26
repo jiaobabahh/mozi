@@ -30,7 +30,7 @@ export function projection(camera,w,h){
     return {x:x+(cos*u+sin*v)/scale,y:y+(cos*v-sin*u)/scale};
   }
   const transform='perspective('+distance+'px) rotateX('+tilt+'deg) rotateZ('+yaw+'deg)';
-  return {point,position,ground,transform,pixels,ox,oy,scale,x,y,w,h};
+  return {point,position,ground,transform,pixels,ox,oy,scale,x,y,w,h,yaw,tilt,distance};
 }
 
 const samePoint=(a,b)=>a&&b&&Math.abs(a.latitude-b.latitude)<1e-6&&Math.abs(a.longitude-b.longitude)<1e-6;
@@ -163,5 +163,22 @@ export function exampleAt(flight,fraction){
   if(index>i)points.push({...sample[i],...between(sample[i],sample[i+1],index-i)});
   const last=points.at(-1);
   const plan=index===sample.length-1?[]:[last,...profile.slice(i+1)];
-  return {...flight,points,plan,last};
+  // This display transition belongs to the example only, never to live fixes.
+  const t=clamp((fraction-.81)/.19,0,1);
+  return {...flight,points,plan,last,landing:t*t*(3-2*t)};
+}
+
+// Centre of the D-01 with its skids on H1. Measurements are relative to
+// the centre of the plaza base in the Haitang GLB, in metres.
+export function landingPose(view,station){
+  const {yaw,tilt,ox,oy,distance}=view,p=station.point;
+  const scale=station.width/(5.036*p.ratio);
+  const east=-.855*scale,south=-.214*scale,up=(.217+1.949+.266)*scale;
+  const u=Math.cos(yaw*rad)*east-Math.sin(yaw*rad)*south;
+  const v=Math.sin(yaw*rad)*east+Math.cos(yaw*rad)*south;
+  const depth=p.depth-v*Math.sin(tilt*rad)-up*Math.cos(tilt*rad);
+  const ratio=distance/depth;
+  const x=ox+((p.x-ox)/p.ratio+u)*ratio;
+  const y=oy+((p.y-oy)/p.ratio+v*Math.cos(tilt*rad)-up*Math.sin(tilt*rad))*ratio;
+  return {point:{x,y,depth,ratio},width:1.185*scale*ratio};
 }

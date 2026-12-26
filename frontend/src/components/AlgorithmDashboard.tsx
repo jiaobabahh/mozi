@@ -6,7 +6,11 @@ import {
   loadComparisons, metricText, metricValue, repeatAnalysis, scenarioLabel, scenarioName, strategyObservation,
   type BenchmarkComparison, type BenchmarkResult, type BenchmarkSource,
 } from '../services/algorithmBenchmark'
+import { onPlatform } from '../services/platformTransport'
 import './AlgorithmDashboard.css'
+
+const displayStrategy = (method: keyof typeof algorithmLabels) =>
+  onPlatform() ? { shortest: '最短航程', nearest: '就近分配', distance_eta: '里程与时效' }[method] : method
 
 type Unit = 'count' | 'minutes' | 'km' | 'percent'
 interface Series { key: string; label: string; color: string }
@@ -39,7 +43,7 @@ function MetricChart({ title, description, results, series, unit, unitLabel }: {
       const result = results.find(r => r.algorithm === a)
       if (!result) return null
       return <div className="benchmark-chart-row" key={a}>
-        <span className="benchmark-algorithm" title={algorithmLabels[a]}>{a}</span>
+        <span className="benchmark-algorithm" title={algorithmLabels[a]}>{displayStrategy(a)}</span>
         <div className="benchmark-lanes">{series.map(s => {
           const value = metricValue(result, s.key)
           const width = value === null ? 0 : value / divisor / max * 100
@@ -141,7 +145,7 @@ export function AlgorithmDashboard({ onNavigate }: { onNavigate: (page: Workspac
             <p>准时率分母为全部订单；N/A 表示缺失、零样本或未完成。窄屏可横向滚动表格。</p>
             <div className="benchmark-table-wrap" role="region" aria-label="单次原始结果表，可横向滚动" tabIndex={0}><table><caption className="benchmark-sr-only">当前比较三种策略的实际观测，时间单位为仿真分钟，距离为公里。</caption>
               <thead><tr>{['策略', '运行结果', '受理', '送达', '拒单', '失败', '迟到送达', '全单准时率', '平均 min', 'P95 min', '执行 km', '结束 min'].map(t => <th key={t} scope="col">{t}</th>)}</tr></thead>
-              <tbody>{selected.result.map(r => <tr key={r.algorithm}><th scope="row" title={algorithmLabels[r.algorithm]}>{r.algorithm}</th><td><span className={`benchmark-status ${r.completion_status !== 'COMPLETED' ? 'is-warning' : ''}`}>{completionLabel(r.completion_status)}</span></td>
+              <tbody>{selected.result.map(r => <tr key={r.algorithm}><th scope="row" title={algorithmLabels[r.algorithm]}>{displayStrategy(r.algorithm)}</th><td><span className={`benchmark-status ${r.completion_status !== 'COMPLETED' ? 'is-warning' : ''}`}>{completionLabel(r.completion_status)}</span></td>
                 {['accepted_count', 'delivered_count', 'rejected_count', 'failed_count', 'late_delivered_count'].map(k => <td key={k}>{metricText(metricValue(r, k), 'count')}</td>)}
                 <td>{metricText(metricValue(r, 'on_time_rate_all'), 'percent')}</td><td>{metricText(metricValue(r, 'average_delivery_seconds'), 'minutes')}</td><td>{metricText(metricValue(r, 'p95_delivery_seconds'), 'minutes')}</td><td>{metricText(metricValue(r, 'executed_horizontal_distance_m'), 'km')}</td><td>{metricText(metricValue(r, 'simulation_end_time_seconds'), 'minutes')}</td></tr>)}</tbody>
             </table></div>
@@ -153,7 +157,7 @@ export function AlgorithmDashboard({ onNavigate }: { onNavigate: (page: Workspac
             <div className="benchmark-table-wrap" role="region" aria-label="确定性重复记录表，可横向滚动" tabIndex={0}><table><thead><tr><th>策略</th><th>单次比较</th><th>关联运行</th><th>结果指纹</th><th>送达 / 拒单 / 失败</th></tr></thead>
               <tbody>{algorithms.flatMap(a => (repeats?.records ?? []).map((c, i) => {
                 const r = c.result.find(r => r.algorithm === a)!
-                return <tr key={`${c.id}-${a}`} className={c.id === selected.id ? 'is-selected' : ''}><th scope="row">{a}</th><td><button type="button" aria-label={`查看重复 ${i + 1} ${a}`} onClick={() => setSelection(v => ({ ...v, id: c.id }))}>{i + 1} · {shortId(c.id)}</button></td><td><code title={r.associated_run_id}>{shortId(r.associated_run_id)}</code></td><td><code title={r.result_fingerprint}>{shortId(r.result_fingerprint)}</code></td><td>{['delivered_count', 'rejected_count', 'failed_count'].map(k => metricText(metricValue(r, k), 'count')).join(' / ')}</td></tr>
+                return <tr key={`${c.id}-${a}`} className={c.id === selected.id ? 'is-selected' : ''}><th scope="row" title={algorithmLabels[a]}>{displayStrategy(a)}</th><td><button type="button" aria-label={`查看重复 ${i + 1} ${displayStrategy(a)}`} onClick={() => setSelection(v => ({ ...v, id: c.id }))}>{i + 1} · {shortId(c.id)}</button></td><td><code title={r.associated_run_id}>{shortId(r.associated_run_id)}</code></td><td><code title={r.result_fingerprint}>{shortId(r.result_fingerprint)}</code></td><td>{['delivered_count', 'rejected_count', 'failed_count'].map(k => metricText(metricValue(r, k), 'count')).join(' / ')}</td></tr>
               }))}</tbody></table></div>
           </section>
           <details className="benchmark-conditions"><summary>实验条件与可比性说明</summary><dl>

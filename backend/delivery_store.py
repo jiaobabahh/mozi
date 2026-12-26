@@ -229,6 +229,17 @@ class DeliveryStore:
             row = self.db.execute('SELECT run_id, content FROM delivery_keys WHERE key=?', (key,)).fetchone()
         return (row[0], json.loads(row[1])) if row else None
 
+    def linked_runs(self, prefix, limit=12, run_id=None):
+        """Return mutually consistent summaries and receipts without ticking a clock."""
+        with self.lock:
+            rows = self.db.execute(
+                """SELECT r.summary,k.content FROM delivery_keys k JOIN delivery_runs r ON r.id=k.run_id
+                   WHERE substr(k.key,1,?)=? AND (? IS NULL OR r.id=?)
+                   ORDER BY r.saved_at DESC,r.id LIMIT ?""",
+                (len(prefix), prefix, run_id, run_id, limit),
+            ).fetchall()
+        return [(json.loads(summary), json.loads(receipt)) for summary, receipt in rows]
+
     def close(self):
         with self.lock:
             try:

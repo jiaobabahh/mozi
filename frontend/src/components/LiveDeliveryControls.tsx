@@ -1,69 +1,63 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { requestJson } from '../services/api'
-import type { DeliveryPlan } from '../services/deliveryPlayback'
+import { useCallback, useEffect, useState } from 'react'
+import type { LiveDelivery } from '../hooks/useDeliverySession'
 import { DeliveryHistory } from './DeliveryHistory'
 import { OrderRecovery } from './OrderRecovery'
 import { faultKindLabel, faultStatusLabel, deliveryOrderStatusLabel, type DeliveryFault } from '../services/deliveryRuntime'
-import { isDeliverySnapshot, deliveryRunStateLabel, shouldPollDelivery, deliveryFleetSummary, canDispatchDeliveryOrder, type DeliveryRunSnapshot, type DeliveryMapPick, type DeliveryPickKind } from '../services/deliveryRuntime'
+import { deliveryRunStateLabel, deliveryFleetSummary, canDispatchDeliveryOrder, type DeliveryMapPick, type DeliveryPickKind } from '../services/deliveryRuntime'
 
 interface Props {
-  initialRunId: string | null
+  live: LiveDelivery
+  readOnly?: boolean
   config: { city_id: string; seed: number; order_count: number; lon?: number; lat?: number }
-  onFrame: (frame: DeliveryRunSnapshot) => void
-  onSelect: (id: string) => void
-  selectedId: string | null
   registerMapPicker: (handler: ((point: DeliveryMapPick) => void) | null) => void
   onRequestPoint: (kind: DeliveryPickKind) => void
 }
 const min = (seconds: number | null) => seconds === null ? '—' : `${(seconds / 60).toFixed(1)} 分钟`
-const storageKey = 'mozi-delivery-run'
 const savedTime = (value: string) => {
   const date = new Date(value)
   return Number.isNaN(date.getTime()) ? '时间未知' : date.toLocaleString('zh-CN', { hour12: false })
 }
 
-export function LiveDeliveryControls({ config, onFrame, onSelect, selectedId, registerMapPicker, onRequestPoint, initialRunId }: Props) {
-  const [runId, setRunId] = useState(initialRunId)
-  const [snapshot, setSnapshot] = useState<DeliveryRunSnapshot | null>(null)
+export function LiveDeliveryControls({ config, live, readOnly = false, registerMapPicker, onRequestPoint }: Props) {
+  const { session, state } = live
+  const { runId, snapshot, selectedId, historyRefresh } = state
+  const currentPlan = snapshot?.plan
+  const busy = state.busy || state.replay || readOnly
+  const error = [state.actionError, state.syncError].filter(Boolean).join(' · ')
+  const { mutate, select: onSelect, fail: setError } = session
   const [strategy, setStrategy] = useState<
     'shortest' | 'nearest' | 'distance_eta'
   >('shortest')
   const [dispatchMode, setDispatchMode] = useState<'reserved' | 'rolling'>('rolling')
   const [recoveryEnabled, setRecoveryEnabled] = useState(true)
   const [releaseAt, setReleaseAt] = useState(''), [deadlineAt, setDeadlineAt] = useState(''), [externalOrderId, setExternalOrderId] = useState('')
-  const [currentPlan, setCurrentPlan] = useState<DeliveryPlan | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
   const [deadline, setDeadline] = useState(60)
   const [pickup, setPickup] = useState('-3400,100')
   const [dropoff, setDropoff] = useState('-3200,500')
   const [payload, setPayload] = useState(1)
-  const [refresh, setRefresh] = useState(0)
-  const [historyRefresh, setHistoryRefresh] = useState(0)
-  const [replayOpen, setReplayOpen] = useState(false)
-  const [tab, setTab] = useState<'orders' | 'new' | 'airspace' | 'events' | 'settings'>('orders')
+  const [tab, setTab] = useState<'orders' | 'new' | 'airspace' | 'events' | 'settings'>(snapshot?.blocked ? 'airspace' : 'orders')
   const [faultKind, setFaultKind] = useState<DeliveryFault['kind']>('DRONE_FAILURE')
   const [faultTarget, setFaultTarget] = useState('')
   const [faultAt, setFaultAt] = useState(10)
-  const faultKey = useRef(crypto.randomUUID())
-  const lastSnapshot = useRef<DeliveryRunSnapshot | null>(null)
   const [zoneX, setZoneX] = useState(-3300), [zoneY, setZoneY] = useState(300), [zoneHalf, setZoneHalf] = useState(60)
-  const revision = useRef(-1)
-  const poll = useRef<AbortController | null>(null)
-  const pollTimer = useRef<number | undefined>(undefined)
-  const mutation = useRef<AbortController | null>(null)
-  const operation = useRef(false)
-  const createKey = useRef(crypto.randomUUID())
-  const orderKey = useRef(crypto.randomUUID())
-  const zoneKey = useRef(crypto.randomUUID())
-  const importKey = useRef(crypto.randomUUID())
-  const alive = useRef(true)
-  const currentRunId = useRef(runId)
-
   useEffect(() => {
-    alive.current = true
-    return () => { alive.current = false; window.clearTimeout(pollTimer.current); poll.current?.abort(); mutation.current?.abort() }
-  }, [])
+    let prior = session.getState().snapshot
+    return session.subscribe(() => {
+      const next = session.getState().snapshot
+      if (next && next.id !== prior?.id) {
+        setFaultTarget('')
+        setFaultAt(10)
+        setTab(next.blocked ? 'airspace' : 'orders')
+      } else if (next?.blocked && !prior?.blocked) setTab('airspace')
+      prior = next
+    })
+  }, [session])
+  const visibleId = snapshot?.id
+  useEffect(() => {
+    if (!visibleId) return
+    const frame = window.requestAnimationFrame(() => document.querySelector('.delivery-sidebar')?.scrollTo({ top: 0 }))
+    return () => window.cancelAnimationFrame(frame)
+  }, [visibleId])
 
   const handleMapPick = useCallback((mapPick: DeliveryMapPick) => {
     const text = `${mapPick.x.toFixed(1)},${mapPick.y.toFixed(1)}`
@@ -77,109 +71,7 @@ export function LiveDeliveryControls({ config, onFrame, onSelect, selectedId, re
     return () => registerMapPicker(null)
   }, [registerMapPicker, handleMapPick])
 
-  const acceptSnapshot = useCallback((result: DeliveryRunSnapshot) => {
-    const changed = currentRunId.current !== result.id
-    if (changed) {
-      if (!result.plan) throw new Error('缺少该运行的完整航线，请重新打开')
-      poll.current?.abort()
-      revision.current = -1
-      lastSnapshot.current = null
-      setCurrentPlan(null)
-      orderKey.current = crypto.randomUUID()
-      zoneKey.current = crypto.randomUUID()
-      faultKey.current = crypto.randomUUID()
-      setFaultTarget(''); setFaultAt(10)
-      currentRunId.current = result.id
-      sessionStorage.setItem(storageKey, result.id)
-      setRunId(result.id)
-      setTab(result.blocked ? 'airspace' : 'orders')
-      onSelect(result.plan.optimized.jobs[0]?.id ?? '')
-      window.requestAnimationFrame(() => document.querySelector('.delivery-sidebar')?.scrollTo({ top: 0 }))
-    }
-    revision.current = result.revision
-    if (result.blocked && !lastSnapshot.current?.blocked) setTab('airspace')
-    lastSnapshot.current = result
-    if (!shouldPollDelivery(result)) {
-      window.clearTimeout(pollTimer.current)
-      pollTimer.current = undefined
-      poll.current?.abort()
-    }
-    if (result.plan) setCurrentPlan(result.plan)
-    setSnapshot(result)
-    onFrame(result)
-  }, [onFrame, onSelect])
-
-  useEffect(() => {
-    if (!runId || replayOpen || (lastSnapshot.current?.id === runId && !shouldPollDelivery(lastSnapshot.current))) return
-    let disposed = false
-    const receive = async () => {
-      if (operation.current) {
-        if (shouldPollDelivery(lastSnapshot.current)) pollTimer.current = window.setTimeout(receive, 500)
-        return
-      }
-      const controller = new AbortController()
-      poll.current = controller
-      try {
-        const result = await requestJson(`/api/delivery/runs/${runId}?revision=${revision.current}`, { signal: controller.signal })
-        if (!disposed && !controller.signal.aborted && currentRunId.current === runId) {
-          if (!isDeliverySnapshot(result)) throw new Error('运行状态格式不正确')
-          if (result.id !== runId) throw new Error('返回的运行实例不匹配，请重新打开')
-          acceptSnapshot(result); setError(null)
-        }
-      } catch (cause) {
-        if (!disposed && !controller.signal.aborted) setError(cause instanceof Error ? cause.message : '状态刷新失败')
-      } finally {
-        if (!disposed && shouldPollDelivery(lastSnapshot.current)) pollTimer.current = window.setTimeout(receive, 500)
-      }
-    }
-    void receive()
-    return () => { disposed = true; window.clearTimeout(pollTimer.current); poll.current?.abort() }
-  }, [runId, refresh, acceptSnapshot, replayOpen])
-
-  const mutate = async (path: string, body: unknown): Promise<boolean> => {
-    if (operation.current || replayOpen) return false
-    operation.current = true
-    poll.current?.abort()
-    const controller = new AbortController(); mutation.current = controller
-    setBusy(true); setError(null)
-    try {
-      const result = await requestJson(path, { method: 'POST', signal: controller.signal,
-        headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
-      if (!isDeliverySnapshot(result)) throw new Error('运行状态格式不正确')
-      if (!alive.current || controller.signal.aborted) return false
-      acceptSnapshot(result)
-      setHistoryRefresh(value => value + 1)
-      return true
-    } catch (cause) {
-      if (alive.current && !controller.signal.aborted) setError(cause instanceof Error ? cause.message : '操作失败，请刷新状态后确认结果')
-      return false
-    } finally {
-      operation.current = false
-      if (alive.current) setBusy(false)
-    }
-  }
-
-  const openRun = async (id: string) => {
-    if (operation.current) return
-    operation.current = true
-    poll.current?.abort()
-    const controller = new AbortController(); mutation.current = controller
-    setBusy(true); setError(null)
-    try {
-      const result = await requestJson(`/api/delivery/runs/${encodeURIComponent(id)}`, { signal: controller.signal })
-      if (!isDeliverySnapshot(result) || result.id !== id || !result.plan) throw new Error('运行实例或航线格式不正确')
-      if (!alive.current || controller.signal.aborted) return
-      acceptSnapshot(result)
-      setTab(result.blocked ? 'airspace' : 'orders')
-    } catch (cause) {
-      if (alive.current && !controller.signal.aborted) setError(cause instanceof Error ? cause.message : '打开运行失败')
-    } finally {
-      operation.current = false
-      if (alive.current) setBusy(false)
-    }
-  }
-
-  const control = (action: string, speed?: number) => void mutate(`/api/delivery/runs/${runId}/control`, { action, speed })
+  const control = (action: string, speed?: number) => void mutate('control', { action, speed })
   const active = snapshot && snapshot.state !== 'STOPPED'
   const fleet = snapshot ? deliveryFleetSummary(snapshot) : null
   const mustPauseToCreate = snapshot?.state === 'RUNNING'
@@ -196,7 +88,8 @@ export function LiveDeliveryControls({ config, onFrame, onSelect, selectedId, re
   }
 
   return <div className="delivery-live-controls">
-    <details open={!active || tab === 'settings'} className="delivery-run-setup"><summary>创建、导入与运行设置</summary><section>
+    {readOnly && <p className="delivery-runtime-note" role="status">只读预览 · 可查看运行与历史，控制仿真请切换至调度员。</p>}
+    <details hidden={readOnly} open={!active || tab === 'settings'} className="delivery-run-setup"><summary>创建、导入与运行设置</summary><section>
       <h2>实时配送运行 <small>后端统一计时</small></h2>
       <label>默认送达时限（分钟）<input type="number" min="1" max="1440" value={deadline} onChange={e => setDeadline(Number(e.target.value))} /></label>
       <label>
@@ -221,16 +114,13 @@ export function LiveDeliveryControls({ config, onFrame, onSelect, selectedId, re
       {dispatchMode === 'rolling' && <label><input type="checkbox" checked={recoveryEnabled} onChange={e => setRecoveryEnabled(e.target.checked)} />
         未取货故障自动重派（仅仿真，最多两次；保管不明或已取货不重派）</label>}
       <button className="delivery-primary" type="button" disabled={busy || mustPauseToCreate} onClick={async () => {
-        if (await mutate('/api/delivery/runs', {
+        await mutate('create', {
           ...config,
           strategy,
           dispatch_mode: dispatchMode,
           recovery_enabled: dispatchMode === 'rolling' && recoveryEnabled,
           deadline_minutes: deadline,
-          request_id: createKey.current
-        })) {
-          createKey.current = crypto.randomUUID()
-        }
+        })
       }}>创建运行实例</button>
       <p className="delivery-runtime-note">使用上方城市与初始订单设置。{mustPauseToCreate ? '请先暂停当前运行，再创建或导入新运行。' : '新建会保留当前记录，可从“历史运行”再次打开。'}</p>
       <label>导入场景文件（JSON，新建运行）<input type="file" accept="application/json,.json" disabled={busy || mustPauseToCreate} onChange={async e => {
@@ -240,16 +130,13 @@ export function LiveDeliveryControls({ config, onFrame, onSelect, selectedId, re
         if (file.size > 2_000_000) { setError('场景文件不能超过 2 MB'); return }
         try {
           const scene: unknown = JSON.parse(await file.text())
-          if (await mutate('/api/delivery/scenes/import', { scene, request_id: importKey.current })) importKey.current = crypto.randomUUID()
+          await mutate('import', { scene })
         } catch { setError('场景文件不是有效的 JSON') }
       }} /></label>
-      {runId && !snapshot && <button type="button" disabled={busy} onClick={() => {
-        poll.current?.abort(); currentRunId.current = null; lastSnapshot.current = null
-        sessionStorage.removeItem(storageKey); setRunId(null); setCurrentPlan(null); revision.current = -1; setError(null)
-      }}>清除失效实例引用</button>}
+      {runId && !snapshot && <button type="button" disabled={busy} onClick={session.clear}>清除失效实例引用</button>}
     </section></details>
-    <DeliveryHistory refreshToken={historyRefresh} currentRunId={runId} disabled={busy} onOpenLive={openRun} onReplayActive={setReplayOpen} />
-    {error && <div className="delivery-error" role="alert">{error}<button type="button" disabled={busy} onClick={() => setRefresh(v => v + 1)}>刷新运行状态</button></div>}
+    <DeliveryHistory refreshToken={historyRefresh} currentRunId={runId} disabled={state.busy || state.replay} onOpenLive={session.open} onReplayActive={session.setReplay} />
+    {error && <div className="delivery-error" role="alert">{error}<button type="button" disabled={state.busy} onClick={session.refresh}>刷新运行状态</button></div>}
     {snapshot && <>
       <section aria-label="配送运行状态">
         <h2>配送运行 <span className={`workspace-state is-${snapshot.blocked ? 'blocked' : snapshot.state.toLowerCase()}`}>{deliveryRunStateLabel(snapshot)}</span></h2>
@@ -276,7 +163,7 @@ export function LiveDeliveryControls({ config, onFrame, onSelect, selectedId, re
         </div>}
         <p className="delivery-runtime-note delivery-save-state">{snapshot.persistence
           ? `已保存 · ${savedTime(snapshot.persistence.saved_at)}` : '尚未收到保存确认'}
-          <button type="button" disabled={busy} onClick={() => void mutate(`/api/delivery/runs/${runId}/save`, {})}>立即保存</button></p>
+          <button type="button" disabled={busy} onClick={() => void mutate('save', {})}>立即保存</button></p>
         {snapshot.persistence?.recovered_at && snapshot.state === 'PAUSED' && <p className="delivery-recovered-note" role="status">已从最近保存时刻恢复，停机期间未推进仿真。请检查后点击“继续运行”。</p>}
         <p className="delivery-runtime-note">离开页面不会暂停运行，请使用“暂停运行”或“结束运行”。</p>
       </section>
@@ -285,7 +172,7 @@ export function LiveDeliveryControls({ config, onFrame, onSelect, selectedId, re
         <strong>{snapshot.events.at(-1)?.message ?? '尚无事件，启动配送后查看调度与执行过程。'}</strong>
       </button>
       {snapshot.blocked && <div className="delivery-risk-banner" role="alert"><strong>航线受阻，运行已暂停</strong><p>当前区域无法满足安全航线或返站储备要求，请处理临时禁飞区后重规划。</p>
-        {snapshot.zones.length === 1 ? <button type="button" disabled={busy} onClick={() => void mutate(`/api/delivery/runs/${runId}/zones`, { ...snapshot.zones[0], remove: true })}>移除区域并重规划</button>
+        {snapshot.zones.length === 1 ? <button type="button" disabled={busy} onClick={() => void mutate('zones', { ...snapshot.zones[0], remove: true })}>移除区域并重规划</button>
           : <button type="button" onClick={() => setTab('airspace')}>处理禁飞区</button>}</div>}
       <nav className="delivery-detail-tabs" aria-label="配送详情视图">
         {([['orders', '订单'], ['new', '新增'], ['airspace', '空域'], ['events', '事件'], ['settings', '设置']] as const).map(([key, label]) =>
@@ -340,11 +227,11 @@ export function LiveDeliveryControls({ config, onFrame, onSelect, selectedId, re
           event.preventDefault()
           const [targetType, ...targetParts] = faultTarget.split(':')
           const targetId = targetParts.join(':')
-          if (await mutate(`/api/delivery/runs/${runId}/faults`, {
-            id: faultKey.current, kind: faultKind, at: faultAt,
+          await mutate('faults', {
+            kind: faultKind, at: faultAt,
             order_id: targetType === 'order' ? targetId : null,
             drone_id: targetType === 'drone' ? targetId : null,
-          })) faultKey.current = crypto.randomUUID()
+          })
         }}>
           <label>模拟故障类型<select value={faultKind} onChange={event => setFaultKind(event.target.value as DeliveryFault['kind'])}>
             <option value="DRONE_FAILURE">飞行中无人机故障</option><option value="ROUTE_UNREACHABLE">起飞前路线不可达</option>
@@ -368,12 +255,13 @@ export function LiveDeliveryControls({ config, onFrame, onSelect, selectedId, re
         e.preventDefault()
         try {
           const body = { pickup: parsePoint(pickup), dropoff: parsePoint(dropoff), payload_kg: payload,
-            deadline_minutes: deadline, request_id: orderKey.current,
+            deadline_minutes: deadline,
             ...(snapshot.dispatch_mode === 'rolling' ? { order_id: externalOrderId.trim() || undefined,
               release_at: releaseAt === '' ? undefined : Number(releaseAt), deadline_at: deadlineAt === '' ? undefined : Number(deadlineAt) } : {}) }
-          if (await mutate(`/api/delivery/runs/${runId}/orders`, body)) {
-            orderKey.current = crypto.randomUUID(); setTab('orders')
-            const newest = lastSnapshot.current?.orders.at(-1)
+          const updated = await mutate('orders', body)
+          if (updated) {
+            setTab('orders')
+            const newest = updated.orders.at(-1)
             if (newest?.accepted) onSelect(newest.id)
           }
         } catch (cause) { setError(cause instanceof Error ? cause.message : '坐标无效') }
@@ -400,10 +288,10 @@ export function LiveDeliveryControls({ config, onFrame, onSelect, selectedId, re
         <h2>临时禁飞区与重规划</h2>
         <p className="delivery-runtime-note">移除区域并重规划成功后仍保持暂停，检查路线后再继续运行。</p>
         {snapshot.zones.map(zone => <p className="delivery-runtime-note" key={zone.id}>临时区域 {zone.x},{zone.y} · 边长 {zone.half * 2} 米
-          <button type="button" disabled={busy || snapshot.state === 'STOPPED'} onClick={() => void mutate(`/api/delivery/runs/${runId}/zones`, { ...zone, remove: true })}>移除并重规划</button></p>)}
+          <button type="button" disabled={busy || snapshot.state === 'STOPPED'} onClick={() => void mutate('zones', { ...zone, remove: true })}>移除并重规划</button></p>)}
         <form onSubmit={async e => {
           e.preventDefault()
-          if (await mutate(`/api/delivery/runs/${runId}/zones`, { id: zoneKey.current, x: zoneX, y: zoneY, half: zoneHalf })) zoneKey.current = crypto.randomUUID()
+          await mutate('zones', { x: zoneX, y: zoneY, half: zoneHalf })
         }}>
           <div className="delivery-fields"><label>中心东向（米）<input type="number" min="-10000" max="10000" required value={zoneX} onChange={e => setZoneX(Number(e.target.value))} /></label>
             <label>中心北向（米）<input type="number" min="-10000" max="10000" required value={zoneY} onChange={e => setZoneY(Number(e.target.value))} /></label></div>
@@ -448,9 +336,10 @@ export function LiveDeliveryControls({ config, onFrame, onSelect, selectedId, re
         {!snapshot.events.length && <p>暂无事件。启动运行或提交订单后，调度与配送消息会显示在这里。</p>}
         {[...snapshot.events].reverse().map(event => <p key={event.id}><time>{min(event.time)}</time> {event.message}</p>)}
       </section>
-      <div className="delivery-scene-actions"><button type="button" onClick={async () => {
+      <div className="delivery-scene-actions"><button type="button" disabled={busy} onClick={async () => {
           try {
-            const documentData = await requestJson(`/api/delivery/runs/${runId}/export`)
+            const documentData = await session.exportScene()
+            if (!documentData) return
             const url = URL.createObjectURL(new Blob([JSON.stringify(documentData, null, 2)], { type: 'application/json' }))
             const link = document.createElement('a'); link.href = url; link.download = `配送场景-${snapshot.id.slice(0, 8)}.json`; link.click()
             window.setTimeout(() => URL.revokeObjectURL(url), 1000)

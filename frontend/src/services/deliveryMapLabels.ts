@@ -29,11 +29,13 @@ export function installDeliveryMapLabels(viewer: Cesium.Viewer) {
       if (!point) continue
       const value = String(label.text?.getValue(time) ?? '')
       if (measure) measure.font = String(label.font?.getValue(time) ?? '12px sans-serif')
-      const width = (measure?.measureText(value).width ?? value.length * 13) + 12
+      const lines = value.split('\n')
+      const width = Math.max(...lines.map(line => measure?.measureText(line).width ?? line.length * 13)) + 16
+      const height = 24 + (lines.length - 1) * 18
       const offset = label.pixelOffset?.getValue(time) ?? Cesium.Cartesian2.ZERO
       labels.push({ id: entity.id, priority: entity.properties?.labelPriority?.getValue(time) ?? 20,
         rect: { left: point.x + offset.x - width / 2, right: point.x + offset.x + width / 2,
-          top: point.y + offset.y - 24, bottom: point.y + offset.y + 2 } })
+          top: point.y + offset.y - height, bottom: point.y + offset.y + 2 } })
     }
     const visible = selectMapLabels(labels, { left: 4, top: 4, right: canvas.width - 4, bottom: canvas.height - 4 }, blockers, 6)
     for (const entity of entities) visibility.get(entity.label!)?.setValue(visible.has(entity.id))

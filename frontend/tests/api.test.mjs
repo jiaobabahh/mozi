@@ -34,6 +34,13 @@ test('JSON requests, failures and deadlines', async (t) => {
     }
     await assert.rejects(requestJson('/api/missions'), /无法连接后端服务：请确认 backend 已启动/)
   })
+  await t.test('lost write replies are unconfirmed both before and after receiving headers', async () => {
+    const disconnected = async () => { throw new TypeError('connection reset') }
+    for (const fetch of [disconnected, async () => ({ ok: true, text: disconnected })]) {
+      globalThis.fetch = fetch
+      await assert.rejects(requestJson('/api/delivery/scenes/import', { method: 'POST' }), /操作结果尚未确认/)
+    }
+  })
   await t.test('rejects invalid successful response bodies', async () => {
     globalThis.fetch = async () => new Response('not JSON')
     await assert.rejects(requestJson('/api/missions'), /无效数据/)

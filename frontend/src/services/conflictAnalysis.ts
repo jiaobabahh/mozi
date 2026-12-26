@@ -1,3 +1,4 @@
+import { simulationFetch } from './platformTransport.ts'
 import { replayMeasure } from './replayMeasurements.ts'
 export interface ProximityEvent {
   id: string; pair: [string, string]; start: number; end: number
@@ -22,7 +23,7 @@ export function analysisPage<T>(items: T[], page: number, size = 25) {
   return { items: items.slice(index * size, (index + 1) * size), pages, index }
 }
 export async function loadConflict(runId: string, signal?: AbortSignal): Promise<ConflictResponse> {
-  const response = await fetch(`/api/delivery/history/${encodeURIComponent(runId)}/conflicts`, { signal, cache: 'no-store' })
+  const response = await simulationFetch(`/api/delivery/history/${encodeURIComponent(runId)}/conflicts`, { signal, cache: 'no-store' })
   if (!response.ok) throw new Error('冲突分析失败或与历史档案不匹配；请检查分析文件')
   const decodeStarted = performance.now()
   const value = await response.json() as ConflictResponse

@@ -1,8 +1,9 @@
 import * as Cesium from 'cesium'
+import { onPlatform } from './platformTransport'
 import { labelPresentation, selectMapLabels, wrapLabelText, type MapLabelKind, type MapLabelCandidate, type LabelRect } from './mapLabelLayout'
 
 interface LabelContext { focusUavId: string | null; focusedSectorId: string | null }
-const HUD_SELECTORS = '.map-toolbar > *, .expert-mobile-tabs, .floating-panel, .expert-mobile-ground, .product-tour, .scenario-dock, .telemetry-recovery, .map-notice, .expert-controls:popover-open, .cesium-widget-credits'
+const HUD_SELECTORS = '.map-toolbar > *, .expert-mobile-tabs, .floating-panel, .expert-mobile-ground, .product-tour, .scenario-dock, .telemetry-recovery, .map-notice, .map-basemap-status, .expert-controls:popover-open, .cesium-widget-credits'
 const SECTOR_NAMES: Record<string, string> = { 'SECTOR-WEST': '南山空域', 'SECTOR-CENTRAL': '福田空域', 'SECTOR-EAST': '盐田空域', 'CORRIDOR-TRUNK': '跨区走廊' }
 
 function kindOf(entity: Cesium.Entity): MapLabelKind | null {
@@ -31,7 +32,8 @@ export function installMapLabelLayout(viewer: Cesium.Viewer, context: () => Labe
 
   const register = (entity: Cesium.Entity) => {
     const label = entity.label
-    if (!label || !kindOf(entity)) return
+    const kind = kindOf(entity)
+    if (!label || !kind) return
     if (!sources.has(label)) sources.set(label, { text: label.text })
     const previous = previousLayout.get(entity.id)
     const reusable = previous?.name === entity.name ? previous : undefined
@@ -42,6 +44,12 @@ export function installMapLabelLayout(viewer: Cesium.Viewer, context: () => Labe
     label.showBackground = new Cesium.ConstantProperty(true)
     label.backgroundColor = new Cesium.ConstantProperty(Cesium.Color.fromCssColorString('#07121b').withAlpha(.85))
     label.backgroundPadding = new Cesium.ConstantProperty(new Cesium.Cartesian2(5, 3))
+    if (onPlatform() && (kind === 'obstacle' || kind === 'sector')) {
+      const ink = kind === 'obstacle' ? '#ffb6bb' : '#cdf4ff'
+      label.fillColor = new Cesium.ConstantProperty(Cesium.Color.fromCssColorString(ink))
+      label.font = new Cesium.ConstantProperty('13px Microsoft YaHei, sans-serif')
+      label.style = new Cesium.ConstantProperty(Cesium.LabelStyle.FILL)
+    }
     label.distanceDisplayCondition = new Cesium.ConstantProperty(new Cesium.DistanceDisplayCondition(0, Number.POSITIVE_INFINITY))
   }
   viewer.entities.values.forEach(register)

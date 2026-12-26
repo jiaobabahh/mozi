@@ -117,6 +117,9 @@ def transaction(*,write=True):
     db.row_factory = sqlite3.Row
     try:
         db.execute('PRAGMA foreign_keys=ON')
+        if not write:
+            # A deferred BEGIN alone would still let a dashboard query mutate live state.
+            db.execute('PRAGMA query_only=ON')
         db.execute('BEGIN IMMEDIATE' if write else 'BEGIN')
         yield db
         db.commit()

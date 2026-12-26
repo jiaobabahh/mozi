@@ -1,3 +1,5 @@
+import { simulationFetch } from './platformTransport.ts'
+
 // Cover both response headers and body reads with the same deadline.
 // Mutations are never retried: a timeout does not mean the server rolled back.
 //
@@ -19,6 +21,7 @@ export async function requestJson(
   options: RequestInit = {},
   timeoutMs = 15000,
 ): Promise<unknown> {
+  const writes = !['GET', 'HEAD', 'OPTIONS'].includes((options.method ?? 'GET').toUpperCase())
   const controller = new AbortController()
   const abort = () => controller.abort(options.signal?.reason)
   if (options.signal?.aborted) abort()
@@ -30,7 +33,7 @@ export async function requestJson(
     controller.abort()
   }, timeoutMs)
   try {
-    const response = await fetch(url, { ...options, signal: controller.signal })
+    const response = await simulationFetch(url, { ...options, signal: controller.signal })
     responded = true
     const body = await response.text()
     let payload: unknown
@@ -49,9 +52,12 @@ export async function requestJson(
     return payload
   } catch (error) {
     if (timedOut) {
-      throw new Error(options.method && options.method.toUpperCase() !== 'GET'
+      throw new Error(writes
         ? '请求超时，请先查看任务及实时状态，确认结果后再操作'
         : '请求超时，请检查后端连接')
+    }
+    if (writes && error instanceof TypeError && !controller.signal.aborted) {
+      throw new Error('连接中断，操作结果尚未确认。请先查看最新状态或历史记录，确认结果后再操作。')
     }
     // fetch 本身失败（后端未启动 / 端口不通 / 开发代理不可达）只会抛 TypeError，
     // 直接透传会让用户看到 “Failed to fetch”，这里统一转成可照做的中文提示。

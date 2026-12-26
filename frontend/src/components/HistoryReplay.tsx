@@ -41,6 +41,7 @@ function applyConflictSelection(map: Cesium.Viewer, selected: ProximityEvent | n
 
 function HistoryReplayMap({ archive, view, analysis, selected }: { archive: ReplayArchive; view: ReplayView; analysis: ConflictResponse | null; selected: ProximityEvent | null }) {
   const container = useRef<HTMLDivElement>(null)
+  const statusHost = useRef<HTMLDivElement>(null)
   const viewer = useRef<Cesium.Viewer | null>(null)
   const epoch = useMemo(() => Cesium.JulianDate.fromIso8601(archive.detail.started_at ?? archive.detail.created_at), [archive])
   useEffect(() => {
@@ -53,7 +54,7 @@ function HistoryReplayMap({ archive, view, analysis, selected }: { archive: Repl
     if (!map) return
     viewer.current = map
     map.clock.shouldAnimate = false
-    const removeBasemap = configureMap(map, import.meta.env.VITE_TIANDITU_TOKEN)
+    const removeBasemap = configureMap(map, import.meta.env.VITE_TIANDITU_TOKEN, statusHost.current)
     const removeLabels = installDeliveryMapLabels(map)
     const ids = [...new Set(archive.frames.flatMap(frame => frame.drones.map(drone => drone.id)))]
     const tint = (id: string) => Cesium.Color.fromCssColorString(palette[ids.indexOf(id) % palette.length])
@@ -110,7 +111,13 @@ function HistoryReplayMap({ archive, view, analysis, selected }: { archive: Repl
     applyConflictSelection(map, selected, !!analysis?.synthetic, view.time)
     map.scene.requestRender()
   }, [view, selected, analysis])
-  return <div className="history-replay-map" ref={container} role="region" aria-label="历史实验三维轨迹地图" />
+  return <>
+    <div className="history-replay-map" ref={container} role="region" aria-label="历史实验三维轨迹地图" />
+    <div className="map-notices">
+      <p className="history-replay-map-key">三维定位点与已存轨迹 · 全记录范围 · 断点分段显示</p>
+      <div ref={statusHost} />
+    </div>
+  </>
 }
 
 const HistoryEvents = memo(function HistoryEvents({ events, currentId, start, end, seek }: {
@@ -172,7 +179,7 @@ function ReplayPlayer({ archive, initialAnalysis, initialError }: { archive: Rep
     <div className="history-replay-visual">
       <div className="history-replay-map-stage"><HistoryReplayMap archive={archive} view={view} analysis={analysis} selected={selected} />
         {selected && <p className="conflict-map-caption">{analysis?.synthetic ? "合成测试 · 不属于该历史实验" : "历史检测证据"} · {selected.pair.join(" / ")} · 最接近 {selected.minimum.time.toFixed(2)} 秒 · 3D {selected.minimum.distance_3d_m.toFixed(2)} m</p>}
-        <p className="history-replay-map-key">三维定位点与已存轨迹 · 全记录范围 · 断点分段显示</p></div>
+      </div>
       <section className="history-replay-controls" aria-label="历史回放播放器">
         <div className="history-replay-actions">
           <button type="button" onClick={playback.playing ? clock.pause : clock.play} disabled={!playback.playing && end}>{playback.playing ? '暂停回放' : '播放回放'}</button>

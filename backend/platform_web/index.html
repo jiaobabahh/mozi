@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#0d2431">
+  <title>MOZI 运行中心 · 低空配送与三维仿真</title>
+  <link rel="stylesheet" href="/assets/airspace.css?v=3">
+  <link rel="stylesheet" href="/platform-assets/hub.css">
+  <script type="module" src="/platform-assets/hub.js"></script>
+</head>
+<body>
+<main>
+  <div class="title-row">
+    <h1>配送运行中心</h1>
+    <div class="sync"><span id="sync" role="status">正在连接履约库</span>
+      <button id="sync-button" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11a9 9 0 1 0-2 7M21 4v7h-7"/></svg>刷新</button>
+    </div>
+  </div>
+  <div id="connection-alert" role="alert" hidden></div>
+  <section class="metrics" aria-label="履约现况">
+    <a href="/dispatch?show=backlog#tasks" data-phase="backlog">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 7 9-5 9 5v10l-9 5-9-5zM3 7l9 5 9-5M12 12v10M8 4.3l9 5.6v4"/></svg>
+      <div><span>订单积压</span><strong id="backlog">—</strong><small id="queued"></small></div>
+    </a>
+    <a href="/dispatch?show=active#tasks" data-phase="active">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m2 11 19-8-8 19-2-9zM11 13 21 3"/></svg>
+      <div><span>执行中任务</span><strong id="flight">—</strong><small id="handover"></small></div>
+    </a>
+    <a href="/dispatch?show=available#resources" data-phase="available">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6 18 18M18 6 6 18"/><circle cx="6" cy="6" r="4"/><circle cx="18" cy="6" r="4"/><circle cx="6" cy="18" r="4"/><circle cx="18" cy="18" r="4"/><circle cx="12" cy="12" r="2"/></svg>
+      <div><span>可用运力</span><strong id="available">—</strong><small id="devices"></small></div>
+    </a>
+    <a href="/dispatch?show=stations#resources" data-phase="stations">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21V8l9-5 9 5v13H3ZM7 21V11h10v10M7 15h10M7 18h10"/></svg>
+      <div><span>站点占用</span><strong id="used">—</strong><small id="capacity"></small></div>
+    </a>
+    <a href="/dispatch#incidents">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.4 4a1.9 1.9 0 0 1 3.2 0l8.1 14.2a1.9 1.9 0 0 1-1.7 2.8H4a1.9 1.9 0 0 1-1.7-2.8zM12 10v4M12 17v.1"/></svg>
+      <div><span>未结异常</span><strong id="incidents">—</strong><small>件</small></div>
+    </a>
+  </section>
+
+  <div class="workbench">
+    <section class="viewer" aria-label="SkyMind 航线预演">
+      <div class="view-top">
+        <div class="view-heading"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 10 5-10 5L2 7zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg>
+          <h2>三维航线预演</h2><span id="source"></span>
+        </div>
+        <button id="expand" aria-label="展开地图" title="展开地图" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
+      </div>
+      <div id="air-host">
+        <div class="map-key"><span>已飞</span><span>规划</span></div>
+        <div id="empty-scene" role="status">正在准备三维场景…</div>
+      </div>
+      <div class="transport">
+        <button id="play" disabled aria-label="播放预演" title="播放预演"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 4 14 8-14 8z"/></svg></button>
+        <output id="elapsed" for="seek">00:00</output>
+        <input type="range" id="seek" min="0" max="1" step=".1" disabled aria-label="预演时间" value="0">
+        <span id="duration">00:00</span>
+        <select id="rate" aria-label="预演倍速"><option value="5">5×</option><option value="15">15×</option><option value="30" selected>30×</option><option value="60">60×</option></select>
+      </div>
+      <div class="route-strip"><div id="fleet" aria-label="聚焦虚拟设备"></div><span id="frame-info"></span></div>
+    </section>
+
+    <section class="planner" aria-labelledby="planning">
+      <div class="section-head"><h2 id="planning">联动推演</h2><a href="/dispatch#tasks">查看订单 <span aria-hidden="true">↗</span></a></div>
+      <div class="switcher" role="group" aria-label="推演来源">
+        <button id="orders" aria-pressed="false" disabled>业务订单 <span id="order-count"></span></button>
+        <button id="route" aria-pressed="false" hidden>自选航线</button>
+        <button id="sample" aria-pressed="false" disabled>示例任务</button>
+      </div>
+      <div id="choices" aria-label="可选任务"></div>
+      <div id="route-fields" class="params" hidden>
+        <label>发货门店<select id="pickup"></select></label>
+        <label>取餐站<select id="dropoff"></select></label>
+        <label>包裹重量<span><input id="grams" type="number" min="1" max="100000" step="1" value="500" required>g</span></label>
+      </div>
+      <div id="selection-note"></div>
+      <div class="params">
+        <label>虚拟机队<select id="fleet-size"><option value="1">1 架</option><option value="2" selected>2 架</option><option value="3">3 架</option><option value="4">4 架</option></select></label>
+        <label>巡航速度<span><input id="speed" type="number" min="5" max="25" step="1" value="14" required>m/s</span></label>
+        <label>送达时限<span><input id="deadline" type="number" min="1" max="180" step="1" value="20" required>分钟</span></label>
+      </div>
+      <div class="comparison">
+        <div class="columns"><span>调度策略</span><span>派出</span><span>总里程</span><span>平均送达</span></div>
+        <div id="plans" role="group" aria-label="比较调度策略"></div>
+      </div>
+      <div id="plan-note" role="status"></div>
+      <div class="commit">
+        <button id="save" disabled>在 SkyMind 中打开 <span aria-hidden="true">→</span></button>
+        <p id="boundary">仅写入仿真库，业务订单和设备状态保持不变</p>
+      </div>
+    </section>
+  </div>
+  <section class="history" aria-labelledby="history-title">
+    <div class="section-head"><h2 id="history-title">近期联动推演</h2>
+      <div><a href="/sky#experiment">算法实验 <span aria-hidden="true">↗</span></a><a href="/sky#benchmark">算法评估 <span aria-hidden="true">↗</span></a></div>
+    </div>
+    <div id="history" aria-live="off"></div>
+  </section>
+</main>
+</body>
+</html>

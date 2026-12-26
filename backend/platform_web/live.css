@@ -1,0 +1,36 @@
+@import url('./sky.css');
+@import url('./command.css');
+/* React and the desk share one viewport. The local renderer stays inside
+   SkyMind's normal map slot, including its responsive sidebar layout. */
+.platform-field,.platform-air { position:absolute; inset:0; overflow:hidden; isolation:isolate }
+.platform-air { container:linked-air / size; background:radial-gradient(ellipse at 50% 58%,#174351,#0d2638 78%); }
+.platform-live-info { position:absolute; top:12px; left:15px; display:flex; gap:9px; color:#aec9d7; font:12px/1.4 "Segoe UI","Microsoft YaHei UI",sans-serif; pointer-events:none }
+.platform-live-info span { border-radius:5px; background:#102a3ddb; padding:4px 8px }
+.platform-live-info span:first-child { color:#89f0d7; background:#163d43 }
+.platform-field>button { position:absolute; top:48%; left:50%; transform:translate(-50%,-50%) }
+.platform-air .air-camera button,.platform-air .air-instruments button,.platform-air .air-label { min-height:0 }
+.platform-air .air-camera button { padding:0 }
+.platform-air .air-pins .air-label { padding:4px 7px; font-size:12px; gap:5px }
+.platform-air .air-instruments button { padding:3px 7px }
+.platform-air .air-camera .air-compass { border-radius:50% }
+/* Reserve the bottom row for the scale, model switch and map credits. */
+@container linked-air (max-height:280px){
+  .platform-air .air-camera { top:40px; gap:2px }
+  .platform-air .air-camera button { width:32px; height:32px }
+  .platform-air .air-camera .air-compass { margin-bottom:1px }
+}
+@container linked-air (max-height:230px){
+  .platform-air .air-camera { top:34px; gap:1px }
+  .platform-air .air-camera button { width:30px; height:28px }
+}
+@media(max-width:820px){
+  html[data-platform=sky] .delivery-simulation .delivery-context { flex-wrap:wrap }
+  .platform-live-info { gap:4px; left:7px; top:8px; font-size:11px }
+  .platform-live-info span { padding:3px 5px }
+}
+@media(max-width:480px){
+  .platform-live-info span:nth-child(2) { display:none }
+  html[data-platform=sky] .delivery-simulation .delivery-workspace { padding-block:10px }
+  html[data-platform=sky] .delivery-context h1 { font-size:17px }
+  html[data-platform=sky] .delivery-overview dd { font-size:17px }
+}

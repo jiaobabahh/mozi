@@ -1,4 +1,5 @@
 import {forget, isTrial, offlineExit, requestJson, sessionToken, signOut} from './session.js?v=4';
+import {createWorkspaceSync} from './workspace-sync.js';
 import {button, el, time} from './workspace-ui.js?v=2';
 import {assignment,modePanel,decisionPanel} from './dispatch-controls.js';
 
@@ -13,9 +14,21 @@ const labels = {
   verify_pickup:'核验取餐码', record_load:'补录接货', resolve_pickup:'复核已取餐',
   heartbeat:'上报心跳', position:'上报位置', telemetry:'上报状态', takeover:'人工接管',resume:'恢复调度'
 };
-let key = sessionToken(), epoch = 0, sequence = 0, latest = null, timer = null, desk = null;
-let submit = null, syncDialog = null, dialogTicket = 0, saving = false, feedbackTimer = null;
-let playback = null, disconnected = false;
+let key = sessionToken(), latest = null, desk = null;
+let submit = null, syncDialog = null, dialogTicket = 0, retryTicket = null, feedbackTimer = null;
+let playback = null;
+const sync = createWorkspaceSync({
+  load: signal => api('workspace/' + portal + '?' + desk.query(), undefined, signal),
+  render: showSnapshot,
+  stale: pauseDesk,
+  expire(status) {
+    clear();
+    if (status === 401) forget();
+    location.replace(exitPage);
+  }
+});
+const {refresh, scheduleSearch} = sync;
+
 function closePlayer(){
   playback?.dispose();
   playback=null;
@@ -23,21 +36,20 @@ function closePlayer(){
 }
 dialog.addEventListener('close',()=>{if(!dialog.open)closePlayer()});
 
-function api(path, data) {
+function api(path, data, signal) {
   return requestJson('/api/' + path, {
-    method: data ? 'POST' : 'GET', cache:'no-store',
+    method: data ? 'POST' : 'GET', signal,
     headers: {Authorization:'Bearer ' + key, 'Content-Type':'application/json'},
     body: data ? JSON.stringify(data) : undefined
   });
 }
 
 function clear() {
-  epoch++;
+  sync.stop();
   desk?.dispose?.();
   closePlayer();
   key = '';
   latest = null;
-  clearTimeout(timer);
   clearTimeout(feedbackTimer);
   dialogTicket++;
   submit = syncDialog = null;
@@ -58,50 +70,33 @@ function clear() {
   $('status').textContent = '';
 }
 
-function scheduleSearch() {
-  // Invalidate outstanding polls immediately so they cannot refill a newly filtered table.
-  sequence++;
-  clearTimeout(timer);
-  timer = setTimeout(refresh, 220);
+function showSnapshot(model) {
+  latest = model;
+  $('status').textContent = '';
+  $('logout').hidden = false;
+  desk.render(model);
+  if (model.scanner?.failures) {
+    $('status').textContent='定时检查已连续失败 '+model.scanner.failures+' 次，系统正在重试。上次成功 '+time(model.scanner.last_success);
+  }
+  if (dialog.open && !sync.saving) {
+    if (retryTicket === dialogTicket) {
+      retryTicket = null;
+      $('confirm').disabled = false;
+    }
+    syncDialog?.(model);
+  }
 }
 
-async function refresh() {
-  if (!key) return;
-  const turn = epoch, request = ++sequence;
-  clearTimeout(timer);
-  try {
-    const model = await api('workspace/' + portal + '?' + desk.query());
-    if (turn !== epoch || request !== sequence) return;
-    latest = model;
-    $('status').textContent = '';
-    $('logout').hidden = false;
-    desk.render(model);
-    disconnected = false;
-    if (model.scanner?.failures) {
-      $('status').textContent='定时检查已连续失败 '+model.scanner.failures+' 次，系统正在重试。上次成功 '+time(model.scanner.last_success);
-    }
-    if (dialog.open && syncDialog && !saving) syncDialog(model);
-  } catch (error) {
-    if (turn !== epoch || request !== sequence) return;
-    if (error.status === 401 || error.status === 403) {
-      clear();
-      if (error.status === 401) forget();
-      location.replace(exitPage);
-      return;
-    }
-    disconnected = true;
-    desk?.stale?.();
-    if (dialog.open && submit) {
-      // Invalidate pending panel callbacks too. A recovered poll must not authorize an old draft.
-      dialogTicket++;
-      submit = syncDialog = null;
-      $('confirm').hidden = $('confirm').disabled = true;
-      $('dialog-error').textContent = '同步中断，已暂停提交。恢复后请返回列表，核对最新进度再操作。';
-    }
-    $('status').textContent = '同步失败，已暂停操作。请检查连接，系统将自动重试。';
-  } finally {
-    if (turn === epoch && request === sequence && key) timer = setTimeout(refresh, 4000);
+function pauseDesk() {
+  desk.stale();
+  if (dialog.open && submit) {
+    // A recovered poll must not authorize an old draft or a pending panel callback.
+    dialogTicket++;
+    submit = syncDialog = null;
+    $('confirm').hidden = $('confirm').disabled = true;
+    $('dialog-error').textContent = '同步中断，已暂停提交。恢复后请返回列表，核对最新进度再操作。';
   }
+  $('status').textContent = '同步失败，已暂停操作。请检查连接，系统将自动重试。';
 }
 
 $('logout').onclick = async () => {
@@ -117,6 +112,7 @@ $('cancel').onclick = () => dialog.close();
 function editor(title, content, onSubmit) {
   closePlayer();
   dialogTicket++;
+  retryTicket = null;
   $('dialog-title').textContent = title;
   $('fields').replaceChildren(...content);
   $('dialog-error').textContent = '';
@@ -138,28 +134,20 @@ function feedback(message) {
 
 $('edit').onsubmit = async event => {
   event.preventDefault();
-  if (!submit || saving || disconnected || $('confirm').disabled) return;
-  const turn = epoch, ticket = dialogTicket;
-  saving = true;
+  if (!submit || sync.saving || !sync.connected || $('confirm').disabled) return;
+  const ticket = dialogTicket;
   $('confirm').disabled = true;
-  try {
-    const result = await submit();
-    if (turn !== epoch) return;
-    if (ticket === dialogTicket) dialog.close();
-    if (typeof result === 'string') feedback(result);
-    await refresh();
-  } catch (error) {
-    if (turn === epoch && ticket === dialogTicket && dialog.open) {
+  await sync.commit(submit, {
+    success(result) {
+      if (ticket === dialogTicket) dialog.close();
+      if (typeof result === 'string') feedback(result);
+    },
+    failure(error) {
+      if (ticket !== dialogTicket || !dialog.open) return;
       $('dialog-error').textContent = error.message;
-      await refresh();
+      retryTicket = ticket;
     }
-  } finally {
-    saving = false;
-    if (dialog.open && ticket === dialogTicket && !disconnected) {
-      $('confirm').disabled = false;
-      if (syncDialog && latest) syncDialog(latest);
-    }
-  }
+  });
 };
 
 function field(title, control) {
@@ -184,14 +172,14 @@ async function history(order) {
     el('p', '更新于 ' + time(order.changed) + (order.scheduled ? '　预约 ' + time(order.scheduled) : ''), 'muted'),
     ...(order.device?[button('查看上报轨迹',()=>track(order))]:[]),timeline
   ], null);
-  const turn = epoch, ticket = dialogTicket;
+  const ticket = dialogTicket;
   try {
     const events = await api('orders/' + encodeURIComponent(order.id) + '/history');
-    if (turn === epoch && ticket === dialogTicket && dialog.open) {
+    if (ticket === dialogTicket && dialog.open) {
       timeline.replaceChildren(...(events.length ? records(events) : [el('p', '暂无操作记录')]));
     }
   } catch (error) {
-    if (turn === epoch && ticket === dialogTicket && dialog.open) timeline.textContent = error.message;
+    if (ticket === dialogTicket && dialog.open) timeline.textContent = error.message;
   }
 }
 
@@ -230,7 +218,7 @@ function issueHistory(issue) {
       guidance.textContent=current.severity+' · '+current.advice;
       timeline.replaceChildren(...records(current.history));
       if (canReply) {
-        $('confirm').disabled=!!current.closed||saving||disconnected;
+        $('confirm').disabled=!!current.closed||sync.saving||!sync.connected;
         input.disabled=!!current.closed;
         if(current.closed)$('dialog-error').textContent='此申请已答复，请查看最新记录。';
       }
@@ -269,7 +257,7 @@ function openDispatchPanel(panel) {
   if(panel.dispose)playback=panel;
   if(panel.className)dialog.classList.add(panel.className);
   const ticket=dialogTicket;
-  syncDialog=model=>panel.refresh(model,()=>ticket===dialogTicket&&dialog.open&&!saving);
+  syncDialog=model=>panel.refresh(model,()=>ticket===dialogTicket&&dialog.open&&!sync.saving);
   syncDialog(latest);
 }
 
@@ -441,5 +429,5 @@ if (key) {
     desk=createPartnerDesk({act:action,labels,report,refresh});
   }
   refresh();
-} else location.replace(entry);
+} else if (document.documentElement?.dataset?.platform !== 'dispatch') location.replace(entry);
 window.addEventListener('pageshow', event => { if (event.persisted) location.reload(); });

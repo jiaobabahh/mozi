@@ -21,6 +21,19 @@ class FulfillmentTests(unittest.TestCase):
         self.keys = {name:'Bearer '+key for name,key in keys.items()}
         self.counter = 0
 
+    def test_dispatch_model_contains_station_and_detachable_vehicle(self):
+        import json
+        import struct
+        from backend.fulfillment.app import dispatch_model
+        model = dispatch_model()
+        self.assertEqual(model.media_type,'model/gltf-binary')
+        with Path(model.path).open('rb') as source:
+            magic,version,size,length,kind = struct.unpack('<4sIII4s',source.read(20))
+            self.assertEqual((magic,version,size,kind),(b'glTF',2,Path(model.path).stat().st_size,b'JSON'))
+            graph = json.loads(source.read(length))
+        roots = {graph['nodes'][i]['name'] for i in graph['scenes'][graph['scene']]['nodes']}
+        self.assertTrue({'MOZI_D-01','Cargo','H1','C1','Door_A1','Door_A2'} <= roots)
+
     def place(self, **kwargs):
         self.counter += 1
         body = Purchase(product='rice',station='海棠站',request_key=f'client-{self.counter:04}',**kwargs)

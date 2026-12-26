@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useImperativeHandle, useRef, type Ref } from 'react'
 import * as Cesium from 'cesium'
 import { configureMap } from '../services/basemap'
+import { onPlatform } from '../services/platformTransport'
 import { chinaCameraView, createMapViewer, returnToChina } from '../services/mapWorkspace'
 import { telemetryStore } from '../services/telemetryStore'
 import { installMapLabelLayout } from '../services/cesiumMapLabels'
@@ -41,8 +42,27 @@ const CITY_VIEW = {
   headingDeg: 0,
 } as const
 
+// The operations page opens on the working area of the simulated fleet.
+// Use the same starting coordinates as the aircraft entities until telemetry arrives.
+function fitOperationsArea(viewer: Cesium.Viewer, telemetry: Record<string, UavTelemetry>) {
+  const aircraft = Object.values(telemetry).filter(item =>
+    Number.isFinite(item.lon) && Number.isFinite(item.lat) && Number.isFinite(item.alt))
+  const points = aircraft.length ? aircraft : INITIAL_UAVS
+  const sphere = Cesium.BoundingSphere.fromPoints(
+    points.map(item => Cesium.Cartesian3.fromDegrees(item.lon, item.lat, item.alt)),
+  )
+  viewer.trackedEntity = undefined
+  viewer.camera.cancelFlight()
+  viewer.camera.flyToBoundingSphere(sphere, {
+    offset: new Cesium.HeadingPitchRange(0, Cesium.Math.toRadians(-65), Math.max(9000, sphere.radius * 2.55)),
+    duration: 0,
+  })
+  viewer.scene.requestRender()
+}
+
 /** 地图镜头命令：由 App 的地图工具组通过 ref 触发，避免把相机逻辑搬进 App。 */
 export interface CesiumViewerHandle {
+  fitOperationsArea: () => void
   /** 回到中国全局视角（并解除无人机跟随），保留旧接口供现有工具栏调用。 */
   resetToCityView: () => void
   /** 把镜头框住当前有遥测数据的机队；返回被框住的飞行器数量，0 表示暂无可定位目标。 */
@@ -143,7 +163,12 @@ export function CesiumViewer({
     return aircraft.length
   }, [])
 
-  useImperativeHandle(ref, () => ({ resetToCityView, focusFleet }), [resetToCityView, focusFleet])
+  useImperativeHandle(ref, () => ({
+    resetToCityView, focusFleet,
+    fitOperationsArea() {
+      if (viewerRef.current) fitOperationsArea(viewerRef.current, latestTelemetryRef.current)
+    },
+  }), [resetToCityView, focusFleet])
 
   useEffect(() => {
     if (!containerRef.current) return
@@ -195,7 +220,7 @@ export function CesiumViewer({
     viewer.scene.screenSpaceCameraController.maximumZoomDistance = 20000000
 
     const removeInitialCamera = viewer.scene.postRender.addEventListener(() => {
-      if (!viewer.trackedEntity) viewer.camera.setView(chinaCameraView())
+      if (!viewer.trackedEntity && !onPlatform()) viewer.camera.setView(chinaCameraView())
       removeInitialCamera()
     })
 
@@ -778,7 +803,8 @@ export function CesiumViewer({
     if (!viewer || focusUavId) return
 
     if (activeSectorId === 'ALL') {
-      returnToChina(viewer)
+      if (onPlatform()) fitOperationsArea(viewer, latestTelemetryRef.current)
+      else returnToChina(viewer)
       return
     }
 

@@ -234,6 +234,8 @@ function parseFrame(data: string): ParsedFrame {
   }
 }
 
+import { platformSession } from './platformTransport.ts'
+
 export function getTelemetryUrl() {
   const url = new URL('/ws/telemetry', window.location.href)
   url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
@@ -316,7 +318,10 @@ class TelemetryStore {
   private connect() {
     this.setStatus('connecting')
 
-    const socket = new WebSocket(getTelemetryUrl())
+    const session = platformSession()
+    const socket = session
+      ? new WebSocket(getTelemetryUrl(), ['mozi.local', session])
+      : new WebSocket(getTelemetryUrl())
     this.socket = socket
 
     socket.onopen = () => {

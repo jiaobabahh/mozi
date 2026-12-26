@@ -295,12 +295,20 @@ export function createMapPanel({openOrders,track,network,plan,openFleet,api}){
     };
   }
   $('fit-map').onclick=()=>choose(null);
-  $('air-wide').onclick=$('wide-map').onclick=()=>{
-    const expanded=$('delivery-map').classList.toggle('wide');
+  function setExpanded(expanded){
+    $('delivery-map').classList.toggle('wide',expanded);
+    const label=expanded?'收起地图':'展开地图';
     for(const id of ['wide-map','air-wide']){
-      $(id).textContent=expanded?'收起地图':'展开地图';
-      $(id).setAttribute('aria-pressed',String(expanded));
+      const button=$(id);
+      if(button.hasAttribute('aria-label')){
+        button.setAttribute('aria-label',label);
+        button.title=label;
+      }else button.textContent=label;
+      button.setAttribute('aria-pressed',String(expanded));
     }
+  }
+  $('air-wide').onclick=$('wide-map').onclick=()=>{
+    setExpanded(!$('delivery-map').classList.contains('wide'));
     $('delivery-map').scrollIntoView({block:'nearest'});
   };
   function stale(){
@@ -309,5 +317,9 @@ export function createMapPanel({openOrders,track,network,plan,openFleet,api}){
     if(liveView.mode==='follow')liveView.mode='single';
     if(!$('delivery-map').closest('[data-screen]').hidden)draw();
   }
-  return {render,tick,stale,focusTrip,hide(){signature='';air.hide()},dispose(){air.dispose();atlas?.destroy();network.dispose()}};
+  return {render,tick,stale,focusTrip,hide(){
+    signature='';
+    air.hide();
+    if($('delivery-map').classList.contains('wide'))setExpanded(false);
+  },dispose(){air.dispose();atlas?.destroy();network.dispose()}};
 }

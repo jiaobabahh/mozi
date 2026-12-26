@@ -180,7 +180,7 @@ export function createAirspace({openOrders,track,plan,openFleet,api,liveView,sel
     details(j);
     if(focus)[...document.querySelectorAll('#air-jobs button,#air-details button')]
       .find(b=>b.textContent===focus)?.focus({preventScroll:true});
-    const note=example?'点击航线聚焦，拖动旋转。演示数据独立于实时订单。':
+    const note=example?'点击无人机聚焦，选择「跟随设备」查看降落。演示数据独立于实时订单。':
       !j&&jobs.length?'点击航线或选择设备，查看本趟任务。':
       !j?'分配设备后可跟踪配送任务。选择「航线演示」体验三维跟随和回放。':
       j.stale?'跟随已暂停，仅保留最近记录。计划高度为示意。':

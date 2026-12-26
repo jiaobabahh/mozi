@@ -162,6 +162,13 @@ class DeliveryRun:
             run.recording.capture(run)
         return run
 
+    def restore(self, record, anchor):
+        """Roll back a failed operation without changing the clock or the lock held by its caller."""
+        restored = type(self).from_record(record, clock=self.clock)
+        restored.anchor = anchor
+        restored.lock = self.lock
+        self.__dict__ = restored.__dict__
+
     def _event(self, kind, message, order_id=None, at=None, **details):
         self.event_sequence += 1
         self.events.append({'id': self.event_sequence, 'time': self.elapsed if at is None else at,
@@ -739,6 +746,10 @@ class DeliveryRun:
 
     def export(self):
         self.sync()
+        return self.export_current()
+
+    def export_current(self):
+        """Serialize the state under the caller's lock, without a second clock tick."""
         if self.rolling is not None:
             checkpoint = self.to_record()
             checkpoint.pop('recording', None)
@@ -845,8 +856,23 @@ class DeliveryRun:
                     'height_m': 320} for i, b in enumerate(self.scene['blocks'] + [Block(z['x'], z['y'], z['half']) for z in self.zones])],
                 'optimized': strategy, 'baseline': strategy}
 
-    def snapshot(self, include_plan=True):
+    @property
+    def needs_checkpoint(self):
+        """Idle, committed frames can be served without touching the clock or the archive."""
+        if self.state == 'STOPPED':
+            return False
+        return self.state == 'RUNNING' or self.saved_at is None or bool(self.recording.data['pending'])
+
+    def snapshot(self, include_plan=True, *, known_revision=None):
         self.sync()
+        return self.snapshot_current(include_plan, known_revision=known_revision)
+
+    def snapshot_current(self, include_plan=True, *, known_revision=None):
+        """Read a frame under the caller's lock without advancing the simulation."""
+        # Rolling releases and fault handling can change the plan during sync.
+        # Compare the client revision with the frame being returned.
+        if known_revision is not None:
+            include_plan = known_revision != self.revision
         return self._snapshot_current(include_plan)
 
     def _snapshot_current(self, include_plan=True, *, for_recording=False):

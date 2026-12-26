@@ -1,9 +1,9 @@
 .map-basemap-status {
   position: absolute;
-  z-index: 2;
-  right: 12px;
-  bottom: 30px;
-  max-width: calc(100% - 24px);
+  z-index: 5;
+  left: 12px;
+  bottom: 32px;
+  max-width: min(460px, calc(100% - 24px));
   padding: 7px 10px;
   border: 1px solid #96723b;
   border-radius: 6px;
@@ -25,7 +25,17 @@
 }
 .map-unavailable strong { font-size: 18px; font-weight: 600; }
 .map-unavailable p { max-width: 360px; color: #a3bac9; font-size: 13px; }
-.map-basemap-status { z-index: 5; left: 12px; right: auto; bottom: 32px; max-width: min(460px, calc(100% - 24px)); }
+.map-notices {
+  position: absolute;
+  inset: auto 12px 32px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  pointer-events: none;
+}
+.map-notices > div { max-width: 100%; }
+.map-notices .map-basemap-status { position: static; max-width: min(460px, 100%); }
 .china-city-entry .map-basemap-status { bottom: 98px; }
 .map-basemap-status[data-state=loading] { color: #bdd3e1; border-color: #3b5869; }
 

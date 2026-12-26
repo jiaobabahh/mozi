@@ -1,25 +1,29 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import * as Cesium from 'cesium'
-import { Crosshair, Pause, Play, RefreshCw, Compass, LocateFixed } from 'lucide-react'
+import { Crosshair, Pause, Play, RefreshCw, Compass, LocateFixed, Maximize, Minimize, Layers3, Package, Drone, CircleCheck, CircleAlert } from 'lucide-react'
+import { focusCenter, previewCenter, showCenter } from '../services/cityPreview'
+import { onPlatform } from '../services/platformTransport'
 import { requestJson } from '../services/api'
-import { deliveryPosition, deliveryState, type DeliveryPlan, type DeliveryPoint } from '../services/deliveryPlayback'
+import { deliveryState, type DeliveryPlan } from '../services/deliveryPlayback'
 import { configureMap } from '../services/basemap'
 import { chinaCameraView, createMapViewer, returnToChina } from '../services/mapWorkspace'
 import { deliveryStart, type DeliveryEntry } from '../services/deliveryCities'
 import { LiveDeliveryControls } from './LiveDeliveryControls'
+import { PlatformFlightView } from './PlatformFlightView'
+import { usePlatformRun } from '../hooks/usePlatformRun'
+import { savedDeliveryRun, useDeliverySession } from '../hooks/useDeliverySession'
 import { WorkspaceNavigation, type WorkspacePage } from './WorkspaceNavigation'
 import { DeliveryExperiment } from './DeliveryExperiment'
+import { createDeliveryScene } from '../services/deliveryScene'
 import { installDeliveryMapLabels } from '../services/deliveryMapLabels'
-import { deliveryLocalPoint, undeliveredOrderCount, type DeliveryRunSnapshot, type DeliveryMapPick, type DeliveryPickKind } from '../services/deliveryRuntime'
+import { deliveryLocalPoint, undeliveredOrderCount, type DeliveryMapPick, type DeliveryPickKind } from '../services/deliveryRuntime'
 import './DeliverySimulation.css'
 
 interface City { id: string; name: string; lon: number; lat: number }
 const minutes = (seconds: number | null) => seconds === null ? '—' : `${(seconds / 60).toFixed(1)} 分钟`
-const cartesian = (point: DeliveryPoint) => Cesium.Cartesian3.fromDegrees(point.lon, point.lat, point.alt)
-const colors = ['#67d9f4', '#f9be65', '#a99bff', '#5ee7b0']
 
 export function DeliverySimulation({ onClose, initialView = 'delivery', onNavigate, entry = { kind: 'resume' }, onChooseCity }: { onClose: () => void; initialView?: 'delivery' | 'experiment'; onNavigate?: (page: WorkspacePage) => void; entry?: DeliveryEntry; onChooseCity?: () => void }) {
-  const [{city: initialCity, runId}] = useState(() => deliveryStart(entry, sessionStorage.getItem('mozi-delivery-run')))
+  const [{city: initialCity, runId}] = useState(() => deliveryStart(entry, savedDeliveryRun()))
   const [cities, setCities] = useState<City[]>([])
   const [cityId, setCityId] = useState(initialCity?.id ?? 'shenzhen')
   const initialCityRef = useRef(initialCity)
@@ -29,31 +33,70 @@ export function DeliverySimulation({ onClose, initialView = 'delivery', onNaviga
   const [page, setPage] = useState<'delivery' | 'experiment'>(initialView)
   const [experimentMap, setExperimentMap] = useState(false)
   const liveMode = page === 'delivery'
-  const [livePlan, setLivePlan] = useState<DeliveryPlan | null>(null)
-  const [liveFrame, setLiveFrame] = useState<DeliveryRunSnapshot | null>(null)
+  const unified = onPlatform()
+  const [wideMap, setWideMap] = useState(false)
+  const live = useDeliverySession(runId, liveMode)
+  const { snapshot: liveFrame } = live.state
+  const livePlan = liveFrame?.plan ?? null
   const [pickKind, setPickKind] = useState<DeliveryPickKind | null>(null)
   const mapPicker = useRef<((point: DeliveryMapPick) => void) | null>(null)
   const registerMapPicker = useCallback((handler: ((point: DeliveryMapPick) => void) | null) => { mapPicker.current = handler }, [])
-  const liveRevision = useRef('')
-  const mapCenter = useRef('')
+  const scene = useRef<ReturnType<typeof createDeliveryScene> | null>(null)
   const plan = liveMode ? livePlan : comparisonPlan
   const [error, setError] = useState<string | null>(null), [loading, setLoading] = useState(false)
   const [method, setMethod] = useState<'optimized' | 'baseline'>('optimized')
-  const [time, setTime] = useState(0), [running, setRunning] = useState(false), [speed, setSpeed] = useState(30)
-  const [selected, setSelected] = useState<string | null>(null)
+  const [playbackTime, setTime] = useState(0), [running, setRunning] = useState(false), [speed, setSpeed] = useState(30)
+  const [comparisonSelection, setSelected] = useState<string | null>(null)
+  const time = liveMode ? liveFrame?.time ?? 0 : playbackTime
+  const selected = liveMode ? live.state.selectedId : comparisonSelection
   const container = useRef<HTMLDivElement>(null), viewer = useRef<Cesium.Viewer | null>(null)
+  const statusHost = useRef<HTMLDivElement>(null)
   const request = useRef<AbortController | null>(null)
   const strategy = plan?.[liveMode ? 'optimized' : method]
   const playing = !liveMode && running && !!strategy && time < strategy.makespan_seconds
-  const receiveFrame = useCallback((frame: DeliveryRunSnapshot) => {
-    if (frame.plan && liveRevision.current !== `${frame.id}:${frame.revision}`) {
-      liveRevision.current = `${frame.id}:${frame.revision}`
-      setLivePlan(frame.plan)
-      const jobs = frame.plan.optimized.jobs
-      setSelected(previous => previous && jobs.some(job => job.id === previous) ? previous : jobs[0]?.id ?? null)
-    }
-    setLiveFrame(frame); setTime(frame.time)
+  const { link, waiting, failed, readOnly } = usePlatformRun(liveMode ? live.state.runId : null)
+  const [geographicRun, setGeographicRun] = useState<string | null>(null)
+  const linked = liveFrame && link?.id === liveFrame.id ? link : null
+  const canModel = !!linked && !!plan && !liveFrame?.zones.length && !liveFrame?.faults?.length
+  const model = canModel && geographicRun !== liveFrame?.id && !pickKind
+  const needsMap = !waiting && !model
+  const center = useMemo(() => unified && liveMode && !live.state.runId && !plan
+    ? previewCenter(cityId, cities, initialCity, lon, lat) : null,
+  [unified, liveMode, live.state.runId, plan, cityId, cities, initialCity, lon, lat])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    void requestJson('/api/delivery/cities', { signal: controller.signal }).then((data) => {
+      if (typeof data !== 'object' || data === null || !('cities' in data) || !Array.isArray(data.cities)) throw new Error('城市列表格式不正确')
+      setCities(data.cities as City[])
+    }).catch((cause) => { if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : '城市加载失败') })
+    return () => { controller.abort(); request.current?.abort() }
   }, [])
+
+  useEffect(() => {
+    if (!needsMap || !container.current) return
+    const map = createMapViewer(container.current, { baseLayer: false, animation: false, timeline: false,
+      baseLayerPicker: false, geocoder: false, homeButton: false, sceneModePicker: false,
+      navigationHelpButton: false, fullscreenButton: false, selectionIndicator: false, infoBox: false })
+    if (!map) return
+    viewer.current = map
+    scene.current = createDeliveryScene(map)
+    const removeLabelLayout = installDeliveryMapLabels(map)
+    const removeBasemap = configureMap(map, import.meta.env.VITE_TIANDITU_TOKEN, statusHost.current)
+    const removeInitialCamera = map.scene.postRender.addEventListener(() => {
+      const city = initialCityRef.current
+      // An already mounted preview or run owns the camera, even on a slow first frame.
+      if (!map.entities.values.length) map.camera.setView(city ? { destination: Cesium.Cartesian3.fromDegrees(city.lon, city.lat, 16000),
+        orientation: { heading: 0, pitch: -Math.PI / 2, roll: 0 } } : chinaCameraView())
+      removeInitialCamera()
+    })
+    const attribution = map.container.querySelector('.cesium-credit-expand-link')
+    if (attribution) { attribution.textContent = '地图数据来源'; attribution.setAttribute('aria-label', '地图数据来源') }
+    const title = map.container.querySelector('.cesium-credit-lightbox-title')
+    if (title) title.textContent = '地图数据来源'
+    map.container.querySelector('.cesium-credit-lightbox-close')?.setAttribute('aria-label', '关闭地图数据来源')
+    return () => { removeInitialCamera(); removeLabelLayout(); removeBasemap(); scene.current = null; viewer.current = null; map.destroy() }
+  }, [needsMap])
 
   useEffect(() => {
     const map = viewer.current
@@ -68,111 +111,16 @@ export function DeliverySimulation({ onClose, initialView = 'delivery', onNaviga
       mapPicker.current?.({ kind: pickKind, x, y, sequence: Date.now() }); setPickKind(null)
     }, Cesium.ScreenSpaceEventType.LEFT_CLICK)
     return () => handler.destroy()
-  }, [liveMode, pickKind, plan])
+  }, [liveMode, pickKind, plan, needsMap])
 
   useEffect(() => {
-    const controller = new AbortController()
-    void requestJson('/api/delivery/cities', { signal: controller.signal }).then((data) => {
-      if (typeof data !== 'object' || data === null || !('cities' in data) || !Array.isArray(data.cities)) throw new Error('城市列表格式不正确')
-      setCities(data.cities as City[])
-    }).catch((cause) => { if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : '城市加载失败') })
-    return () => { controller.abort(); request.current?.abort() }
-  }, [])
+    scene.current?.render(plan, strategy, time, selected, liveMode ? liveFrame : null)
+  }, [plan, strategy, selected, time, liveMode, liveFrame, needsMap])
 
   useEffect(() => {
-    if (!container.current) return
-    const map = createMapViewer(container.current, { baseLayer: false, animation: false, timeline: false,
-      baseLayerPicker: false, geocoder: false, homeButton: false, sceneModePicker: false,
-      navigationHelpButton: false, fullscreenButton: false, selectionIndicator: false, infoBox: false })
-    if (!map) return
-    viewer.current = map
-    const removeLabelLayout = installDeliveryMapLabels(map)
-    const removeBasemap = configureMap(map, import.meta.env.VITE_TIANDITU_TOKEN)
-    const removeInitialCamera = map.scene.postRender.addEventListener(() => {
-      const city = initialCityRef.current
-      map.camera.setView(city ? { destination: Cesium.Cartesian3.fromDegrees(city.lon, city.lat, 16000),
-        orientation: { heading: 0, pitch: -Math.PI / 2, roll: 0 } } : chinaCameraView())
-      removeInitialCamera()
-    })
-    const attribution = map.container.querySelector('.cesium-credit-expand-link')
-    if (attribution) { attribution.textContent = '地图数据来源'; attribution.setAttribute('aria-label', '地图数据来源') }
-    const title = map.container.querySelector('.cesium-credit-lightbox-title')
-    if (title) title.textContent = '地图数据来源'
-    map.container.querySelector('.cesium-credit-lightbox-close')?.setAttribute('aria-label', '关闭地图数据来源')
-    return () => { removeInitialCamera(); removeLabelLayout(); removeBasemap(); viewer.current = null; map.destroy() }
-  }, [])
-
-  useEffect(() => {
-    const map = viewer.current
-    if (!map || !plan || !strategy) return
-    map.entities.removeAll()
-    for (const obstacle of plan.obstacles) map.entities.add({ id: `obstacle:${obstacle.id}`, polygon: {
-      hierarchy: new Cesium.PolygonHierarchy(obstacle.corners.map(cartesian)), height: 0, extrudedHeight: obstacle.height_m,
-      material: Cesium.Color.fromCssColorString('#f28c5a').withAlpha(.35), outline: true } })
-    for (const station of plan.stations) map.entities.add({ id: `station:${station.id}`, position: cartesian(station), properties: { labelEligible: true, labelPriority: 30 },
-      point: { pixelSize: 14, color: Cesium.Color.WHITE, outlineWidth: 3, outlineColor: Cesium.Color.fromCssColorString('#5ddbb0'), disableDepthTestDistance: Number.POSITIVE_INFINITY },
-      label: { text: station.id, font: '13px Microsoft YaHei', verticalOrigin: Cesium.VerticalOrigin.BOTTOM, pixelOffset: new Cesium.Cartesian2(0, -25), showBackground: true, backgroundColor: Cesium.Color.fromCssColorString('#0b1622'), disableDepthTestDistance: Number.POSITIVE_INFINITY } })
-    for (const drone of plan.drones) {
-      const color = Cesium.Color.fromCssColorString(colors[plan.drones.indexOf(drone) % colors.length])
-      map.entities.add({ id: `drone:${drone.id}`, position: cartesian(drone.home), properties: { labelEligible: false, labelPriority: 40 }, point: { pixelSize: 11, color, outlineWidth: 2, outlineColor: Cesium.Color.WHITE, disableDepthTestDistance: Number.POSITIVE_INFINITY },
-        label: { text: drone.id, font: '12px Microsoft YaHei', verticalOrigin: Cesium.VerticalOrigin.BOTTOM, pixelOffset: new Cesium.Cartesian2(0, -22), showBackground: true, backgroundColor: Cesium.Color.fromCssColorString('#0b1622'), disableDepthTestDistance: Number.POSITIVE_INFINITY } })
-    }
-    for (const job of strategy.jobs) map.entities.add({ id: `job:${job.id}`, polyline: { positions: job.timeline.map(cartesian),
-      width: 3, material: Cesium.Color.fromCssColorString(colors[Math.max(0, plan.drones.findIndex(d => d.id === job.drone_id)) % colors.length]).withAlpha(.8) } })
-    const centerKey = `${plan.center.lon}:${plan.center.lat}`
-    if (mapCenter.current !== centerKey) {
-      mapCenter.current = centerKey
-      map.camera.flyTo({ destination: Cesium.Cartesian3.fromDegrees(plan.center.lon, plan.center.lat, 16000), duration: .8,
-        orientation: { heading: 0, pitch: -Math.PI / 2, roll: 0 } })
-    }
-  }, [plan, strategy])
-
-  useEffect(() => {
-    const map = viewer.current
-    if (!map || !plan || !strategy) return
-    // MOZI V2：同步实时充电站状态
-    if (liveMode && liveFrame?.stations) {
-      for (const station of liveFrame.stations) {
-        const entity = map.entities.getById(`station:${station.id}`)
-        if (!entity) continue
-
-        const labelText = `${station.id}\n`
-          + `充电 ${station.charging_count}/${station.charging_slots}`
-          + ` · 排队 ${station.waiting_count}`
-        if (entity.label) {
-          entity.label.text = new Cesium.ConstantProperty(labelText)
-        }
-
-        const color = station.waiting_count > 0
-          ? '#ffb454'
-          : station.available_slots === 0 ? '#fb7185' : '#5ddbb0'
-        if (entity.point) {
-          entity.point.outlineColor = new Cesium.ConstantProperty(Cesium.Color.fromCssColorString(color))
-        }
-      }
-    }
-    for (const drone of plan.drones) {
-      const job = strategy.jobs.find(job => job.drone_id === drone.id && job.start <= time && time < job.return_at)
-      const entity = map.entities.getById(`drone:${drone.id}`)
-      if (entity) {
-        const serverDrone = liveMode ? liveFrame?.drones.find(item => item.id === drone.id) : null
-        entity.position = new Cesium.ConstantPositionProperty(cartesian(serverDrone?.position ?? (job ? deliveryPosition(job.timeline, time) : drone.home)))
-        if (entity.properties) {
-          entity.properties.labelEligible = new Cesium.ConstantProperty(Boolean(job && (job.id === selected || time > job.start + 1)))
-          entity.properties.labelPriority = new Cesium.ConstantProperty(job?.id === selected ? 90 : 40)
-        }
-      }
-    }
-    for (const job of strategy.jobs) {
-      const entity = map.entities.getById(`job:${job.id}`)
-      if (entity) entity.show = job.cancelled_at === undefined && !(liveMode && liveFrame?.blocked) && (job.id === selected || (time >= job.start && time < job.return_at))
-    }
-    map.entities.removeById('取货点'); map.entities.removeById('送达点')
-    const job = strategy.jobs.find(job => job.id === selected)
-    if (job) for (const [id, point] of [['取货点', job.pickup], ['送达点', job.dropoff]] as const) map.entities.add({ id, position: cartesian(point), properties: { labelEligible: true, labelPriority: 80 },
-      point: { pixelSize: 10, color: id === '取货点' ? Cesium.Color.YELLOW : Cesium.Color.LIME, disableDepthTestDistance: Number.POSITIVE_INFINITY },
-      label: { text: id, font: '13px Microsoft YaHei', verticalOrigin: Cesium.VerticalOrigin.BOTTOM, pixelOffset: new Cesium.Cartesian2(0, -20), showBackground: true, backgroundColor: Cesium.Color.fromCssColorString('#0b1622'), disableDepthTestDistance: Number.POSITIVE_INFINITY } })
-  }, [plan, strategy, selected, time, liveMode, liveFrame])
+    if (!center || !needsMap || !viewer.current) return
+    return showCenter(viewer.current, center)
+  }, [center, needsMap])
 
   useEffect(() => {
     if (!playing || !strategy) return
@@ -198,7 +146,7 @@ export function DeliverySimulation({ onClose, initialView = 'delivery', onNaviga
 
   const completed = strategy?.jobs.filter(job => time >= job.delivered_at).length ?? 0
   const saved = plan ? plan.baseline.total_distance_m - plan.optimized.total_distance_m : 0
-  const cityName = plan?.city_name ?? cities.find(city => city.id === cityId)?.name ?? initialCity?.name ?? '自定义城市'
+  const cityName = plan?.city_name ?? center?.name ?? cities.find(city => city.id === cityId)?.name ?? (initialCity?.id === cityId ? initialCity.name : '自定义城市')
   return <main className={`delivery-simulation ${liveMode ? 'is-live' : 'is-experiment'} ${experimentMap ? 'show-experiment-map' : ''}`}>
     <header className="delivery-header">
       <div className="workspace-brand"><span className="workspace-brand-mark"><Crosshair size={22} /></span><strong>SkyMind</strong><span>低空协同</span></div>
@@ -206,41 +154,63 @@ export function DeliverySimulation({ onClose, initialView = 'delivery', onNaviga
         if (onNavigate) { onNavigate(next); return }
         if (next === 'overview') { onClose(); return }
         if (next === 'benchmark') { onClose(); return }
-        setPage(next); setRunning(false); setTime(next === 'delivery' ? liveFrame?.time ?? 0 : 0)
-        setPickKind(null); if (next === 'delivery') liveRevision.current = ''
+        setPage(next); setRunning(false); setTime(0)
+        setPickKind(null)
       }} />
       <span className="workspace-badge">合成仿真</span>
     </header>
     <div className="delivery-workspace">
-      <div className="delivery-context"><div><h1>{liveMode ? '实时配送运行' : '同组订单，比较配送方案'}</h1>
-        <p>{liveMode ? '新订单进入后续队列，在飞任务继续执行。' : '结合可执行订单、未派出数量与航程，比较同一场景。'}</p></div>
+      <div className="delivery-context"><div><h1>{linked ? '联动配送仿真' : liveMode ? '实时配送运行' : '同组订单，比较配送方案'}</h1>
+        <p>{failed ? '原单关联暂不可用，正在重试。' : linked
+          ? !canModel ? '当前场景包含禁飞区或模拟故障，请在地理地图核对航线。'
+          : linked.source === 'orders' ? '基于订单快照的模拟，运行结果不会修改原单。'
+          : linked.source === 'route' ? '按自选取送点与重量试算，使用虚拟机队，不生成业务订单。'
+          : '使用示例航线和虚拟机队，运行结果仅存入仿真库。'
+          : center ? '选择城市并配置订单，创建后查看机队和航线。'
+          : liveMode ? '新订单进入后续队列，在飞任务继续执行。' : '结合可执行订单、未派出数量与航程，比较同一场景。'}</p></div>
         {!liveMode && comparisonPlan ? <button type="button" onClick={() => setExperimentMap(value => !value)}>{experimentMap ? '返回实验结果' : '查看回放航线'}</button>
-          : <div className="delivery-city-switch"><span>{cityName}</span>{onChooseCity && <button type="button" onClick={onChooseCity}><Compass size={15} />切换城市</button>}</div>}</div>
+          : <div className="delivery-city-switch"><span>{cityName}</span>
+            {onChooseCity && <button type="button" onClick={onChooseCity}><Compass size={15} />切换城市</button>}</div>}</div>
       {liveMode && <dl className="delivery-overview" aria-label="仿真机队与订单概览">
-        <div><dt>机队规模</dt><dd>{liveFrame ? liveFrame.drones.length : '—'}<small> 架</small></dd></div>
-        <div><dt>{liveFrame?.state === 'STOPPED' ? '未送达' : '待送达'}</dt><dd>{liveFrame ? undeliveredOrderCount(liveFrame) : '—'}<small> 单</small></dd></div>
-        <div><dt>已送达</dt><dd>{liveFrame ? liveFrame.metrics.delivered : '—'}<small> 单</small></dd></div>
-        <div><dt>未派出</dt><dd>{liveFrame ? liveFrame.metrics.rejected : '—'}<small> 单</small></dd></div>
+        <div><dt>{unified && <Drone aria-hidden="true" />}机队规模</dt><dd>{liveFrame ? liveFrame.drones.length : '—'}<small> 架</small></dd></div>
+        <div><dt>{unified && <Package aria-hidden="true" />}{liveFrame?.state === 'STOPPED' ? '未送达' : '待送达'}</dt><dd>{liveFrame ? undeliveredOrderCount(liveFrame) : '—'}<small> 单</small></dd></div>
+        <div><dt>{unified && <CircleCheck aria-hidden="true" />}已送达</dt><dd>{liveFrame ? liveFrame.metrics.delivered : '—'}<small> 单</small></dd></div>
+        <div><dt>{unified && <CircleAlert aria-hidden="true" />}未派出</dt><dd>{liveFrame ? liveFrame.metrics.rejected : '—'}<small> 单</small></dd></div>
       </dl>}
-      <div className="delivery-map-stage" hidden={!liveMode && !experimentMap}>
+      <div className={`delivery-map-stage${wideMap ? ' mz-expanded' : ''}`} hidden={!liveMode && !experimentMap}>
+      {unified && <div className="mz-map-head">
+        <h2><Layers3 size={18} aria-hidden="true" />配送地图</h2>
+        {canModel && liveFrame && <div role="group" aria-label="配送视图" className="mz-map-modes">
+          <button type="button" aria-pressed={model} disabled={!!pickKind} onClick={() => setGeographicRun(null)}>三维航线</button>
+          <button type="button" aria-pressed={!model} onClick={() => setGeographicRun(liveFrame.id)}>地理地图</button>
+        </div>}
+        <button className="mz-map-expand" type="button" aria-pressed={wideMap}
+          title={wideMap ? '收起地图' : '展开地图'} aria-label={wideMap ? '收起地图' : '展开地图'}
+          onClick={() => setWideMap(value => !value)}>
+          {wideMap ? <Minimize size={17} /> : <Maximize size={17} />}
+        </button>
+      </div>}
+      {model && liveFrame && linked ? <PlatformFlightView key={liveFrame.id} snapshot={liveFrame}
+        linked={linked} selected={selected} select={live.session.select} fallback={() => setGeographicRun(liveFrame.id)} />
+        : waiting ? <p role="status">正在载入联动场景…</p> : <>
       <div className="delivery-map" ref={container} aria-label="中国区域多城市配送仿真地图" />
       <div className="delivery-map-tools" role="group" aria-label="配送地图视角">
         <button type="button" onClick={() => { if (viewer.current) returnToChina(viewer.current) }}><Compass size={15} />中国全局</button>
-        <button type="button" onClick={() => { if (viewer.current && plan) viewer.current.camera.flyTo({ destination: Cesium.Cartesian3.fromDegrees(plan.center.lon, plan.center.lat, 16000), orientation: { heading: 0, pitch: -Math.PI / 2, roll: 0 }, duration: .6 }) }} disabled={!plan}><Compass size={15} />全城视角</button>
-        <button type="button" disabled={!plan} onClick={() => {
-          const map = viewer.current
-          const points = liveMode ? liveFrame?.drones.map(drone => cartesian(drone.position)) ?? []
-            : plan?.drones.map(drone => {
-              const job = strategy?.jobs.find(item => item.drone_id === drone.id && item.start <= time && time < item.return_at)
-              return cartesian(job ? deliveryPosition(job.timeline, time) : drone.home)
-            }) ?? []
-          if (map && points.length) map.camera.flyToBoundingSphere(Cesium.BoundingSphere.fromPoints(points), { duration: .6,
-            offset: new Cesium.HeadingPitchRange(0, -Math.PI / 2, Math.max(4000, Cesium.BoundingSphere.fromPoints(points).radius * 3)) })
-        }}><LocateFixed size={15} />定位机队</button>
+        <button type="button" disabled={!plan && !center} onClick={() => {
+          if (center && viewer.current) focusCenter(viewer.current, center)
+          else scene.current?.focusCity()
+        }}><Compass size={15} />全城视角</button>
+        <button type="button" disabled={!plan} onClick={() => scene.current?.focusFleet()}><LocateFixed size={15} />定位机队</button>
       </div>
-      {!plan && <p className="delivery-map-empty">尚未创建运行 · 在右侧配置订单并创建，机队与航线将在此显示。</p>}
-      {plan && <div className="delivery-map-key">● 配送站　<span>橙色区域：模拟障碍</span>　点击订单查看航线</div>}
+      <div className="map-notices">
+        {!plan && <p className="delivery-map-empty" role="status">{center
+          ? <><strong>{center.name} · 场景中心</strong>　{center.lon.toFixed(4)}° E　{center.lat.toFixed(4)}° N</>
+          : '尚未创建运行 · 配置订单并创建后，机队与航线将在此显示。'}</p>}
+        {plan && <div className="delivery-map-key">● 配送站　<span>橙色区域：模拟障碍</span>　点击订单查看航线</div>}
+        <div ref={statusHost} />
+      </div>
       {liveMode && pickKind && <div className="delivery-map-pick" role="status">请点击地图选择{pickKind === 'pickup' ? '取货点' : pickKind === 'dropoff' ? '送货点' : '禁飞区中心'}<button type="button" onClick={() => setPickKind(null)}>取消</button></div>}
+      </>}
       </div>
       {!liveMode && !experimentMap && <div className="delivery-experiment-stage">{comparisonPlan
         ? <DeliveryExperiment plan={comparisonPlan} />
@@ -258,7 +228,7 @@ export function DeliverySimulation({ onClose, initialView = 'delivery', onNaviga
           {error && <p className="delivery-error" role="alert">{error}。可检查后端后重新生成。</p>}
         </form>
         </details>
-        {liveMode && <LiveDeliveryControls initialRunId={runId} config={{ city_id: cityId, seed, order_count: count, ...(cityId === 'custom' ? { lon, lat } : {}) }} onFrame={receiveFrame} selectedId={selected} onSelect={setSelected} registerMapPicker={registerMapPicker} onRequestPoint={setPickKind} />}
+        {liveMode && <LiveDeliveryControls live={live} readOnly={readOnly} config={{ city_id: cityId, seed, order_count: count, ...(cityId === 'custom' ? { lon, lat } : {}) }} registerMapPicker={registerMapPicker} onRequestPoint={setPickKind} />}
         {!liveMode && !plan && <div className="delivery-empty"><strong>从一座城市开始</strong><p>生成取货点和送货点，比较安全往返总航程，再播放配送过程。</p></div>}
         {!liveMode && plan && strategy && <>
           <section className="delivery-comparison"><h2>{plan.city_name} · 同组订单对比</h2>

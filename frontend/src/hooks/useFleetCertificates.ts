@@ -1,3 +1,4 @@
+import { simulationFetch } from '../services/platformTransport.ts'
 import { useEffect, useState } from 'react'
 import type { UavCertificate } from '../types'
 
@@ -50,7 +51,7 @@ export function useFleetCertificates() {
     const loadCertificates = async () => {
       controller = new AbortController()
       try {
-        const response = await fetch('/api/fleet/certificates', {
+        const response = await simulationFetch('/api/fleet/certificates', {
           signal: controller.signal,
         })
         if (!response.ok) {
