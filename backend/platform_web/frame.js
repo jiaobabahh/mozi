@@ -52,15 +52,32 @@ function createHeader(area) {
     '<span class="mz-mode">'+(area==='sky'?'合成仿真':'本机试用')+'</span>'+
     '<div class="mozi-context"></div>'+
     '<button class="mz-search" type="button" title="快速跳转 (Ctrl+K)" aria-label="快速跳转" aria-haspopup="dialog" aria-keyshortcuts="Control+k Meta+k">'+
-      icon('find')+'<span>快速跳转</span><kbd>Ctrl K</kbd></button>'+
-    '<a class="mozi-role" href="/?roles" title="切换工作身份"><i>'+icon('user')+'</i><span></span>'+
-    '<span class="mz-role-label">切换身份</span>'+icon('swap')+'</a></div>'+
+      icon('find')+'<span>快速跳转</span><kbd>Ctrl K</kbd></button></div>'+
     '<div class="mz-shade" hidden></div>'+
     '<div id="mz-side"><div class="mz-logo-line"><a class="mozi-brand" href="/" aria-label="MOZI 运行中心">'+
       brand+'<b>MOZI</b><span>低空配送</span></a>'+
       '<button type="button" aria-label="关闭导航" class="mz-close">'+icon('close')+'</button></div>'+
     '<nav aria-label="平台导航">'+links()+'</nav></div>';
   document.body.prepend(header);
+  // Give the flight map the space formerly occupied by a second title bar.
+  // Move the existing live nodes so refresh, focus and return handlers survive.
+  const row=area!=='sky' && document.querySelector(area==='hub'?'.title-row':'.topbar');
+  if (row) {
+    const title=row.firstElementChild, sync=row.querySelector('.sync');
+    const titleSlot=header.querySelector('.mz-area');
+    const layout=()=>{
+      if (small.matches) {
+        titleSlot.textContent='';
+        row.append(title,sync);
+      } else {
+        titleSlot.replaceChildren(title);
+        header.querySelector('.mz-search').before(sync);
+      }
+      row.hidden=!small.matches;
+    };
+    small.addEventListener('change',layout);
+    layout();
+  }
   return header;
 }
 
@@ -226,6 +243,7 @@ export function installFrame(area) {
   const hide=bindRail(bar);
   const menu=bar.querySelector('nav');
   const count=bar.querySelector('.mz-count');
+  const mode=bar.querySelector('.mz-mode'), modeName=mode.textContent;
   let current;
   function highlight() {
     const next=currentPage(area,location.hash);
@@ -254,6 +272,7 @@ export function installFrame(area) {
     visit(destinations.find(item=>item.key===link.dataset.key));
   });
   window.addEventListener('mozi:view',event=>{
+    if (event.detail?.role) mode.textContent=modeName+(event.detail.role==='observer'?' · 只读':'');
     if(event.detail?.incidents===null || Number.isInteger(event.detail?.incidents)) {
       const value=event.detail.incidents??0;
       count.hidden=value===0;

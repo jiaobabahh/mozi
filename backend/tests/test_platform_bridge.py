@@ -63,10 +63,24 @@ class PlatformTests(unittest.TestCase):
         opt = bridge.Selection(source='sample')
         before = self.tickets()
         report = bridge.preview(opt, self.observer)
+        self.assertEqual(report['map_tiles'], 'osm')
         self.assertEqual(len(report['plans']), 3)
         self.assertEqual(len(report['plans'][0]['jobs']), 3)
         self.assertFalse(delivery_api.list_runs()['runs'])
         self.assertEqual(self.tickets(), before)
+
+    def test_preview_and_link_respect_disabled_and_custom_dispatch_tiles(self):
+        selection = bridge.Selection(source='sample')
+        run_id = bridge.save(self.save_request(selection), self.dispatch)['id']
+        custom = {'url': 'https://maps.example.test/{z}/{x}/{y}.png', 'credit': 'Test'}
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'map.json'
+            with patch.dict(os.environ, MOZI_DISPATCH_MAP=str(path)):
+                for config, expected in [('off', None), (custom, custom), ('invalid', None)]:
+                    path.write_text(json.dumps({'tiles': config}), encoding='utf-8')
+                    report = bridge.preview(selection, self.observer)
+                    self.assertEqual(report['map_tiles'], expected)
+                    self.assertEqual(bridge.link(run_id, self.observer)['map_tiles'], expected)
 
     def test_foreign_role_and_observer_cannot_save(self):
         opt = bridge.Selection(source='sample')

@@ -67,12 +67,6 @@ html[data-platform] body :is(.air-camera,.air-instruments,.air-pins,.air-surface
 #mozi-bar .mz-search { height:33px; color:var(--mz-muted); font-size:13px; gap:9px; background:var(--mz-soft); padding:0 8px 0 10px; border:1px solid var(--mz-line) }
 #mozi-bar .mz-search svg { width:16px; height:16px }
 #mozi-bar kbd { font:500 11px var(--mz-font); border:1px solid var(--mz-line); border-radius:4px; background:white; padding:1px 5px; margin-inline-start:14px }
-#mozi-bar .mozi-role { height:34px; gap:8px; font-size:13px; font-weight:600 }
-#mozi-bar .mozi-role::before { content:""; height:19px; width:1px; background:var(--mz-line); margin-right:7px }
-#mozi-bar .mozi-role i { display:grid; place-items:center; background:var(--mz-tint); color:var(--mz-accent); width:29px; height:29px; border-radius:50% }
-#mozi-bar .mozi-role>svg { color:var(--mz-muted); width:15px; height:15px }
-#mozi-bar .mozi-role:hover { color:var(--mz-hover) }
-#mozi-bar .mz-role-label { position:absolute; width:1px; height:1px; clip-path:inset(50%); overflow:hidden }
 #mz-side {
   position:fixed; inset:0 auto 0 0; display:flex; flex-direction:column;
   width:var(--mz-side); background:var(--mz-navy); color:#cfdee5
@@ -150,7 +144,7 @@ html[data-platform] body :is(.air-camera,.air-instruments,.air-pins,.air-surface
 @media (max-width:720px) {
   #mozi-bar .mz-search { border:0; justify-content:center; width:30px; padding:0; background:none }
   #mozi-bar .mz-search svg { width:19px; height:19px }
-  #mozi-bar .mz-search span,#mozi-bar .mozi-role::before,#mozi-bar .mozi-role>svg { display:none }
+  #mozi-bar .mz-search span { display:none }
   #mozi-bar .mozi-context select { max-width:100px }
   #mozi-bar .mz-scopes [data-scope] { padding-inline:9px }
 }
@@ -167,7 +161,6 @@ html[data-platform] body :is(.air-camera,.air-instruments,.air-pins,.air-surface
   #mozi-bar .mz-scopes [data-scope] { padding-inline:7px }
   #mozi-bar .mozi-context { font-size:12px }
   #mozi-bar .mozi-context :is(select,button) { font-size:12px; padding:0 6px; max-width:100px; overflow:hidden; text-overflow:ellipsis }
-  #mozi-bar .mz-top:has(.mozi-context:not(:empty)) .mozi-role span { display:none }
   #mozi-bar .mz-top:has(.mozi-context:not(:empty)) .mz-scopes b { display:none }
 }
 @media(max-width:425px) {
@@ -175,7 +168,6 @@ html[data-platform] body :is(.air-camera,.air-instruments,.air-pins,.air-surface
   #mozi-bar .mz-top:has(.mozi-context:not(:empty)) [data-scope]:not([data-scope=hub]) { display:none }
 }
 @media (max-width:380px) {
-  #mozi-bar .mozi-role span { display:none }
   #mozi-bar .mz-top:has(.mozi-context select) .mz-scopes { display:none }
   #mozi-bar .mozi-context select { max-width:62px }
 }

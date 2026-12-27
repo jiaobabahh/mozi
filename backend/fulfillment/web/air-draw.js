@@ -34,7 +34,7 @@ function grid(ctx,view){
   const xs=corners.map(p=>p.x),ys=corners.map(p=>p.y);
   const left=Math.floor(Math.min(...xs)/step),right=Math.ceil(Math.max(...xs)/step);
   const top=Math.floor(Math.min(...ys)/step),bottom=Math.ceil(Math.max(...ys)/step);
-  const color=n=>n%4?'#a1d4eb15':'#a1d4eb2d';
+  const color=n=>view.hasMap?(n%4?'#a1d4eb09':'#a1d4eb1a'):(n%4?'#a1d4eb15':'#a1d4eb2d');
   for(let i=left;i<=right;i++)stroke(ctx,[point(i*step,top*step),point(i*step,bottom*step)],color(i),1);
   for(let i=top;i<=bottom;i++)stroke(ctx,[point(left*step,i*step),point(right*step,i*step)],color(i),1);
 }
@@ -121,7 +121,7 @@ function craft(ctx,view,job,color,model,p){
 // Models are cartographic symbols. Their base points use the exact same
 // projection as the routes, while their screen size stays readable at city zoom.
 function modelMarker(view,p,kind,zoom,muted=false){
-  const station=kind==='station',compact=view.w<480;
+  const station=kind==='station',compact=view.w<480||view.h<340;
   const size=station?(compact?59:89):muted?(compact?35:52):(compact?45:67);
   const max=Math.min(view.h*.44,view.w*.29,station?210:146);
   const width=Math.min(max,size*clamp(1+.34*Math.log2(zoom),.67,2.45)*clamp(p.ratio,.86,1.1));
@@ -142,11 +142,31 @@ function land(model,station,view,t){
   model.course=mix(model.course??180,180);
 }
 
+// Draw only the synthetic obstacles in the current server plan. Their
+// corners, roof and route vertices share the ground and altitude projection.
+function obstacle(ctx,view,corners){
+  if(corners.length<3)return;
+  const base=corners.map(p=>floor(view,p)),roof=corners.map(view.position);
+  if(roof.every(p=>p.depth<=0))return;
+  ctx.fillStyle='#e9954036';
+  for(let i=0;i<base.length;i++){
+    const j=(i+1)%base.length;
+    path(ctx,[base[i],base[j],roof[j],roof[i]]);
+    ctx.fill();
+    stroke(ctx,[base[i],roof[i]],'#ffb35a8f',1);
+  }
+  ctx.fillStyle='#ef9a424f';
+  path(ctx,roof);
+  ctx.fill();
+  stroke(ctx,[...roof,roof[0]],'#ffba68dc',1.2);
+}
+
 export function drawScene(ctx,view,data,modelZoom=0,following=false){
   const {sites,jobs,selected,guides,showTrace,showPlan}=data;
   ctx.clearRect(0,0,view.w,view.h);
   ctx.lineJoin='round';ctx.lineCap='round';
   grid(ctx,view);
+  for(const corners of data.obstacles||[])obstacle(ctx,view,corners);
   const labels=[],targets=[],markers=[];
   const ordered=jobs.slice().sort((a,b)=>Number(a.id===selected)-Number(b.id===selected));
   for(const job of ordered){
@@ -174,7 +194,7 @@ export function drawScene(ctx,view,data,modelZoom=0,following=false){
     const p=floor(view,site);
     const origin=site.field==='store',color=origin?mint:amber;
     if(p.depth<=0)continue;
-    const model=!origin&&modelZoom?modelMarker(view,p,'station',modelZoom):null;
+    const model=site.field==='station'&&modelZoom?modelMarker(view,p,'station',modelZoom):null;
     if(model){
       model.site=site;
       const incoming=following&&jobs.find(j=>j.id===selected&&j.station===site.name);

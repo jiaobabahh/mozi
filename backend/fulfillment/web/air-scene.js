@@ -60,14 +60,16 @@ export function createAirScene(host,tiles,{select,site,manual,overview,changeVie
   const ground=createGround(stage,tiles);
   const tools=el('div',null,'air-camera'),ruler=el('span',null,'air-ruler');
   const stats=el('div',null,'air-instruments');
-  const compass=textButton('','朝北',()=>{camera.yaw=0;draw()});
+  const compass=textButton('','朝北',()=>{adjusted=true;camera.yaw=0;draw()});
   const arrow=el('span','N');
   compass.className='air-compass';
   compass.append(arrow);
   const magnify=textButton('＋','放大三维地图',()=>zoom(1.25));
   const reduce=textButton('−','缩小三维地图',()=>zoom(.8));
   const top=textButton('俯视','切换俯视与倾斜视角',()=>{
+    adjusted=true;
     camera.tilt=camera.tilt===0?54:0;
+    if(!camera.tilt)camera.yaw=0;
     draw();
   });
   const reset=textButton('全图','全图复位',()=>overview?overview():fit());
@@ -80,7 +82,7 @@ export function createAirScene(host,tiles,{select,site,manual,overview,changeVie
   });
   models.className='air-model-toggle';
   tools.append(compass,magnify,reduce,top,reset);
-  stats.append(ruler,height,models);
+  stats.append(ruler,height,models,ground.toggle);
   canvas.tabIndex=0;
   canvas.setAttribute('aria-label','三维地图，拖动或方向键旋转，滚轮或加减键缩放，按住 Shift 拖动平移，Home 恢复全图');
   canvas.title=(select?'点击航线聚焦 · ':'')+'拖动旋转 · 滚轮缩放 · Shift 拖动平移';
@@ -88,7 +90,7 @@ export function createAirScene(host,tiles,{select,site,manual,overview,changeVie
   host.append(stage);
   const controls=new Map();
   let camera,view,data,fitPoints=[],frame=0,disposed=false,visible=true,realScale=false,following=null;
-  let W=0,H=0,pan=null,targets=[],tap=null,autoScale=null;
+  let W=0,H=0,pan=null,targets=[],tap=null,autoScale=null,adjusted=false;
   let layer=null,surface=null,loading=false,failed=false,useModels=true,markers=[],baseScale=1;
   function releaseModels(){
     if(surface){
@@ -122,10 +124,11 @@ export function createAirScene(host,tiles,{select,site,manual,overview,changeVie
   function fit(points=fitPoints){
     camera=cameraFor(points,W,H);
     baseScale=camera.scale;
-    following=null;pan=null;autoScale=null;
+    following=null;pan=null;autoScale=null;adjusted=false;
     draw();
   }
-  function setData(next,{fitAll=false,follow=null,extent,smooth=false}={}){
+  function setData(next,{fitAll=false,follow=null,extent,smooth=false,tiles:nextTiles=tiles}={}){
+    ground.configure(nextTiles);
     data=next;
     fitPoints=(extent||[...data.sites,...data.jobs.flatMap(j=>[...j.points,...j.plan])]).filter(mappable);
     if(!camera||fitAll)fit();
@@ -138,9 +141,20 @@ export function createAirScene(host,tiles,{select,site,manual,overview,changeVie
     following=mappable(follow)?follow:null;
     draw();
   }
-  function zoom(factor){
+  function zoom(factor,pointer){
+    if(!camera)return;
+    adjusted=true;
     autoScale=null;
-    camera.scale=clamp(camera.scale*factor,1e-6,2.5);
+    const scale=clamp(camera.scale*factor,1e-6,2.5);
+    // Keep the ground under the cursor fixed. In follow mode the moving
+    // vehicle remains the anchor, including during a wheel gesture.
+    if(pointer&&!following){
+      const focus=projection(camera,W,H).ground(pointer.offsetX,pointer.offsetY);
+      const ratio=1-camera.scale/scale;
+      camera.x=clamp(camera.x+(focus.x-camera.x)*ratio,0,WORLD);
+      camera.y=clamp(camera.y+(focus.y-camera.y)*ratio,0,WORLD);
+    }
+    camera.scale=scale;
     draw();
   }
   function draw(){
@@ -168,7 +182,7 @@ export function createAirScene(host,tiles,{select,site,manual,overview,changeVie
         pins.append(node);
       }
       const charge=l.site?.charging;
-      const tag=l.site?(l.kind==='station'?(l.model&&charge?'充 '+charge.used+'/'+charge.slots:'收'):'发'):l.detail;
+      const tag=l.site?(l.kind==='store'?'发':l.model&&charge?'充 '+charge.used+'/'+charge.slots:'收'):l.detail;
       const signature=[l.text,tag,l.kind,l.active].join('|');
       if(node.dataset.value!==signature){
         node.dataset.value=signature;
@@ -222,6 +236,14 @@ export function createAirScene(host,tiles,{select,site,manual,overview,changeVie
       }else Object.assign(camera,to,{scale});
     }
     let boost=realScale?1:camera.boost;
+    if(!following&&boost>1){
+      // As the user approaches street scale, taper the illustrative
+      // exaggeration so it cannot push the flight out of the viewport.
+      let peak=0;
+      for(const p of fitPoints)if(known(p))peak=Math.max(peak,p.altitude_m);
+      const pixels=projection(camera,W,H).pixels;
+      if(peak)boost=Math.min(boost,Math.max(1,H*.28/(peak*pixels)));
+    }
     if(following){
       const peak=Math.max(following.altitude_m||0,...plan.map(p=>p.altitude_m||0));
       const z=projection(camera,W,H).pixels*peak;
@@ -237,6 +259,7 @@ export function createAirScene(host,tiles,{select,site,manual,overview,changeVie
     }
     view=projection(pose,W,H);
     ground.render(view);
+    view.hasMap=ground.visible;
     const available=data.sites.some(s=>s.field==='station'&&mappable(s))||data.jobs.some(j=>mappable(j.last));
     if(available&&useModels&&!layer&&!loading&&!failed)loadModels();
     const enabled=useModels&&!!layer;
@@ -273,7 +296,8 @@ export function createAirScene(host,tiles,{select,site,manual,overview,changeVie
     const dpr=Math.min(2,devicePixelRatio||1);
     canvas.width=Math.round(W*dpr);canvas.height=Math.round(H*dpr);
     ctx.setTransform(dpr,0,0,dpr,0,0);
-    if(!following)fit();
+    if(!following&&!adjusted)fit();
+    else if(!following)draw();
     else{
       // Reframe the watched trip when the map changes size, retaining orientation.
       const target=cameraFor(fitPoints,W,H);
@@ -311,6 +335,7 @@ export function createAirScene(host,tiles,{select,site,manual,overview,changeVie
     }
     if(tap&&Math.hypot(e.clientX-tap.x,e.clientY-tap.y)<5)return;
     tap=null;
+    adjusted=true;
     pointers.set(e.pointerId,e);
     const dx=e.clientX-last.clientX,dy=e.clientY-last.clientY;
     const other=[...pointers.values()].find(p=>p.pointerId!==e.pointerId);
@@ -346,7 +371,7 @@ export function createAirScene(host,tiles,{select,site,manual,overview,changeVie
   };
   canvas.onwheel=e=>{
     e.preventDefault();
-    zoom(Math.exp(-clamp(e.deltaY,-120,120)*.002));
+    zoom(Math.exp(-clamp(e.deltaY,-120,120)*.002),e);
   };
   canvas.onkeydown=e=>{
     switch(e.key){
@@ -359,6 +384,7 @@ export function createAirScene(host,tiles,{select,site,manual,overview,changeVie
       case '-':zoom(.8);break;
       default:return;
     }
+    if(e.key.startsWith('Arrow'))adjusted=true;
     e.preventDefault();
     draw();
   };

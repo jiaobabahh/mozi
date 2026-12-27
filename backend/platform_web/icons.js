@@ -19,7 +19,6 @@ const paths = {
   expand:'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5',
   restore:'M4 9h5V4M15 4v5h5M20 15h-5v5M9 20v-5H4',
   close:'M6 6l12 12M6 18 18 6', go:'M5 12h14m-6-6 6 6-6 6',
-  swap:'M3 8h17l-4-4m5 12H4l4 4', user:'M8 8a4 4 0 1 0 8 0 4 4 0 1 0-8 0M4 21a8 7 0 0 1 16 0',
   menu:'M3 6h18M3 12h18M3 18h18'
 };
 export function icon(name) {

@@ -57,7 +57,6 @@ async function authenticate() {
     location.replace(account.portal === 'partner' ? '/partner' : '/?roles');
     return;
   }
-  bar.querySelector('.mozi-role span').textContent = account.name;
   return account;
 }
 
@@ -106,7 +105,8 @@ export const ready = authenticate().catch(error => {
 // count with identity. Older live processes still serve the incident panel
 // with its open_count. That panel excludes orders. Retain only the total.
 async function incidentCount(signal) {
-  const {incidents}=await api('session',null,signal);
+  const {incidents,role}=await api('session',null,signal);
+  if (!signal.aborted && role) window.dispatchEvent(new CustomEvent('mozi:view',{detail:{role}}));
   if (Number.isInteger(incidents)) return incidents;
   if (incidents!==undefined || signal.aborted) return null;
   const panel=await requestJson('/api/workspace/dispatch?screen=incidents&compact=true&status=open',{

@@ -1,9 +1,25 @@
+import {blockedMapTile} from './tile-guard.js';
+
 // Dispatch, replay and the 3D ground share a single source and error policy.
 // Custom XYZ services can be non-CORS and must retain their configured URL.
 export async function tileSource(tiles) {
+  // A live server from before map_tiles was added can still supply the
+  // dispatch configuration via its compact, order-free incident response.
+  // Explicit null means offline and must never trigger this compatibility read.
+  if (tiles === 'dispatch') {
+    try {
+      const {sessionToken,requestJson}=await import('./session.js?v=4');
+      const token=sessionToken();
+      if(!token)return null;
+      const result=await requestJson('/api/workspace/dispatch?screen=incidents&compact=true&status=open',{
+        cache:'no-store',headers:{Authorization:'Bearer '+token},
+      });
+      tiles=result.map_tiles;
+    } catch { return null; }
+  }
   if (!tiles) return null;
   if (tiles !== 'osm') return {layers:[tiles], maxZoom:19, checked:false};
-  if (document.documentElement.dataset.platform === 'dispatch') {
+  if (document.documentElement.dataset.platform) {
     try {
       const {layers} = await import('/sky-assets/dispatch-map.js');
       if (layers?.length) return {layers,maxZoom:layers[0].maximumLevel,checked:true,cityLayers:true};
@@ -74,6 +90,7 @@ export function createTileLoader() {
   }
   function load(image,url,checked,done) {
     release(image);
+    const osm=checked&&url.startsWith('https://tile.openstreetmap.org/');
     const task={};
     pending.set(image,task);
     const finish=ok=>{
@@ -82,7 +99,15 @@ export function createTileLoader() {
       image.hidden=!ok;
       done(ok);
     };
-    image.onload=()=>finish(true);
+    // Keep a rejected tile out of the DOM paint even for one frame.
+    if(osm)image.hidden=true;
+    image.onload=()=>{
+      if(osm&&blockedMapTile(image)){
+        blocked=true;
+        image.removeAttribute('src');
+        finish(false);
+      }else finish(true);
+    };
     image.onerror=()=>finish(false);
     task.timer=setTimeout(()=>finish(false),9000);
     if(!checked){ image.src=url; return; }
@@ -93,7 +118,7 @@ export function createTileLoader() {
       try{
         const response=await fetch(url,{
           signal:task.request.signal,credentials:'omit',
-          referrerPolicy:url.startsWith('https://tile.openstreetmap.org/')?'origin':'same-origin',
+          referrerPolicy:osm?'origin':'same-origin',
         });
         if(pending.get(image)!==task)return;
         if([401,403,429].includes(response.status)) blocked=true;

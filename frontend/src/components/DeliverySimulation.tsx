@@ -54,10 +54,14 @@ export function DeliverySimulation({ onClose, initialView = 'delivery', onNaviga
   const request = useRef<AbortController | null>(null)
   const strategy = plan?.[liveMode ? 'optimized' : method]
   const playing = !liveMode && running && !!strategy && time < strategy.makespan_seconds
-  const { link, waiting, failed, readOnly } = usePlatformRun(liveMode ? live.state.runId : null)
+  const { link, tiles, waiting, failed, readOnly } = usePlatformRun(liveMode ? live.state.runId : null)
   const [geographicRun, setGeographicRun] = useState<string | null>(null)
   const linked = liveFrame && link?.id === liveFrame.id ? link : null
-  const canModel = !!linked && !!plan && !liveFrame?.zones.length && !liveFrame?.faults?.length
+  // The model view uses the same server plan for city runs and dispatch
+  // previews. Keep editing and exceptional routes on the geographic view.
+  const canModel = unified && liveMode && !waiting && !failed && !!liveFrame && !!plan &&
+    liveFrame.id === live.state.runId && !liveFrame.blocked && !liveFrame.zones.length &&
+    !liveFrame.faults?.length && !plan.optimized.jobs.some(job => job.cancelled_at != null)
   const model = canModel && geographicRun !== liveFrame?.id && !pickKind
   const needsMap = !waiting && !model
   const center = useMemo(() => unified && liveMode && !live.state.runId && !plan
@@ -190,8 +194,8 @@ export function DeliverySimulation({ onClose, initialView = 'delivery', onNaviga
           {wideMap ? <Minimize size={17} /> : <Maximize size={17} />}
         </button>
       </div>}
-      {model && liveFrame && linked ? <PlatformFlightView key={liveFrame.id} snapshot={liveFrame}
-        linked={linked} selected={selected} select={live.session.select} fallback={() => setGeographicRun(liveFrame.id)} />
+      {model && liveFrame ? <PlatformFlightView key={liveFrame.id} snapshot={liveFrame}
+        linked={linked} tiles={tiles} selected={selected} select={live.session.select} fallback={() => setGeographicRun(liveFrame.id)} />
         : waiting ? <p role="status">正在载入联动场景…</p> : <>
       <div className="delivery-map" ref={container} aria-label="中国区域多城市配送仿真地图" />
       <div className="delivery-map-tools" role="group" aria-label="配送地图视角">

@@ -12,7 +12,8 @@ function mapFixture() {
   const viewer = {
     scene,
     entities: { unchanged: true },
-    camera: { unchanged: true, moveEnd: new Cesium.Event() },
+    camera: { unchanged: true, moveStart: new Cesium.Event(), moveEnd: new Cesium.Event(),
+      positionCartographic: Cesium.Cartographic.fromDegrees(114, 22, 17000) },
     isDestroyed: () => false,
     imageryLayers: {
       addImageryProvider(provider) {
@@ -33,7 +34,7 @@ function mapFixture() {
       removeAttribute(name) { if (name === 'data-basemap') delete this.dataset.basemap },
       ownerDocument: {
         createElement() {
-          return { setAttribute() {}, remove() { notices.splice(notices.indexOf(this), 1) } }
+          return { setAttribute() {}, append(child) { this.child = child }, remove() { notices.splice(notices.indexOf(this), 1) } }
         },
       },
       appendChild(node) { notices.push(node) },
@@ -87,6 +88,10 @@ test('backup failure retains local map and clearly reports its lack of street de
   assert.match(layers[0].imageryProvider.url, /^http:\/\/localhost\/cesium\/Assets\/Textures\/NaturalEarthII/)
   assert.equal(notices[0].hidden, false)
   assert.match(notices[0].textContent, /暂无街道细节/)
+  notices[0].child.onclick()
+  assert.equal(viewer.container.dataset.basemap, 'openstreetmap')
+  assert.equal(layers.length, 2)
+  assert.ok(viewer.camera.unchanged && viewer.entities.unchanged)
   remove()
 })
 
@@ -97,10 +102,30 @@ test('loading follows tile progress and releasing a map removes its loading and 
   assert.match(notices[0].textContent, /正在加载/)
   viewer.scene.globe.tileLoadProgressEvent.raiseEvent(0)
   assert.equal(notices[0].hidden, true)
-  assert.equal(viewer.camera.moveEnd.numberOfListeners, 1)
+  assert.equal(viewer.camera.moveStart.numberOfListeners, 1)
+  assert.equal(viewer.camera.moveEnd.numberOfListeners, 2)
   remove()
   assert.equal(viewer.scene.globe.tileLoadProgressEvent.numberOfListeners, 0)
   assert.equal(viewer.camera.moveEnd.numberOfListeners, 0)
+  assert.equal(viewer.camera.moveStart.numberOfListeners, 0)
+})
+
+test('street requests wait for the zoom to settle and share one limit across layers', async t => {
+  const { viewer, layers } = mapFixture()
+  const request = t.mock.method(Cesium.UrlTemplateImageryProvider.prototype, 'requestImage', async () => ({}))
+  const remove = configureMap(viewer, 'test-street-zoom')
+  const map = layers[1].imageryProvider, labels = layers[2].imageryProvider
+  viewer.camera.moveStart.raiseEvent()
+  assert.equal(map.requestImage(1, 1, 15), undefined)
+  assert.equal(labels.requestImage(1, 1, 15), undefined)
+  assert.equal(request.mock.callCount(), 0)
+  viewer.camera.moveEnd.raiseEvent()
+  const results = Array.from({ length: 15 }, (_, i) => (i % 2 ? labels : map).requestImage(i, 1, 16))
+  assert.equal(request.mock.callCount(), 6)
+  await Promise.all(results)
+  await map.requestImage(1, 1, 17)
+  assert.equal(request.mock.callCount(), 7)
+  remove()
 })
 
 test('an online timeout falls back even when a stalled request never raises a tile error', async t => {

@@ -21,6 +21,8 @@ export async function checkLayout(tab, name) {
         content:content.getBoundingClientRect().right,heading:heading.scrollWidth,available:heading.clientWidth,
         items:Array.from(heading.children,item=>[item.className,Math.round(item.getBoundingClientRect().width)])}))
     }
+    if (document.querySelector('#mozi-bar :is(.mozi-role,[href*="?roles"])') ||
+        heading.innerText.includes('调度员')) failures.push('平台顶栏不应显示身份切换')
     function visible(el) {
       return el && el.getClientRects().length && getComputedStyle(el).visibility === 'visible'
     }

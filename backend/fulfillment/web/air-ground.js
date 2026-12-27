@@ -12,14 +12,37 @@ export function createGround(host,tiles){
   host.append(plane,credit);
   const loader=createTileLoader();
   let view,source,original,origin=null,images=new Map(),timer,dead=false;
-  status.textContent=tiles?'加载底图':'坐标网格';
-  if(tiles)tileSource(tiles).then(resolved=>{
-    if(dead)return;
-    if(!resolved){status.textContent='坐标网格';return}
-    source=original=resolved;
-    provider.append(attribution(source));
-    update();
+  let config,revision=0,enabled=true;
+  const toggle=button('底图',()=>{
+    enabled=!enabled;
+    toggle.setAttribute('aria-pressed',String(enabled));
+    if(enabled)update();
+    else{clear();provider.hidden=true;status.textContent='坐标网格'}
   });
+  toggle.setAttribute('aria-label','显示地理底图');
+  toggle.setAttribute('aria-pressed','true');
+  toggle.title='显示地理底图，俯视时查看街道地名';
+  function configure(value){
+    const key=JSON.stringify(value??null);
+    if(key===config)return;
+    config=key;
+    const ticket=++revision;
+    clear();
+    source=original=null;
+    loader.reset();
+    toggle.hidden=true;
+    provider.replaceChildren();
+    status.textContent=value&&enabled?'加载底图':'坐标网格';
+    if(value)tileSource(value).then(resolved=>{
+      if(dead||ticket!==revision)return;
+      if(!resolved){status.textContent='坐标网格';return}
+      source=original=resolved;
+      toggle.hidden=false;
+      provider.hidden=!enabled;
+      provider.append(attribution(source));
+      update();
+    });
+  }
   const retry=button('重试底图',()=>{source=original;loader.reset();clear();update()});
   function feedback(){
     if(dead)return;
@@ -46,21 +69,33 @@ export function createGround(host,tiles){
     }
   }
   function clear(){
+    clearTimeout(timer);
+    timer=null;
     loader.dispose();
     images.clear();
     plane.replaceChildren();
     origin=null;
   }
+  // Cva names are pixels, not upright labels. Keep just the street geometry
+  // on an oblique plane, and restore place names in a readable overhead view.
+  function showNames(){
+    return view.tilt<=25 && Math.cos(view.yaw*Math.PI/180)>.85;
+  }
   function place(){
     if(!origin)return;
+    const ratio=origin.span*view.scale/256;
+    // Never stretch stale tile text through a rapid multi-level zoom.
+    plane.hidden=ratio>2.5 && view.scale>origin.scale*1.6;
+    plane.classList.toggle('air-names',showNames() && ratio<=2.5);
     plane.style.left=view.ox+'px';
     plane.style.top=view.oy+'px';
     plane.style.transform=view.transform+' translate('+((origin.x-view.x)*view.scale)+'px,'+
-      ((origin.y-view.y)*view.scale)+'px) scale('+(origin.span*view.scale/256)+')';
+      ((origin.y-view.y)*view.scale)+'px) scale('+ratio+')';
   }
   function update(){
+    clearTimeout(timer);
     timer=null;
-    if(dead||!view||!source)return;
+    if(dead||!view||!source||!enabled)return;
     const {ground,w,h,scale}=view;
     const corners=[ground(0,0),ground(w,0),ground(0,h),ground(w,h)];
     let z=clamp(Math.floor(Math.log2(WORLD*scale/256)),0,source.maxZoom),lo,hi,top,bottom,span;
@@ -73,10 +108,11 @@ export function createGround(host,tiles){
       if((hi-lo+1)*(bottom-top+1)<=24)break;
     }
     if(!origin||origin.span!==span)clear();
-    origin={x:lo*span,y:top*span,span,z};
+    origin={x:lo*span,y:top*span,span,z,scale};
     place();
     const next=new Map();
     for(const [index,layer] of source.layers.entries()){
+      if(index>0 && !plane.classList.contains('air-names'))continue;
       for(let x=lo;x<=hi;x++)for(let y=top;y<=bottom;y++){
         const key=index+'/'+x+'/'+y;
         let image=images.get(key);
@@ -85,6 +121,7 @@ export function createGround(host,tiles){
           image.draggable=false;
           image.alt='';
           image.style.zIndex=String(index);
+          if(index>0)image.className='air-place-name';
           image.dataset.tile='loading';
           loader.load(image,tileUrl(layer,x,y,z),source.checked,ok=>{
             image.dataset.tile=ok?'ready':'error';
@@ -104,16 +141,19 @@ export function createGround(host,tiles){
     images=next;
     feedback();
   }
+  configure(tiles);
   return {
+    toggle,configure,
+    get visible(){return enabled && !!source && !plane.hidden && !provider.hidden},
     render(camera){
       view=camera;
-      if(!source)return;
+      if(!source||!enabled)return;
       if(!origin)update();
       else{
         place();
         if(!timer)timer=setTimeout(update,280);
       }
     },
-    dispose(){dead=true;clearTimeout(timer);clear();plane.remove();credit.remove()}
+    dispose(){dead=true;clear();plane.remove();credit.remove();toggle.remove()}
   };
 }

@@ -6,7 +6,16 @@ html[data-platform] :is(.title-row,.topbar,.delivery-context,.benchmark-heading,
   font:700 var(--mz-h1)/1.32 var(--mz-font); letter-spacing:0; color:var(--mz-ink)
 }
 html[data-platform] :is(.title-row,.topbar) { min-height:35px; margin-bottom:var(--mz-gap) }
-html[data-platform] :is(.title-row,.topbar) .sync { font-size:13px; gap:14px }
+html[data-platform] :is(.title-row,.topbar,.mz-top) .sync { font-size:13px; gap:14px }
+#mozi-bar .mz-area h1 { font:650 18px/1.4 var(--mz-font); color:var(--mz-ink); margin:0 }
+#mozi-bar #desk-return { color:var(--mz-accent); font-size:13px }
+#mozi-bar .sync :is(#sync-button,#refresh) {
+  padding:6px 10px; gap:6px; border:1px solid var(--mz-line); font-size:13px; height:33px
+}
+#mozi-bar .sync :is(#sync-button,#refresh):hover { background:var(--mz-tint); color:var(--mz-hover) }
+@media(max-width:1240px) {
+  #mozi-bar .desk-title .date { display:none }
+}
 html[data-platform] :is(#sync,#sync-state) { color:var(--mz-muted); font-size:13px }
 html[data-platform] :is(#sync:not(.offline),#sync-state[data-state=ok])::before { background:#13a285; box-shadow:0 0 0 4px #13a28516 }
 html[data-platform] :is(#sync-button,#refresh) {
@@ -110,9 +119,22 @@ html[data-platform=dispatch] .platform-review { display:flex; align-items:center
 .platform-flight-link { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; border-top:1px solid var(--mz-line); padding-top:10px; color:var(--mz-muted); font-size:13px }
 .platform-flight-link button { padding:7px 12px; background:var(--mz-tint); border-color:var(--mz-picked); color:var(--mz-hover); font-weight:600 }
 @media (min-width:951px) {
-  html[data-platform=hub] .workbench { grid-template-columns:minmax(0,1fr) clamp(367px,30vw,460px) }
-  .workbench .viewer { min-height:clamp(498px,61dvh,800px) }
-  html[data-platform=hub] .metrics { padding-block:13px }
+  html[data-platform=hub] .workbench { grid-template-columns:minmax(0,1fr) clamp(358px,27.5vw,416px) }
+  html[data-platform=hub] .planner { padding-inline:clamp(14px,1.25vw,20px) }
+  html[data-platform=hub] body:not(.wide) .viewer { min-height:clamp(492px,100dvh - var(--mozi-bar) - 4 * var(--mz-gap) - 80px,880px) }
+  html[data-platform=hub] .metrics { padding-block:10px }
+  html[data-platform=dispatch] #delivery-map:not(.wide) #air-host { min-height:clamp(314px,100dvh - 400px,740px) }
+}
+@media(max-width:950px) {
+  html[data-platform=hub] .metrics { padding-block:9px }
+  html[data-platform=hub] body:not(.wide) #air-host { min-height:clamp(320px,100dvh - 330px,565px) }
+}
+@media(min-width:951px) and (min-height:860px) {
+  html[data-platform=hub] .planner { padding-block:22px; --planner-space:clamp(5px,3.5dvh - 25px,18px) }
+  .planner .route-choice { min-height:calc(32px + var(--planner-space)) }
+  .planner .params { padding-block:calc(12px + var(--planner-space)) calc(18px + var(--planner-space)) }
+  .planner .comparison { padding-top:calc(9px + var(--planner-space)) }
+  .planner #plans button { min-height:calc(36px + var(--planner-space)) }
 }
 @media(max-width:1150px), (max-width:1340px) and (min-width:1260px) {
   html[data-platform] :is(.metrics a,.metrics .metric) { padding-inline:10px; column-gap:8px }

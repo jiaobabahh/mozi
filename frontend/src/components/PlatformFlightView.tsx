@@ -1,15 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
-import type { Link } from '../hooks/usePlatformRun'
+import type { Link, MapTiles } from '../hooks/usePlatformRun'
 import type { DeliveryRunSnapshot } from '../services/deliveryRuntime'
 
 interface Layer {
-  update: (snapshot: DeliveryRunSnapshot, link: Link, selected: string | null) => void
+  update: (snapshot: DeliveryRunSnapshot, link: Link | null, selected: string | null, tiles: MapTiles) => void
   dispose: () => void
 }
 
 interface Props {
   snapshot: DeliveryRunSnapshot
-  linked: Link
+  linked: Link | null
+  tiles: MapTiles
   selected: string | null
   select: (id: string) => void
   fallback: () => void
@@ -18,7 +19,7 @@ interface Props {
 const loader = '/platform-assets/live.js'
 const methods = { shortest: '最短航程', nearest: '就近分配', distance_eta: '里程与时效' }
 
-export function PlatformFlightView({ snapshot, linked, selected, select, fallback }: Props) {
+export function PlatformFlightView({ snapshot, linked, tiles, selected, select, fallback }: Props) {
   const host = useRef<HTMLDivElement>(null)
   const [layer, setLayer] = useState<Layer | null>(null)
   const [failed, setFailed] = useState(false)
@@ -36,16 +37,17 @@ export function PlatformFlightView({ snapshot, linked, selected, select, fallbac
   }, [select])
 
   useEffect(() => {
-    layer?.update(snapshot, linked, selected)
-  }, [layer, snapshot, linked, selected])
+    layer?.update(snapshot, linked, selected, tiles)
+  }, [layer, snapshot, linked, selected, tiles])
 
-  return <div className="platform-field" aria-label="联动仿真三维航线">
+  return <div className="platform-field" aria-label={linked ? '联动仿真三维航线' : '城市配送三维航线'}>
     <div className="platform-air" ref={host} />
     {failed ? <button type="button" onClick={fallback}>模型视图不可用，打开地理地图</button>
       : <div className="platform-live-info">
-        <span>{methods[linked.method]}</span>
-        <span>{linked.speed_mps} m/s</span>
-        <span>时限 {linked.deadline_minutes} 分</span>
+        <span>{linked ? methods[linked.method] : snapshot.plan?.city_name}</span>
+        {linked && <span>{linked.speed_mps} m/s</span>}
+        {linked && <span>时限 {linked.deadline_minutes} 分</span>}
+        {!!snapshot.plan?.obstacles.length && <span className="platform-obstacles">模拟障碍</span>}
         <span>仿真 {(snapshot.time / 60).toFixed(1)} 分</span>
       </div>}
   </div>

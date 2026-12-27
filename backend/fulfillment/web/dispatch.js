@@ -525,7 +525,7 @@ export function createDispatchDesk({act, history, issueHistory, note, refresh, s
   function renderView(ready=true) {
     const view = nav.screen;
     $('view-title').textContent = integrated && view==='overview' ? '运行总览' : views.get(view);
-    if (integrated) window.dispatchEvent(new CustomEvent('mozi:view',{detail:{incidents:model?.open_count}}));
+    if (integrated) window.dispatchEvent(new CustomEvent('mozi:view',{detail:{incidents:model?.open_count,role:model?.role}}));
     if(view!=='overview')atlas.hide();
     $('policy-strip').hidden=['operations','advisor'].includes(view)||(view==='coordination'&&model?.batch?.scenario==='peak')
         ||(view==='fleet'&&model?.fleet?.scenario==='peak');

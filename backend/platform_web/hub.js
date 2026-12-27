@@ -65,7 +65,7 @@ function updateSave() {
 }
 
 function renderMetrics() {
-  window.dispatchEvent(new CustomEvent('mozi:view',{detail:{incidents:data.incidents}}));
+  window.dispatchEvent(new CustomEvent('mozi:view',{detail:{incidents:data.incidents,role:data.role}}));
   for (const [id,value] of Object.entries({
     backlog:data.backlog,queued:'待分配 '+data.queued,
     flight:data.in_flight+data.handover,handover:'待交接 '+data.handover,

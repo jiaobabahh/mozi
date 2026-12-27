@@ -7,14 +7,16 @@ const transport = $('seek');
 const play = $('play');
 const expand = $('expand');
 let time = 0, duration = 0, animation = 0, lastUpdate = 0;
-let tracks = [], sites = [], extent = [], selected = null, jobs = [];
+let tracks = [], sites = [], extent = [], selected = null, jobs = [], tiles = null, manual = false;
 const scene = createAirScene(host,null,{
   select:id => focus(id),
-  overview:()=>focus(null)
+  overview:()=>focus(null),
+  manual:()=>{ manual=true; }
 });
 
 function focus(id) {
   selected = id;
+  manual = false;
   for (const button of $('fleet').children) {
     button.setAttribute('aria-pressed',String((button.dataset.device || null)===id));
   }
@@ -26,7 +28,7 @@ function draw(fitAll=false) {
   const frames = tracks.map(craft=>frameFor(craft,time));
   const active = frames.find(c=>c.id===selected);
   scene.setData({sites,jobs:frames,selected,guides:true,showTrace:true,showPlan:true},
-    {fitAll,extent,follow:active?.last});
+    {fitAll,extent,follow:manual?null:active?.last,tiles});
   const done = jobs.filter(j=>j.delivered_at<=time).length;
   const text = active ? active.route.store+' → '+active.station+' · '+active.phase
     : '已送达 '+done+' / '+jobs.length+' 单';
@@ -70,8 +72,6 @@ function resize() {
   expand.title=big?'收起地图':'展开地图';
   expand.setAttribute('aria-label',expand.title);
   expand.setAttribute('aria-pressed',String(big));
-  focus(null);
-  requestAnimationFrame(()=>scene.fit());
 }
 expand.onclick = resize;
 document.addEventListener('visibilitychange',()=>{ if(document.hidden) pause(); });
@@ -103,6 +103,7 @@ export function renderScene(report,plan) {
   $('source').textContent=report.source==='sample'?'示例任务 · 深圳':
     (report.source==='route'?'自选航线':'订单快照')+(report.demo_coordinates?' · 示例坐标':'');
   jobs = plan.jobs;
+  tiles = report.map_tiles===undefined?'dispatch':report.map_tiles;
   tracks = tracksFor(plan,report.routes);
   sites = [...new Map(report.routes.flatMap(r=>[r.pickup,r.dropoff]).map(p=>[p.field+'/'+p.name,p])).values()];
   extent = [...sites,...tracks.flatMap(c=>c.path)];

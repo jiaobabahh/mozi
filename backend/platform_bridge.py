@@ -257,7 +257,7 @@ def link(run_id: str, authorization: str = Header(default='')):
             {'task': f'任务-{n:02}', 'store': start, 'station': end}
             for n, (start, end, _) in enumerate(SAMPLES, 1)
         ]
-    return {**actor, 'linked': rows[0] if rows else None}
+    return {**actor, 'linked': rows[0] if rows else None, 'map_tiles': geography([], [])['tiles']}
 
 
 @router.get('/snapshot')
@@ -390,6 +390,7 @@ def preview(body: Selection, authorization: str = Header(default='')):
         'routes': rows,
         'plans': plans,
         'demo_coordinates': demo,
+        'map_tiles': geography([], [])['tiles'],
     }
 
 

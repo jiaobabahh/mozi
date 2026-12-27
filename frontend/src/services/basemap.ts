@@ -2,8 +2,11 @@ import * as Cesium from 'cesium'
 import { onPlatform } from './platformTransport.ts'
 import { installChinaCamera } from './mapWorkspace.ts'
 import { tiandituLayers } from './tileSources.ts'
+import { blockedMapTile } from '../../../backend/fulfillment/web/tile-guard.js'
 // 同一次页面访问中，不在不同地图间重复请求已经失败的 Key。
-const unavailableTiandituTokens = new Set<string>()
+const unavailableTiandituTokens = new Map<string, number>()
+let osmBlockedUntil = 0
+const cooldown = 60_000
 /**
  * 底图地名语言说明：
  *
@@ -16,7 +19,7 @@ const unavailableTiandituTokens = new Set<string>()
  *   申请并按服务商要求配置与使用）。
  *   未配置该变量时使用 OpenStreetMap；configureMap 也会处理在线底图加载失败。
  */
-export function createBasemapProviders(tiandituToken?: string) {
+export function createBasemapProviders(tiandituToken?: string, onBlocked?: () => void) {
   if (tiandituToken) {
     return tiandituLayers(tiandituToken).map(({ credit, ...layer }) =>
       new Cesium.UrlTemplateImageryProvider({
@@ -26,9 +29,23 @@ export function createBasemapProviders(tiandituToken?: string) {
     )
   }
 
+  // The OSM convenience provider does not forward tileDiscardPolicy. Use
+  // the same Web Mercator template and reject denial images before upload.
+  let blocked = false
   return [
-    new Cesium.OpenStreetMapImageryProvider({
-      url: 'https://tile.openstreetmap.org/',
+    new Cesium.UrlTemplateImageryProvider({
+      url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+      maximumLevel: 19,
+      tileDiscardPolicy: {
+        isReady: () => true,
+        shouldDiscardImage(image) {
+          if (!blocked && blockedMapTile(image)) {
+            blocked = true
+            onBlocked?.()
+          }
+          return blocked
+        },
+      },
       credit: new Cesium.Credit(
         '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap 贡献者</a>',
       ),
@@ -53,7 +70,8 @@ function installBasemap(viewer: Cesium.Viewer, tiandituToken?: string, statusHos
   const host = statusHost ?? viewer.container
   host.appendChild(status)
 
-  let mode: 'tianditu' | 'openstreetmap' | 'offline' = tiandituToken && !unavailableTiandituTokens.has(tiandituToken)
+  const primaryAvailable = () => tiandituToken && Date.now() >= (unavailableTiandituTokens.get(tiandituToken) ?? 0)
+  let mode: 'tianditu' | 'openstreetmap' | 'offline' = primaryAvailable()
     ? 'tianditu' : 'openstreetmap'
   let activeLayers: Cesium.ImageryLayer[] = []
   let removeListeners: (() => void)[] = []
@@ -64,6 +82,19 @@ function installBasemap(viewer: Cesium.Viewer, tiandituToken?: string, statusHos
   let offlineFailed = false
   let localGrid: Cesium.ImageryLayer | undefined
   let loadTimer: ReturnType<typeof setTimeout> | undefined
+  let retryTimer: ReturnType<typeof setTimeout> | undefined
+  const retry = viewer.container.ownerDocument.createElement('button')
+  retry.type = 'button'
+  retry.textContent = '重试底图'
+  // Both annotation and street imagery share the same service quota even
+  // when their URLs use different subdomains. Don't enqueue intermediate
+  // street zooms while the user is still spinning the wheel.
+  let moving = false
+  const removeMoveStart = viewer.camera.moveStart.addEventListener(() => { moving = true })
+  const removeMoveEnd = viewer.camera.moveEnd.addEventListener(() => {
+    moving = false
+    viewer.scene.requestRender()
+  })
 
   const style = (layer: Cesium.ImageryLayer) => {
     layer.brightness = 0.62
@@ -85,19 +116,29 @@ function installBasemap(viewer: Cesium.Viewer, tiandituToken?: string, statusHos
     status.hidden = !loading && (mode === 'tianditu' || (mode === 'openstreetmap' && !tiandituToken))
     status.textContent = mode === 'offline'
       ? offlineFailed ? '基础地图资源加载失败，请检查网络或本地地图资源。机队与航线仍可显示。'
-        : '在线底图不可用，已使用本地基础地图 · 暂无街道细节，机队与航线仍可显示'
+        : '本地底图暂无街道细节，已保留航线和机队'
       : loading ? '正在加载地图图层，机队与航线不受影响…' : '在线底图不可用，已切换备用地图 · OpenStreetMap'
+    if (mode === 'offline') {
+      const next = tiandituToken ? unavailableTiandituTokens.get(tiandituToken) ?? 0 : osmBlockedUntil
+      clearTimeout(retryTimer)
+      retry.disabled = next > Date.now()
+      retry.textContent = retry.disabled ? '稍后重试' : '重试底图'
+      if (retry.disabled) retryTimer = setTimeout(showStatus, next - Date.now() + 1)
+      status.append(retry)
+    }
     viewer.container.setAttribute('data-basemap', mode)
   }
 
-  const switchMap = () => {
+  const switchMap = (denied = false) => {
     if (disposed || switchPending || mode === 'offline') return
     switchPending = true
+    if (denied && mode === 'openstreetmap') osmBlockedUntil = Date.now() + cooldown
     queueMicrotask(() => {
       if (disposed || viewer.isDestroyed()) return
+      clearTimeout(loadTimer)
       clearOnline()
-      if (mode === 'tianditu') {
-        if (tiandituToken) unavailableTiandituTokens.add(tiandituToken)
+      if (mode === 'tianditu' && tiandituToken) unavailableTiandituTokens.set(tiandituToken, Date.now() + (denied ? cooldown : 5000))
+      if (mode === 'tianditu' && Date.now() >= osmBlockedUntil) {
         mode = 'openstreetmap'
         failures = 0
         switchPending = false
@@ -129,11 +170,24 @@ function installBasemap(viewer: Cesium.Viewer, tiandituToken?: string, statusHos
     loadTimer = setTimeout(() => {
       if (!disposed && !viewer.isDestroyed() && !viewer.scene.globe.tilesLoaded) switchMap()
     }, 20000)
-    const providers = createBasemapProviders(mode === 'tianditu' ? tiandituToken : undefined)
+    if (mode === 'openstreetmap' && Date.now() < osmBlockedUntil) { switchMap(); return }
+    const providers = createBasemapProviders(mode === 'tianditu' ? tiandituToken : undefined, () => switchMap(true))
+    let pending = 0
     for (const provider of providers) {
+      const request = provider.requestImage.bind(provider)
+      provider.requestImage = (x, y, level, options) => {
+        // Returning undefined tells Cesium to reschedule only if still visible.
+        if (pending >= 6 || (moving && level > 11) || disposed || switchPending) return undefined
+        const result = request(x, y, level, options)
+        if (!result) return undefined
+        pending++
+        return result.finally(() => { pending-- })
+      }
       removeListeners.push(provider.errorEvent.addEventListener((error: Cesium.TileProviderError) => {
         error.retry = false
-        if (++failures >= 3) switchMap()
+        const status = (error.error as {statusCode?: number} | undefined)?.statusCode
+        if (status === 401 || status === 403 || status === 429) switchMap(true)
+        else if (++failures >= 3) switchMap()
       }))
       const layer = collection.addImageryProvider(provider)
       style(layer)
@@ -141,11 +195,23 @@ function installBasemap(viewer: Cesium.Viewer, tiandituToken?: string, statusHos
     }
   }
 
+  retry.onclick = () => {
+    if (disposed || mode !== 'offline' || retry.disabled || viewer.isDestroyed()) return
+    if (localGrid) collection.remove(localGrid, true)
+    localGrid = undefined
+    mode = tiandituToken ? 'tianditu' : 'openstreetmap'
+    switchPending = false
+    failures = 0
+    loading = true
+    try { addOnline() } catch { switchMap() }
+    showStatus()
+    viewer.scene.requestRender()
+  }
   try { addOnline() } catch { switchMap() }
   showStatus()
   const removeProgress = viewer.scene.globe.tileLoadProgressEvent.addEventListener((pending: number) => {
     if (!pending) clearTimeout(loadTimer)
-    if (disposed || loading === (pending > 0)) return
+    if (disposed || mode === 'offline' || loading === (pending > 0)) return
     loading = pending > 0
     showStatus()
   })
@@ -157,7 +223,10 @@ function installBasemap(viewer: Cesium.Viewer, tiandituToken?: string, statusHos
     if (disposed) return
     disposed = true
     clearTimeout(loadTimer)
+    clearTimeout(retryTimer)
     removeProgress()
+    removeMoveStart()
+    removeMoveEnd()
     removeOfflineError()
     removeListeners.forEach(remove => remove())
     removeListeners = []
