@@ -1,5 +1,5 @@
 import * as Cesium from 'cesium'
-import { deliveryPosition, type DeliveryJob, type DeliveryPlan, type DeliveryPoint, type DeliveryStrategy } from './deliveryPlayback.ts'
+import { deliveryPosition, jobHasOrder, type DeliveryJob, type DeliveryPlan, type DeliveryPoint, type DeliveryStrategy } from './deliveryPlayback.ts'
 import type { DeliveryRunSnapshot } from './deliveryRuntime.ts'
 
 const colors = ['#67d9f4', '#f9be65', '#a99bff', '#5ee7b0'].map(value => Cesium.Color.fromCssColorString(value))
@@ -34,7 +34,8 @@ function addStations(entities: Cesium.EntityCollection, plan: DeliveryPlan) {
     for (const station of frame?.stations ?? []) {
       const marker = stations.get(station.id)
       if (!marker) continue
-      marker.text.setValue(`${station.id}\n充电 ${station.charging_count}/${station.charging_slots} · 排队 ${station.waiting_count}`)
+      const charge = station.charging_slots ? `充电 ${station.charging_count}/${station.charging_slots}` : '无可用充电位'
+      marker.text.setValue(`${station.id}\n${charge} · 排队 ${station.waiting_count}`)
       marker.outlineColor.setValue(station.waiting_count > 0 ? waiting : station.available_slots === 0 ? full : available)
     }
   }
@@ -68,24 +69,38 @@ function addPlan(entities: Cesium.EntityCollection, plan: DeliveryPlan, strategy
     return { job, entity }
   })
   let focused: DeliveryJob | undefined
+  let member: string | null = null
 
-  function select(job?: DeliveryJob) {
-    if (job === focused) return
+  function select(selected: string | null) {
+    const job = strategy.jobs.find(job => jobHasOrder(job, selected))
+    if (job === focused && member === selected) return
     focused = job
+    member = selected
     entities.removeById('取货点')
     entities.removeById('送达点')
+    entities.removeById('同趟站点')
     if (!job) return
-    for (const [id, point, color] of [['取货点', job.pickup, Cesium.Color.YELLOW], ['送达点', job.dropoff, Cesium.Color.LIME]] as const) {
+    const marker = (id: string, point: DeliveryPoint, color: Cesium.Color, text: string, priority = 80) => {
       entities.add({
-        id, position: cartesian(point), properties: { labelEligible: true, labelPriority: 80 },
-        point: { pixelSize: 10, color, disableDepthTestDistance: alwaysVisible }, label: label(id, 20),
+        id, position: cartesian(point), properties: { labelEligible: true, labelPriority: priority },
+        point: { pixelSize: 10, color, disableDepthTestDistance: alwaysVisible }, label: label(text, 20),
       })
     }
+    marker('取货点', job.pickup, Cesium.Color.YELLOW, job.loaded || job.dispatch_snapshot && job.depart_at === 0 ? '推演起点' : '取货点')
+    if (!job.manifest) return marker('送达点', job.dropoff, Cesium.Color.LIME, '送达点')
+    const selectedPoint = job.manifest.find(stop => stop.id === selected)?.dropoff
+    job.manifest.forEach((stop, index) => {
+      const caption = '第 ' + (index + 1) + ' 站 · ' + stop.id
+      if (stop.id === selected) marker('送达点', stop.dropoff, Cesium.Color.LIME, caption, 85)
+      else if (stop.dropoff.lon !== selectedPoint?.lon || stop.dropoff.lat !== selectedPoint.lat) {
+        marker('同趟站点', stop.dropoff, Cesium.Color.CYAN, caption, 70)
+      }
+    })
   }
 
   function update(time: number, selected: string | null, frame: DeliveryRunSnapshot | null) {
     updateStations(frame)
-    select(strategy.jobs.find(job => job.id === selected))
+    select(selected)
     const flying = new Map<string, DeliveryJob>()
     for (const { job, entity } of paths) {
       const active = job.start <= time && time < job.return_at && job.cancelled_at === undefined

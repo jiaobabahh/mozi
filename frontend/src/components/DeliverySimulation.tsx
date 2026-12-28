@@ -10,7 +10,7 @@ import { chinaCameraView, createMapViewer, returnToChina } from '../services/map
 import { deliveryStart, type DeliveryEntry } from '../services/deliveryCities'
 import { LiveDeliveryControls } from './LiveDeliveryControls'
 import { PlatformFlightView } from './PlatformFlightView'
-import { usePlatformRun } from '../hooks/usePlatformRun'
+import { usePlatformRun, usePlatformTask } from '../hooks/usePlatformRun'
 import { savedDeliveryRun, useDeliverySession } from '../hooks/useDeliverySession'
 import { WorkspaceNavigation, type WorkspacePage } from './WorkspaceNavigation'
 import { DeliveryExperiment } from './DeliveryExperiment'
@@ -38,7 +38,10 @@ export function DeliverySimulation({ onClose, initialView = 'delivery', onNaviga
   const live = useDeliverySession(runId, liveMode)
   const { snapshot: liveFrame } = live.state
   const livePlan = liveFrame?.plan ?? null
-  const [pickKind, setPickKind] = useState<DeliveryPickKind | null>(null)
+  const [requestedPoint, setPickKind] = useState<DeliveryPickKind | null>(null)
+  const frozen = liveMode && !!liveFrame?.dispatch_snapshot
+  const continuous = liveMode ? liveFrame?.continuous : undefined
+  const pickKind = frozen || (continuous && requestedPoint === 'zone') ? null : requestedPoint
   const mapPicker = useRef<((point: DeliveryMapPick) => void) | null>(null)
   const registerMapPicker = useCallback((handler: ((point: DeliveryMapPick) => void) | null) => { mapPicker.current = handler }, [])
   const scene = useRef<ReturnType<typeof createDeliveryScene> | null>(null)
@@ -54,14 +57,15 @@ export function DeliverySimulation({ onClose, initialView = 'delivery', onNaviga
   const request = useRef<AbortController | null>(null)
   const strategy = plan?.[liveMode ? 'optimized' : method]
   const playing = !liveMode && running && !!strategy && time < strategy.makespan_seconds
-  const { link, tiles, waiting, failed, readOnly } = usePlatformRun(liveMode ? live.state.runId : null)
+  const { link, tiles, waiting, failed, readOnly } = usePlatformRun(liveMode ? live.state.runId : null, live.state.sourceRefresh)
   const [geographicRun, setGeographicRun] = useState<string | null>(null)
   const linked = liveFrame && link?.id === liveFrame.id ? link : null
+  usePlatformTask(linked, selected ?? liveFrame?.orders.at(-1)?.id ?? null, live.session.select)
   // The model view uses the same server plan for city runs and dispatch
   // previews. Keep editing and exceptional routes on the geographic view.
   const canModel = unified && liveMode && !waiting && !failed && !!liveFrame && !!plan &&
     liveFrame.id === live.state.runId && !liveFrame.blocked && !liveFrame.zones.length &&
-    !liveFrame.faults?.length && !plan.optimized.jobs.some(job => job.cancelled_at != null)
+    (continuous?.coordinated || !liveFrame.faults?.length) && !plan.optimized.jobs.some(job => job.cancelled_at != null)
   const model = canModel && geographicRun !== liveFrame?.id && !pickKind
   const needsMap = !waiting && !model
   const center = useMemo(() => unified && liveMode && !live.state.runId && !plan
@@ -164,10 +168,17 @@ export function DeliverySimulation({ onClose, initialView = 'delivery', onNaviga
       <span className="workspace-badge">合成仿真</span>
     </header>
     <div className="delivery-workspace">
-      <div className="delivery-context"><div><h1>{linked ? '联动配送仿真' : liveMode ? '实时配送运行' : '同组订单，比较配送方案'}</h1>
-        <p>{failed ? '原单关联暂不可用，正在重试。' : linked
+      <div className="delivery-context"><div><h1>{continuous?.city_network ? '城市航网调度推演' : continuous?.coordinated ? '协同调度推演' : continuous ? '连续调度推演' : frozen ? linked?.source === 'route' ? '自选通道试算' : '调度快照推演' : linked ? '联动配送仿真' : liveMode ? '实时配送运行' : '同组订单，比较配送方案'}</h1>
+        <p>{failed ? '原单关联暂不可用，正在重试。' : continuous
+          ? (continuous.source === 'orders' ? '沿用业务资源快照' : '使用示例机队') + (continuous.city_network
+            ? '，按全机队匹配订单。可在飞行中封闭或恢复航段，查看改线结果。' : continuous.coordinated
+            ? '，模拟双单合送、错峰起飞和故障改派。' : '，自动返站、按需充电，空闲后继续派单。仅仿真。')
+          : frozen
+          ? linked?.source === 'route' ? '按选定通道和起始电量推演，仅模拟到站。'
+          : '按保存的调度条件推演至送达，不下发指令。条件有变请回运行中心重算。'
+          : linked
           ? !canModel ? '当前场景包含禁飞区或模拟故障，请在地理地图核对航线。'
-          : linked.source === 'orders' ? '基于订单快照的模拟，运行结果不会修改原单。'
+          : linked.source === 'orders' ? '使用虚拟机队从头试算，运行结果不会修改原单。'
           : linked.source === 'route' ? '按自选取送点与重量试算，使用虚拟机队，不生成业务订单。'
           : '使用示例航线和虚拟机队，运行结果仅存入仿真库。'
           : center ? '选择城市并配置订单，创建后查看机队和航线。'
@@ -176,8 +187,8 @@ export function DeliverySimulation({ onClose, initialView = 'delivery', onNaviga
           : <div className="delivery-city-switch"><span>{cityName}</span>
             {onChooseCity && <button type="button" onClick={onChooseCity}><Compass size={15} />切换城市</button>}</div>}</div>
       {liveMode && <dl className="delivery-overview" aria-label="仿真机队与订单概览">
-        <div><dt>{unified && <Drone aria-hidden="true" />}机队规模</dt><dd>{liveFrame ? liveFrame.drones.length : '—'}<small> 架</small></dd></div>
-        <div><dt>{unified && <Package aria-hidden="true" />}{liveFrame?.state === 'STOPPED' ? '未送达' : '待送达'}</dt><dd>{liveFrame ? undeliveredOrderCount(liveFrame) : '—'}<small> 单</small></dd></div>
+        <div><dt>{unified && <Drone aria-hidden="true" />}{frozen ? '推演设备' : '机队规模'}</dt><dd>{liveFrame ? liveFrame.drones.length : '—'}<small> 架</small></dd></div>
+        <div><dt>{unified && <Package aria-hidden="true" />}{liveFrame?.state === 'STOPPED' ? '未送达' : continuous ? '待完成' : '待送达'}</dt><dd>{liveFrame ? undeliveredOrderCount(liveFrame) + (continuous ? liveFrame.dispatch?.future_count ?? 0 : 0) : '—'}<small> 单</small></dd></div>
         <div><dt>{unified && <CircleCheck aria-hidden="true" />}已送达</dt><dd>{liveFrame ? liveFrame.metrics.delivered : '—'}<small> 单</small></dd></div>
         <div><dt>{unified && <CircleAlert aria-hidden="true" />}未派出</dt><dd>{liveFrame ? liveFrame.metrics.rejected : '—'}<small> 单</small></dd></div>
       </dl>}
@@ -195,7 +206,8 @@ export function DeliverySimulation({ onClose, initialView = 'delivery', onNaviga
         </button>
       </div>}
       {model && liveFrame ? <PlatformFlightView key={liveFrame.id} snapshot={liveFrame}
-        linked={linked} tiles={tiles} selected={selected} select={live.session.select} fallback={() => setGeographicRun(liveFrame.id)} />
+        linked={linked} tiles={tiles} selected={selected} edge={live.state.selectedEdge}
+        select={live.session.select} fallback={() => setGeographicRun(liveFrame.id)} />
         : waiting ? <p role="status">正在载入联动场景…</p> : <>
       <div className="delivery-map" ref={container} aria-label="中国区域多城市配送仿真地图" />
       <div className="delivery-map-tools" role="group" aria-label="配送地图视角">
@@ -204,13 +216,13 @@ export function DeliverySimulation({ onClose, initialView = 'delivery', onNaviga
           if (center && viewer.current) focusCenter(viewer.current, center)
           else scene.current?.focusCity()
         }}><Compass size={15} />全城视角</button>
-        <button type="button" disabled={!plan} onClick={() => scene.current?.focusFleet()}><LocateFixed size={15} />定位机队</button>
+        <button type="button" disabled={!plan?.drones.length} onClick={() => scene.current?.focusFleet()}><LocateFixed size={15} />定位机队</button>
       </div>
       <div className="map-notices">
         {!plan && <p className="delivery-map-empty" role="status">{center
           ? <><strong>{center.name} · 场景中心</strong>　{center.lon.toFixed(4)}° E　{center.lat.toFixed(4)}° N</>
           : '尚未创建运行 · 配置订单并创建后，机队与航线将在此显示。'}</p>}
-        {plan && <div className="delivery-map-key">● 配送站　<span>橙色区域：模拟障碍</span>　点击订单查看航线</div>}
+        {plan && <div className="delivery-map-key">● 配送站　{!frozen && <span>橙色区域：模拟障碍　</span>}{frozen && !plan.optimized.jobs.length ? '本次没有可执行航线' : '点击订单查看航线'}</div>}
         <div ref={statusHost} />
       </div>
       {liveMode && pickKind && <div className="delivery-map-pick" role="status">请点击地图选择{pickKind === 'pickup' ? '取货点' : pickKind === 'dropoff' ? '送货点' : '禁飞区中心'}<button type="button" onClick={() => setPickKind(null)}>取消</button></div>}
@@ -221,8 +233,8 @@ export function DeliverySimulation({ onClose, initialView = 'delivery', onNaviga
         : <div className="experiment-empty"><h2>从同一组订单开始比较</h2><p>选择城市、订单数与随机种子，生成两个策略的安全往返方案。</p>
           <button type="button" className="delivery-primary" disabled={loading} onClick={() => void generate()}>{loading ? '正在规划…' : '生成同组实验'}</button></div>}</div>}
       <aside className="delivery-sidebar">
-        <details className={`delivery-scene-setup ${liveMode ? '' : 'is-comparison'}`} open={!liveMode || !liveFrame || liveFrame.state === 'STOPPED'}>
-          <summary>场景设置{liveMode && livePlan ? ` · 当前运行：${livePlan.city_name}` : ''}</summary>
+        <details className={`delivery-scene-setup ${liveMode ? '' : 'is-comparison'}`} open={!liveMode || !liveFrame || (!frozen && !continuous && liveFrame.state === 'STOPPED')}>
+          <summary>{frozen || continuous ? '新建独立仿真的场景设置' : '场景设置' + (liveMode && livePlan ? ` · 当前运行：${livePlan.city_name}` : '')}</summary>
         <form onSubmit={event => { event.preventDefault(); if (!liveMode) void generate() }} className="delivery-config">
           <h2>选择配送城市</h2><label>配送区域<select value={cityId} onChange={e => setCityId(e.target.value)} disabled={loading}>
             {!cities.length && <option value="shenzhen">深圳</option>}{cities.map(city => <option key={city.id} value={city.id}>{city.name}</option>)}<option value="custom">其他城市（中心坐标）</option></select></label>
@@ -232,7 +244,7 @@ export function DeliverySimulation({ onClose, initialView = 'delivery', onNaviga
           {error && <p className="delivery-error" role="alert">{error}。可检查后端后重新生成。</p>}
         </form>
         </details>
-        {liveMode && <LiveDeliveryControls live={live} readOnly={readOnly} config={{ city_id: cityId, seed, order_count: count, ...(cityId === 'custom' ? { lon, lat } : {}) }} registerMapPicker={registerMapPicker} onRequestPoint={setPickKind} />}
+        {liveMode && <LiveDeliveryControls live={live} linked={linked} readOnly={readOnly} config={{ city_id: cityId, seed, order_count: count, ...(cityId === 'custom' ? { lon, lat } : {}) }} registerMapPicker={registerMapPicker} onRequestPoint={setPickKind} />}
         {!liveMode && !plan && <div className="delivery-empty"><strong>从一座城市开始</strong><p>生成取货点和送货点，比较安全往返总航程，再播放配送过程。</p></div>}
         {!liveMode && plan && strategy && <>
           <section className="delivery-comparison"><h2>{plan.city_name} · 同组订单对比</h2>
@@ -253,9 +265,19 @@ export function DeliverySimulation({ onClose, initialView = 'delivery', onNaviga
             {strategy.rejected.map(order => <p className="delivery-error" key={order.id}>{order.id} 未派出：{order.reason}</p>)}
           </section>
         </>}
-        <details className="delivery-model"><summary>仿真范围与参数</summary><p>{liveMode && plan ? `当前运行使用创建时保存的场景：${plan.stations.length} 个站点、${plan.drones.length} 架飞机。` : '示例城市中心与随机订单均为演示数据。每城 2 个站点、4 架飞机。'}每单按“站点 → 取货 → 送货 → 返站”执行，不拼单。固定分层巡航，绕开覆盖巡航高度的模拟建筑，并保留 30 米水平间隔。</p><p>{liveMode ? '飞行速度、载重和初始电量取自创建时的机队配置。' : '速度 14 米/秒、载重上限 3 千克。'}电耗 1.5%/公里、储备电量 25%、取送各停留 30 秒，均为仿真假设。电量不足时安排站内充电。当前不含真实建筑、地形、天气或真实飞控。</p><p>航线在矩形障碍模型下选择最短可行路径；派单优化限于独立往返任务，不代表拼单或带时限任务的全局最优。</p></details>
+        {continuous ? <details className="delivery-model"><summary>连续调度规则</summary>
+          {continuous.city_network && <p>每轮比较不同飞机与订单的组合。封闭航段时，从当前位置重算剩余航程。若任一受影响的飞机无法完成任务并返站，整次变更会撤销。</p>}
+          {continuous.coordinated && <p>同一取货点的两单可合送，逐站核算交付时间与电量。起降、交接或航段存在冲突时，尝试错峰起飞。拼单与错峰均为仿真策略。</p>}
+          <p>新单到达或设备返站时，重新核算等待队列。优先保障已接货和已分配订单，再按优先级与截止时间派单。加急不会中断已派出的任务。</p>
+          <p>每趟送达后自动返回基地。下一趟电量不足时先预约充电位，满位时排队。取送、返站和充电均使用仿真时钟。</p>
+          {continuous.source === 'orders' && <p>原单按创建推演时的设备状态、航线与站点资源计算。取餐位不会因预计交付而提前释放。业务变化请回运行中心重新核算。</p>}
+          <p>追加订单只参加当前仿真，不占用业务运力，不下发飞控指令。</p>
+        </details> : frozen ? <details className="delivery-model"><summary>推演范围与依据</summary>
+          <p>按调度台保存的路线、时间和预计耗电重放。仿真从快照时刻开始，到站后结束。更改倍速只影响播放速度。</p>
+          <p>地图位置和电量为推算结果，不含实时遥测、建筑和气象变化。业务调度请回工作台核对。</p>
+        </details> : <details className="delivery-model"><summary>仿真范围与参数</summary><p>{liveMode && plan ? `当前运行使用创建时保存的场景：${plan.stations.length} 个站点、${plan.drones.length} 架飞机。` : '示例城市中心与随机订单均为演示数据。每城 2 个站点、4 架飞机。'}每单按“站点 → 取货 → 送货 → 返站”执行，不拼单。固定分层巡航，绕开覆盖巡航高度的模拟建筑，并保留 30 米水平间隔。</p><p>{liveMode ? '飞行速度、载重和初始电量取自创建时的机队配置。' : '速度 14 米/秒、载重上限 3 千克。'}电耗 1.5%/公里、储备电量 25%、取送各停留 30 秒，均为仿真假设。电量不足时安排站内充电。当前不含真实建筑、地形、天气或真实飞控。</p><p>航线在矩形障碍模型下选择最短可行路径；派单优化限于独立往返任务，不代表拼单或带时限任务的全局最优。</p></details>}
       </aside>
     </div>
-    <footer className="delivery-status-footer"><span>{liveMode ? '后端仿真时钟 · 地图与运行状态同步' : '同组输入 · 安全往返航程对比'}</span><span>合成场景，不代表真实城市效率</span></footer>
+    <footer className="delivery-status-footer"><span>{liveMode ? '后端仿真时钟 · 地图与运行状态同步' : '同组输入 · 安全往返航程对比'}</span><span>{continuous ? '连续推演 · 不修改业务订单' : frozen ? '快照推演 · 不修改业务订单' : '合成场景，不代表真实城市效率'}</span></footer>
   </main>
 }

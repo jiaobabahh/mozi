@@ -12,6 +12,8 @@ RECOVERY_ORDER_KEYS = ('cargo', 'recovery_status', 'recovery_reason', 'current_a
 
 
 class DeliveryRecording:
+    preview = False
+
     def __init__(self, start_time=0, origin='recorded', checkpoint=None):
         self.data = copy.deepcopy(checkpoint) if checkpoint else {
             'version': 1, 'origin': origin, 'start_time': start_time,
@@ -27,6 +29,8 @@ class DeliveryRecording:
         return dict(self.data)
 
     def capture(self, run, kind='key', sample_tick=None):
+        if self.preview:
+            return
         # This private projection owns its mutable values. It deliberately does
         # not construct UI candidates, event tails, inputs, plans or stations.
         snapshot = run._snapshot_current(include_plan=False, for_recording=True)
@@ -67,8 +71,13 @@ class DeliveryRecording:
                 details = {'attempt_id': job['attempt_id'], 'drone_id': job['drone_id']}
             run._event(kind, f'{order_id}：{text}', order_id, at, **details)
 
-        due = sorted(due)
-        if run.state != 'RUNNING':
+        if run.continuous:
+            sequence = ('CHARGE_COMPLETED', 'CHARGE_STARTED', 'DEPARTED', 'PICKUP', 'DELIVERING',
+                        'DELIVERED', 'RETURNING', 'RETURNED')
+            due = sorted(due, key=lambda e: (e[0], sequence.index(e[1]), e[3]))
+        else:
+            due = sorted(due)
+        if self.preview or run.state != 'RUNNING':
             for entry in due:
                 emit(entry)
             return

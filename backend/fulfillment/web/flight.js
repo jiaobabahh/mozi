@@ -54,7 +54,7 @@ function previewPlayer(){
   }
   slider.oninput=()=>{pause();elapsed=Number(slider.value);render()};
   power.onchange=render;
-  return {host,pause,reset(selected,layer,threshold){
+  return {host,pause,get battery(){return Number(power.value)},reset(selected,layer,threshold){
     pause();
     route=selected;
     reserve=threshold;
@@ -109,16 +109,23 @@ export function flightPanel(model,order,api){
   let linked;
   if(document.documentElement?.dataset?.platform==='dispatch' && !order?.sample) {
     linked=el('div',null,'platform-flight-link');
-    linked.append(el('span',order?'按原单取送点与重量，独立计算虚拟机队方案。':
-      '沿用取送点，在 SkyMind 中单独设置重量与机队。'));
+    linked.append(el('span',order?'沿用当前设备和所选通道试算，不会修改原单。':
+      '沿用取送点、通道、封闭设置和起始电量，按 500 克试算。'));
     linked.append(button('转入三维推演',()=>{
-      if (order) sessionStorage.setItem('mozi.platform.focus',order.id);
-      else sessionStorage.setItem('mozi.platform.route',new URLSearchParams({pickup:store.value,dropoff:station.value}).toString());
+      if (!result||changed) return;
+      if (order) {
+        sessionStorage.setItem('mozi.platform.focus',order.id);
+        if(goal!==saved.goal||closure.value!==saved.closed)
+          sessionStorage.setItem('mozi.platform.proposal',JSON.stringify({id:order.id,version:order.version,goal,closed:closure.value}));
+      } else sessionStorage.setItem('mozi.platform.route',new URLSearchParams({
+        pickup:store.value,dropoff:station.value,goal,closed:closure.value,battery:player.battery
+      }).toString());
       location.assign('/');
     }));
   }
   if(order?.companion)hint.textContent='两单合送中，按合计重量试算。合送期间不可单独更改航线。';
   function validate(){
+    if(linked)linked.querySelector('button').disabled=!result||changed;
     $('confirm').disabled=!result||changed||(goal===saved.goal&&closure.value===saved.closed);
     $('confirm').textContent='应用到本单';
     if(changed)$('dialog-error').textContent='订单状态已变化，请返回后重新打开。';

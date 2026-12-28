@@ -56,6 +56,18 @@
 .delivery-runtime-order details { margin-top: 8px; }
 .delivery-runtime-events { max-height: 320px; overflow: auto; scrollbar-width: thin; }
 .delivery-live-controls summary { cursor: pointer; }
+.delivery-live-controls .dispatch-brief {
+  display: grid; gap: 4px; margin: 0 0 12px; padding: 10px 12px; border-radius: 8px;
+  background: var(--mz-soft, #173343); color: var(--mz-muted, #acc7da);
+  font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; font-variant-numeric: tabular-nums;
+}
+.dispatch-brief strong { color: var(--mz-ink, #e6f7fe); font-size: 13px; }
+.dispatch-brief b { color: var(--mz-rose, #ffaf9a); }
+.dispatch-brief span b { margin-left: 10px; }
+.dispatch-brief b.is-on-time { color: var(--mz-hover, #7fe2c2); }
+#root .delivery-sidebar .delivery-detail-tabs.is-frozen { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+#root .delivery-sidebar .delivery-detail-tabs.is-continuous { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.delivery-progress-stages.is-transit { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .delivery-history-detail { margin-top: 16px; padding: 14px; border: 1px solid #294451; border-radius: 8px; }
 .delivery-history-id, .delivery-run-history code { overflow-wrap: anywhere; font-size: 11px; }
 .delivery-history-meta { display: grid; gap: 10px; margin: 14px 0; font-size: 11px; }

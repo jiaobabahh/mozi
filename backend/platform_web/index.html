@@ -50,9 +50,10 @@
         <button id="expand" aria-label="展开地图" title="展开地图" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
       </div>
       <div id="air-host">
-        <div class="map-key"><span>已飞</span><span>规划</span></div>
+        <div class="map-key"><span>已飞</span><span>规划</span><span id="obstacle-key" hidden>模拟障碍</span></div>
         <div id="empty-scene" role="status">正在准备三维场景…</div>
       </div>
+      <section id="rounds" aria-label="连续调度时间线" hidden></section>
       <div class="transport">
         <button id="play" disabled aria-label="播放预演" title="播放预演"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 4 14 8-14 8z"/></svg></button>
         <output id="elapsed" for="seek">00:00</output>
@@ -64,11 +65,35 @@
     </section>
 
     <section class="planner" aria-labelledby="planning">
-      <div class="section-head"><h2 id="planning">联动推演</h2><a href="/dispatch#tasks">查看订单 <span aria-hidden="true">↗</span></a></div>
+      <div class="section-head">
+        <h2 id="planning">联动推演</h2>
+        <div class="demo-actions" role="group" aria-label="示例预演">
+          <button id="continuous-demo" class="link" type="button" hidden>多轮示例</button>
+          <button id="coordinated-demo" class="link" type="button" hidden>协同示例</button>
+          <button id="city-demo" class="link" type="button" title="用 3 架设备在城市航网上推演 6 单" hidden>城市航网</button>
+        </div>
+        <a href="/dispatch#tasks">查看订单 <span aria-hidden="true">↗</span></a>
+      </div>
       <div class="switcher" role="group" aria-label="推演来源">
         <button id="orders" aria-pressed="false" disabled>业务订单 <span id="order-count"></span></button>
         <button id="route" aria-pressed="false" hidden>自选航线</button>
         <button id="sample" aria-pressed="false" disabled>示例任务</button>
+      </div>
+      <div id="mode-row" hidden>
+        <select id="mode" aria-label="运力来源" aria-describedby="mode-note">
+          <option value="snapshot">当前调度</option>
+          <option value="continuous" hidden>连续调度</option>
+          <option value="sandbox">虚拟试算</option>
+        </select>
+        <span id="mode-note"></span>
+        <label id="coord-toggle" class="mode-toggle" hidden title="同店订单可合送，冲突航程可错峰出发">
+          <input id="coordinated" type="checkbox" role="switch" aria-label="协同调度">
+          <span>双单合送与错峰</span>
+        </label>
+        <label id="city-toggle" class="mode-toggle" hidden title="同时启用协同调度，比较同一轮的全局优化与贪心分配">
+          <input id="city-network" type="checkbox" role="switch" aria-label="城市航网">
+          <span>城市航网</span>
+        </label>
       </div>
       <div id="choices" aria-label="可选任务"></div>
       <div id="route-fields" class="params" hidden>
@@ -76,15 +101,27 @@
         <label>取餐站<select id="dropoff"></select></label>
         <label>包裹重量<span><input id="grams" type="number" min="1" max="100000" step="1" value="500" required>g</span></label>
       </div>
+      <div id="corridor" class="params" hidden>
+        <label>航线偏好<select id="goal"><option value="time">最快</option><option value="distance">最短</option><option value="energy">节能</option></select></label>
+        <label>通道状态<select id="closed"><option value="">全部开放</option><option value="express">关闭快线</option><option value="direct">关闭直连线</option><option value="eco">关闭经济线</option></select></label>
+        <label>起始电量<span><input id="battery" type="number" min="0" max="100" step="1" value="86" required>%</span></label>
+      </div>
       <div id="selection-note"></div>
-      <div class="params">
+      <div class="params" id="parameters">
         <label>虚拟机队<select id="fleet-size"><option value="1">1 架</option><option value="2" selected>2 架</option><option value="3">3 架</option><option value="4">4 架</option></select></label>
         <label>巡航速度<span><input id="speed" type="number" min="5" max="25" step="1" value="14" required>m/s</span></label>
         <label>送达时限<span><input id="deadline" type="number" min="1" max="180" step="1" value="20" required>分钟</span></label>
       </div>
+      <div class="params" id="cycle-parameters" hidden>
+        <label>初始电量<span><input id="initial-battery" type="number" min="0" max="100" step="1" value="43" required>%</span></label>
+        <label>来单间隔<span><input id="release-interval" type="number" min="0" max="3600" step="1" value="90" required>秒</span></label>
+      </div>
+      <section id="decision-panel" aria-label="调度决策依据" hidden></section>
       <div class="comparison">
-        <div class="columns"><span>调度策略</span><span>派出</span><span>总里程</span><span>平均送达</span></div>
+        <div class="columns"><span>调度策略</span><span>派出</span><span>总里程</span><span id="eta-label">平均送达</span></div>
         <div id="plans" role="group" aria-label="比较调度策略"></div>
+        <div id="coord-summary" role="status" hidden></div>
+        <div id="network-summary" aria-label="航网与同轮策略比较" role="status" hidden></div>
       </div>
       <div id="plan-note" role="status"></div>
       <div class="commit">

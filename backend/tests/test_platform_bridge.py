@@ -37,7 +37,7 @@ class PlatformTests(unittest.TestCase):
 
     def selection(self):
         key = self.order()
-        return bridge.Selection(source='orders', items=[{'id': key, 'version': 1}])
+        return bridge.Selection(source='orders', mode='sandbox', items=[{'id': key, 'version': 1}])
 
     def tickets(self):
         with store.transaction(write=False) as db:
@@ -208,14 +208,17 @@ class PlatformTests(unittest.TestCase):
             db.execute('UPDATE orders SET created=100')
         order_ids = [second, first]
         selection = bridge.Selection(
-            source='orders', items=[{'id': key, 'version': 1} for key in order_ids]
+            source='orders', mode='sandbox', items=[{'id': key, 'version': 1} for key in order_ids]
         )
         run = bridge.save(self.save_request(selection), self.dispatch)['id']
         info = bridge.link(run, self.observer)
         self.assertEqual(info['role'], 'observer')
         self.assertEqual([s['id'] for s in info['linked']['sources']], order_ids)
         self.assertEqual(info['linked']['sources'][0]['station'], '南门站')
-        self.assertEqual(info['linked']['sources'][1]['task'], '任务-02')
+        report = bridge.preview(selection, self.observer)
+        for entry in info['linked']['sources']:
+            task = next(r['task'] for r in report['routes'] if r['id']==entry['id'])
+            self.assertEqual(entry['task'],task)
         for token in ('', self.auth['禾田店员']):
             with self.assertRaises(HTTPException):
                 bridge.link(run, token)

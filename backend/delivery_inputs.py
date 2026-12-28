@@ -35,6 +35,8 @@ class RunRequest(DeliveryRequest):
 
 
 class OrderRequest(BaseModel):
+    priority: int = Field(default=0, ge=0, le=2, strict=True)
+    template_id: str | None = Field(default=None, min_length=1, max_length=64)
     pickup: tuple[float, float]
     dropoff: tuple[float, float]
     payload_kg: float = Field(gt=0, le=100, allow_inf_nan=False)
@@ -48,6 +50,13 @@ class OrderRequest(BaseModel):
 class ControlRequest(BaseModel):
     action: Literal['start', 'pause', 'resume', 'stop', 'speed']
     speed: float | None = Field(default=None, ge=1, le=120, allow_inf_nan=False)
+
+
+class AirwayRequest(BaseModel):
+    edge_id: str = Field(pattern=r'^E[0-9]{3,6}$')
+    closed: bool = Field(strict=True)
+    revision: int = Field(ge=0,strict=True)
+    request_id: str = Field(pattern=r'^[a-zA-Z0-9_-]{1,100}$')
 
 
 class ZoneRequest(BaseModel):
@@ -224,6 +233,10 @@ def _import_checkpoint(record: dict) -> DeliveryRun:
         if len(json.dumps(record, allow_nan=False).encode()) > 2_000_000:
             raise ValueError('故障场景文件过大')
         run = DeliveryRun.from_record(record, recover=True)
+        if run.rolling and 'sync' in run.rolling:
+            raise ValueError('外部检查点不能附带本机业务同步记录')
+        if run.dispatch_snapshot:
+            raise ValueError('调度快照只支持按原始航线导入，不能使用故障检查点')
         if run.state not in ('READY', 'RUNNING', 'PAUSED', 'STOPPED') or not 0 <= run.elapsed <= 100000000:
             raise ValueError('运行状态或时间无效')
         if run.end_reason not in (None, 'COMPLETED', 'MANUAL') or (
@@ -256,6 +269,9 @@ def _replay_actions(scene: SceneImport) -> DeliveryRun:
     config = scene.config
     document = getattr(scene, 'scenario', None)
     scenario = document.model_dump(mode='json') if document is not None else None
+    frozen = document is not None and document.dispatch_snapshot
+    if frozen and scene.actions:
+        raise ValueError('调度快照不能附加场景操作')
     run = DeliveryRun(
         config.lon,
         config.lat,
@@ -264,7 +280,7 @@ def _replay_actions(scene: SceneImport) -> DeliveryRun:
         config.city_name,
         method=config.method,
         scenario=scenario,
-        include_scenario_orders=False,
+        include_scenario_orders=frozen,
         distance_tolerance=getattr(config, 'distance_tolerance', 0.05),
     )
     previous = 0
@@ -287,7 +303,8 @@ def _replay_actions(scene: SceneImport) -> DeliveryRun:
     run.state = 'PAUSED'
     run.anchor = run.clock()
     run.sync()
-    run._event('IMPORTED', '场景已重新计算并恢复到保存时刻；当前暂停，需手动继续')
+    run._event('IMPORTED', '调度快照已恢复到保存时刻，当前暂停' if frozen else
+               '场景已重新计算并恢复到保存时刻；当前暂停，需手动继续')
     run.recording = DeliveryRecording(run.elapsed, origin='imported_scene')
     run.recording.capture(run)
 

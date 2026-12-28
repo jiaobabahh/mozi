@@ -7,12 +7,14 @@ export interface DeliveryCandidate {
 }
 export interface RuntimeOrder {
   id: string; accepted: boolean; created_at: number; deadline_at: number
+  priority?: number
   state: string; explanation: string; drone_id?: string; payload_kg: number
   estimated_delivery_at: number | null; start_at: number | null
   candidates: DeliveryCandidate[]
   late_delivered?: boolean; overdue?: boolean; fault_id?: string; outcome?: 'FAILED'
   dispatch_status?: 'WAITING' | 'ASSIGNED' | 'REJECTED' | 'STOPPED' | 'FAILED'
   arrival_sequence?: number; assigned_at?: number; start_wait_seconds?: number | null
+  trip_id?: string; reassigned_from?: string; manual_review?: boolean
   cargo?: CargoCustody; recovery_status?: 'NONE' | 'WAITING' | 'REASSIGNED' | 'UNRECOVERABLE'
   recovery_reason?: string; current_attempt_id?: string | null; attempt_count?: number; attempts?: DeliveryAttempt[]
 }
@@ -35,8 +37,22 @@ export interface RollingDispatch {
   available_drone_count: number; busy_drone_count: number; unavailable_drone_count: number
   waiting_seconds_by_order: Record<string, number>; average_start_wait_seconds: number | null; start_wait_sample_count: number
 }
+export interface ContinuousDispatch {
+  source: 'sample' | 'orders'
+  coordinated?: boolean
+  city_network?: boolean
+  rounds: number; returned: number; charging: number; queued: number
+  charge_seconds: number; next_release_at: number | null
+}
+export interface CoordinationStats {
+  trips: number; pooled_trips: number; pooled_orders: number; saved_m: number
+  staggered_trips: number; delay_seconds: number; reassigned: number; manual: number
+  unresolved?: number
+  flown_m: number; empty_m: number; energy_pct: number; utilization_pct: number
+}
 export interface DeliveryInputEvent {
   sequence: number; submitted_at: number; release_at: number; deadline_at: number; order_id: string
+  priority?: number
   request_id: string | null; pickup: [number, number]; dropoff: [number, number]; payload_kg: number; deadline_seconds: number
 }
 export interface DeliveryFault {
@@ -65,6 +81,10 @@ export interface DeliveryRunSnapshot {
   /** Missing in legacy snapshots; never infer a successful completion from STOPPED alone. */
   end_reason?: 'COMPLETED' | 'MANUAL' | null
   pending_order_count?: number
+  /** Immutable dispatch leg. Only the simulation clock and checkpoints may change. */
+  dispatch_snapshot?: boolean
+  continuous?: ContinuousDispatch
+  coordination?: CoordinationStats
   dispatch_mode?: 'reserved' | 'rolling'; dispatch?: RollingDispatch; input_events?: DeliveryInputEvent[]
   recovery?: { version: 'uncollected-recovery-v1'; max_reassignments: number; attempt_count: number }
   speed: number; revision: number; blocked: boolean; plan?: DeliveryPlan
@@ -102,18 +122,18 @@ export const undeliveredOrderCount = (run: Pick<DeliveryRunSnapshot, 'orders'>) 
   o.outcome !== 'FAILED' && o.state !== '已送达' && o.state !== '已失败'
   && (o.accepted || o.dispatch_status === 'WAITING' || o.dispatch_status === 'STOPPED')).map(o => o.id)).size
 
-export const canDispatchDeliveryOrder = (run: Pick<DeliveryRunSnapshot, 'state' | 'blocked' | 'dispatch_mode'>) =>
-  (run.dispatch_mode === 'rolling' && run.state === 'PAUSED') || (!run.blocked && (run.state === 'READY' || run.state === 'RUNNING'))
+export const canDispatchDeliveryOrder = (run: Pick<DeliveryRunSnapshot, 'state' | 'blocked' | 'dispatch_mode' | 'dispatch_snapshot'>) =>
+  !run.dispatch_snapshot && ((run.dispatch_mode === 'rolling' && run.state === 'PAUSED') || (!run.blocked && (run.state === 'READY' || run.state === 'RUNNING')))
 
 /** Counts describe the frozen snapshot, including paused flight positions, not real-aircraft availability. */
 export function deliveryFleetSummary(run: Pick<DeliveryRunSnapshot, 'state' | 'time' | 'drones' | 'orders' | 'pending_order_count'>) {
   const flying = new Set(['前往取货', '取货中', '配送中', '交付中', '返站中'])
-  const reserved = new Set(['待执行', '等待充电', '充电中'])
+  const reserved = new Set(['待执行', '等待充电', '充电中', '等待错峰'])
   const counts = { active: 0, idle: 0, reserved: 0, unavailable: 0, unknown: 0, returning: 0,
     waitingOrders: 0, executingOrders: 0, unassignedOrders: 0, pendingReleases: run.pending_order_count ?? 0 }
   for (const drone of run.drones) {
     if ((run.state === 'STOPPED' && drone.order_id) || drone.faulted || drone.phase.includes('故障') || drone.phase === '已停止' || drone.phase === '航线受阻') counts.unavailable++
-    else if (drone.phase === '站内待命') counts.idle++
+    else if (drone.phase === '站内待命' || drone.phase === '原地待命') counts.idle++
     else if (reserved.has(drone.phase)) counts.reserved++
     else if (flying.has(drone.phase)) { counts.active++; if (drone.phase === '返站中') counts.returning++ }
     else counts.unknown++
@@ -145,7 +165,7 @@ export function deliveryLocalPoint(lon: number, lat: number, center: DeliveryPoi
   return [(lon - center.lon) * east, (lat - center.lat) * north]
 }
 
-function isStationSnapshot(value: unknown): value is DeliveryStationSnapshot {
+function isStationSnapshot(value: unknown, continuous: boolean): value is DeliveryStationSnapshot {
   if (typeof value !== 'object' || value === null) return false
 
   const s = value as Record<string, unknown>
@@ -157,7 +177,8 @@ function isStationSnapshot(value: unknown): value is DeliveryStationSnapshot {
     && typeof s.lat === 'number'
     && Number.isFinite(s.lat)
     && counts.every(v => typeof v === 'number' && Number.isInteger(v) && v >= 0)
-    && (s.charging_slots as number) >= 1
+    // Linked runs exclude externally reserved slots. All slots can be occupied.
+    && (continuous || (s.charging_slots as number) >= 1)
     && (s.charging_count as number) <= (s.charging_slots as number)
 }
 
@@ -166,8 +187,11 @@ export function isDeliverySnapshot(value: unknown): value is DeliveryRunSnapshot
     && 'state' in value && ['READY', 'RUNNING', 'PAUSED', 'STOPPED'].includes(String(value.state)) && validEndReason(value)
     && 'orders' in value && Array.isArray(value.orders) && 'revision' in value
     && 'drones' in value && Array.isArray(value.drones)
+    && (!('dispatch_snapshot' in value) || typeof value.dispatch_snapshot === 'boolean')
     && (!('dispatch_mode' in value) || value.dispatch_mode === 'reserved' || value.dispatch_mode === 'rolling')
     && (!('dispatch' in value) || isRollingDispatch(value.dispatch))
+    && (!('continuous' in value) || isContinuousDispatch(value.continuous))
+    && (!('coordination' in value) || isCoordination(value.coordination))
     && (!('recovery' in value) || (typeof value.recovery === 'object' && value.recovery !== null
       && 'version' in value.recovery && value.recovery.version === 'uncollected-recovery-v1'
       && 'max_reassignments' in value.recovery && Number.isSafeInteger(value.recovery.max_reassignments)
@@ -176,8 +200,28 @@ export function isDeliverySnapshot(value: unknown): value is DeliveryRunSnapshot
     && (!('faults' in value) || (Array.isArray(value.faults) && value.faults.every(isDeliveryFault)))
     && (
       !('stations' in value)
-      || (Array.isArray(value.stations) && value.stations.every(isStationSnapshot))
+      || (Array.isArray(value.stations) && value.stations.every(s => isStationSnapshot(s, 'continuous' in value)))
     )
+}
+
+function isContinuousDispatch(value: unknown): value is ContinuousDispatch {
+  if (typeof value !== 'object' || value === null) return false
+  const c = value as Record<string, unknown>
+  return (c.source === 'orders' || c.source === 'sample')
+    && (c.coordinated === undefined || typeof c.coordinated === 'boolean')
+    && (c.city_network === undefined || typeof c.city_network === 'boolean')
+    && ['rounds', 'returned', 'charging', 'queued'].every(k => Number.isSafeInteger(c[k]) && Number(c[k]) >= 0)
+    && typeof c.charge_seconds === 'number' && Number.isFinite(c.charge_seconds) && c.charge_seconds >= 0
+    && (c.next_release_at === null || (typeof c.next_release_at === 'number' && Number.isFinite(c.next_release_at) && c.next_release_at >= 0))
+}
+
+function isCoordination(value: unknown): value is CoordinationStats {
+  if (typeof value !== 'object' || value === null) return false
+  const stats = value as Record<string, unknown>
+  return ['trips', 'pooled_trips', 'pooled_orders', 'staggered_trips', 'reassigned', 'manual']
+    .every(k => Number.isSafeInteger(stats[k]) && Number(stats[k]) >= 0)
+    && ['saved_m', 'delay_seconds', 'flown_m', 'empty_m', 'energy_pct', 'utilization_pct']
+      .every(k => typeof stats[k] === 'number' && Number.isFinite(stats[k]) && stats[k] >= 0)
 }
 
 function isRollingDispatch(value: unknown): value is RollingDispatch {

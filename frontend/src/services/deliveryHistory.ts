@@ -1,6 +1,12 @@
 import { isDeliverySnapshot, type DeliveryRunSnapshot, type DeliveryRunSummary } from './deliveryRuntime.ts'
+import { validOptimization, type OptimizationStats } from './cityAirways.ts'
 
 export interface ExperimentHistorySummary extends DeliveryRunSummary {
+  dispatch_snapshot?: boolean
+  continuous?: boolean
+  coordinated?: boolean
+  city_network?: boolean
+  optimization?: OptimizationStats
   method: string; algorithm_version: string; started_at: string | null; ended_at: string | null; legacy: boolean
   metrics: { accepted: number; delivered: number; failed: number; rejected: number; on_time: number; late_delivered: number; overdue?: number }
 }
@@ -12,8 +18,11 @@ export interface ExperimentHistoryDetail extends ExperimentHistorySummary {
 }
 export interface ExperimentHistoryList { runs: ExperimentHistorySummary[]; total: number; limit: number; offset: number }
 
-export function historyAlgorithmLabel(method: string) {
-  return ({ shortest: '最短往返距离', nearest: '最近取货点', distance_eta: '距离与送达时间优化' } as Record<string, string>)[method] ?? method
+export function historyAlgorithmLabel(method: string, frozen = false, continuous = false, coordinated = false, cityNetwork = false) {
+  if (frozen) return '调度快照 · 到站结束'
+  if (cityNetwork) return '城市航网 · 协同调度'
+  const strategy = ({ shortest: '最短往返距离', nearest: '最近取货点', distance_eta: '距离与送达时间优化' } as Record<string, string>)[method] ?? method
+  return coordinated ? '协同调度 · ' + strategy : continuous ? '连续调度 · ' + strategy : strategy
 }
 export function historyTime(value: string | null | undefined) {
   if (!value) return '未记录'
@@ -25,6 +34,9 @@ const count = (value: unknown) => typeof value === 'number' && Number.isInteger(
 function isSummary(value: unknown): value is ExperimentHistorySummary {
   if (!isObject(value) || !isObject(value.metrics)) return false
   return typeof value.id === 'string' && typeof value.city_name === 'string'
+    && (value.coordinated === undefined || typeof value.coordinated === 'boolean')
+    && (value.city_network === undefined || typeof value.city_network === 'boolean')
+    && (value.optimization === undefined || validOptimization(value.optimization as OptimizationStats))
     && ['READY', 'RUNNING', 'PAUSED', 'STOPPED'].includes(String(value.state))
     && (value.end_reason === undefined || value.end_reason === null || value.end_reason === 'MANUAL' || value.end_reason === 'COMPLETED')
     && typeof value.created_at === 'string' && typeof value.saved_at === 'string'

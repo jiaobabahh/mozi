@@ -1,5 +1,9 @@
 import assert from 'node:assert/strict'
 import { checkLayout, checkExpanded } from './platform-layout.mjs'
+import { checkDispatchWave } from './dispatch-wave.mjs'
+import { checkContinuous } from './continuous.mjs'
+import { checkCoordination } from './coordination.mjs'
+import { checkCityAirways } from './city-airways.mjs'
 
 export async function checkPlatform(base, { page, capture }) {
   const tab = await page()
@@ -81,7 +85,8 @@ export async function checkPlatform(base, { page, capture }) {
   await button('启动配送').click()
   await tab.waitForFunction(()=>document.querySelector('.platform-live-info')?.innerText.includes('仿真 0.0 分')===false)
   await button('暂停运行').click()
-  await button('继续运行').waitFor()
+  // The resume button is also visible (disabled) while a pause is still in flight.
+  await tab.locator('[aria-label="配送运行状态"] .workspace-state.is-paused').waitFor()
   const frozen=await readRun(example)
   assert.equal(frozen.state,'PAUSED')
   assert.ok(received)
@@ -117,6 +122,9 @@ export async function checkPlatform(base, { page, capture }) {
   await row.waitFor()
   assert.equal(await tab.locator('#order-filter').inputValue(),'backlog')
   await row.getByText('三维推演').click()
+  await tab.locator('#decision-panel').filter({hasText:'尚未进入待派队列'}).waitFor()
+  assert.ok(await tab.locator('#save').isDisabled())
+  await tab.locator('#mode').selectOption('sandbox')
   await ready()
   assert.equal(await tab.locator('#choices input:checked').count(),1)
   assert.equal(await tab.locator('#choices input:checked').inputValue(),first)
@@ -155,6 +163,7 @@ export async function checkPlatform(base, { page, capture }) {
   // Both parcels share the same coordinates. Identity follows the order, not
   // the waypoint, the assignment order or the last selected drone.
   await nav('hub')
+  await tab.locator('#mode').selectOption('sandbox')
   await ready()
   assert.equal(await tab.locator('#choices input:checked').count(),2)
   const batch=await getRun()
@@ -181,6 +190,7 @@ export async function checkPlatform(base, { page, capture }) {
   console.log('PASS  两笔同航线订单组合推演后，准确定位选中的第二笔，两个业务订单均未被修改')
 
   await nav('hub')
+  await tab.locator('#mode').selectOption('sandbox')
   await ready()
   const cancel=await api.post(base+'/api/orders/'+second+'/actions',{headers,data:{version:1,action:'cancel'}})
   assert.equal(cancel.status(),200)
@@ -196,7 +206,7 @@ export async function checkPlatform(base, { page, capture }) {
   await tab.locator('#roles button').filter({hasText:'运维观察员'}).click()
   await tab.locator('#workspace').waitFor()
   await nav('hub')
-  await tab.locator('#plans button').first().waitFor()
+  await tab.locator('#decision-panel').waitFor()
   await tab.locator('.mz-mode').filter({hasText:'只读'}).waitFor()
   assert.ok(await tab.locator('#save').isHidden())
   await tab.locator('.record').filter({hasText:'自然完成'}).locator('a').click()
@@ -215,9 +225,15 @@ export async function checkPlatform(base, { page, capture }) {
   await customFilters.locator('label').filter({hasText:'发货点'}).locator('select').selectOption('南街面馆')
   await customFilters.locator('label').filter({hasText:'取餐站'}).locator('select').selectOption('海棠站')
   await route.locator('.flight-options button').first().waitFor()
+  await customFilters.locator('select').last().selectOption('express')
+  await route.locator('.flight-options button[data-goal=energy]').click()
+  await route.getByLabel('模拟起始电量').selectOption('50')
   await capture(route,'platform-handoff')
   await route.getByRole('button',{name:'转入三维推演'}).click()
   await route.locator('#route[aria-pressed=true]').waitFor()
+  assert.equal(await route.locator('#closed').inputValue(),'express')
+  assert.equal(await route.locator('#goal').inputValue(),'energy')
+  assert.equal(await route.locator('#battery').inputValue(),'50')
   assert.equal(await route.locator('#pickup option:checked').innerText(),'南街面馆')
   assert.equal(await route.locator('#dropoff option:checked').innerText(),'海棠站')
   const countBefore=await route.locator('#order-count').textContent()
@@ -233,6 +249,8 @@ export async function checkPlatform(base, { page, capture }) {
   await route.locator('#mozi-bar .mozi-context').filter({hasText:'自选航线'}).waitFor()
   const custom=await readRun(new URL(route.url()).hash.slice(5))
   assert.equal(custom.plan.optimized.jobs[0].payload_kg,0.65)
+  assert.equal(custom.plan.optimized.jobs[0].battery_before,50)
+  assert.equal(custom.dispatch_snapshot,true)
   assert.equal(custom.plan.optimized.jobs[0].pickup.lon.toFixed(4),'114.0564')
   await route.locator('#mozi-bar [data-target=hub]').click()
   await route.locator('.record').filter({hasText:'自选航线'}).getByText('复用条件').click()
@@ -242,6 +260,10 @@ export async function checkPlatform(base, { page, capture }) {
   assert.equal((await runs()).length,4)
   console.log('PASS  工作台自选门店与站点、超载拦截、三维试飞与复用，订单数量未变')
   await route.close()
+  await checkDispatchWave({base,api,page,capture})
+  await checkContinuous({base,api,page,capture})
+  await checkCoordination({base,api,page,capture})
+  await checkCityAirways({base,api,page,capture})
   await tab.close()
 
   const city=await page()
@@ -254,7 +276,7 @@ export async function checkPlatform(base, { page, capture }) {
   await cityButton('启动配送').click()
   await city.waitForFunction(()=>document.querySelector('.platform-live-info')?.innerText.includes('仿真 0.0 分')===false)
   await cityButton('暂停运行').click()
-  await cityButton('继续运行').waitFor()
+  await city.locator('[aria-label="配送运行状态"] .workspace-state.is-paused').waitFor()
   const frozenTime=await city.locator('.platform-live-info').innerText()
   await checkExpanded(city,'.delivery-map-stage')
   await cityButton('地理地图').click()

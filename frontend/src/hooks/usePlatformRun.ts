@@ -2,11 +2,32 @@ import { useEffect, useState } from 'react'
 import { onPlatform } from '../services/platformTransport'
 import { requestJson } from '../services/api'
 
-interface RouteName { task: string; store: string; station: string }
+interface RouteName {
+  task: string
+  synced?: boolean
+  store: string
+  station: string
+  goal?: 'time' | 'distance' | 'energy'
+  closed?: 'express' | 'direct' | 'eco' | ''
+}
+interface RouteSource extends RouteName {
+  id: string
+  changed: boolean
+  snapshot_stage?: string
+  device?: string | null
+  assigned_device?: string | null
+  action?: 'continue' | 'assign' | 'reassign' | null
+  remaining_seconds?: number
+}
 export interface Link {
   id: string
   source: 'orders' | 'sample' | 'route'
-  sources: (RouteName & { id: string; changed: boolean })[]
+  mode?: 'snapshot' | 'sandbox' | 'continuous'
+  coordinated?: boolean
+  city_network?: boolean
+  devices?: { alias: string; device: string; battery: number; base: string }[]
+  as_of?: number | null
+  sources: RouteSource[]
   labels?: RouteName[]
   method: 'shortest' | 'nearest' | 'distance_eta'
   fleet_size: number
@@ -21,9 +42,24 @@ function announce(linked: Link | null) {
   window.dispatchEvent(new CustomEvent('mozi:source', { detail: linked }))
 }
 
+// Only the current run and task cross this boundary. The shell maps them
+// to a business order using its own authorized source list.
+export function usePlatformTask(link: Link | null, selected: string | null, select: (task: string) => void) {
+  useEffect(() => {
+    if (!link || link.source !== 'orders' || link.sources.length < 2) return
+    const onSelect = (event: Event) => {
+      const detail = (event as CustomEvent).detail
+      if (detail?.runId === link.id && link.sources.some(source => source.task === detail.task)) select(detail.task)
+    }
+    window.addEventListener('mozi:select', onSelect)
+    window.dispatchEvent(new CustomEvent('mozi:task', { detail: { runId: link.id, task: selected } }))
+    return () => window.removeEventListener('mozi:select', onSelect)
+  }, [link, selected, select])
+}
+
 // The simulation snapshot contains only anonymous tasks. Load the display names
 // separately with the current work identity, and discard them on every switch.
-export function usePlatformRun(runId: string | null) {
+export function usePlatformRun(runId: string | null, sourceRefresh = 0) {
   const [result, setResult] = useState<Result | null>(null)
   const id = onPlatform() ? runId ?? '' : null
   useEffect(() => {
@@ -52,7 +88,7 @@ export function usePlatformRun(runId: string | null) {
       window.clearTimeout(timer)
       announce(null)
     }
-  }, [id])
+  }, [id, sourceRefresh])
   return { waiting: Boolean(id && id !== result?.id), link: id && result?.id === id ? result.linked : null,
     tiles: id && result?.id === id ? result.tiles ?? null : null,
     readOnly: id !== null && (result?.id !== id || result.readOnly),

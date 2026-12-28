@@ -1,5 +1,6 @@
 import {mercator,known,heightRuns,clamp,landingPose} from './air-geometry.js';
 import {segments,mappable,heading} from './map-data.js';
+import {drawNetwork} from './air-network.js';
 
 const blue='#85bbff',mint='#52f2c8',amber='#ffbb65';
 
@@ -161,11 +162,12 @@ function obstacle(ctx,view,corners){
   stroke(ctx,[...roof,roof[0]],'#ffba68dc',1.2);
 }
 
-export function drawScene(ctx,view,data,modelZoom=0,following=false){
+export function drawScene(ctx,view,data,modelZoom=0,following=false,showNetwork=true){
   const {sites,jobs,selected,guides,showTrace,showPlan}=data;
   ctx.clearRect(0,0,view.w,view.h);
   ctx.lineJoin='round';ctx.lineCap='round';
   grid(ctx,view);
+  if(showNetwork&&data.network)drawNetwork(ctx,view,data.network,data.edgeId);
   for(const corners of data.obstacles||[])obstacle(ctx,view,corners);
   const labels=[],targets=[],markers=[];
   const ordered=jobs.slice().sort((a,b)=>Number(a.id===selected)-Number(b.id===selected));
@@ -248,7 +250,7 @@ export function drawScene(ctx,view,data,modelZoom=0,following=false){
     targets.push({id:job.id,points:[p],radius:22});
     ctx.globalAlpha=1;
     labels.unshift({key:'device/'+job.id,point:model?.point||p,model,text:job.device,kind:job.stale?'expired':'device',
-      active:!muted,job,detail:known(job.last)?Number(job.last.altitude_m.toFixed(1))+' m':'高度未知'});
+      active:!muted,job,detail:job.stationaryLabel||(known(job.last)?Number(job.last.altitude_m.toFixed(1))+' m':'高度未知')});
   }
   return {labels,targets,markers};
 }

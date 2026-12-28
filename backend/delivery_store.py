@@ -91,6 +91,14 @@ class DeliveryStore:
                    'started_at': run.started_at, 'ended_at': run.ended_at,
                    'method': run.method, 'algorithm_version': record['algorithm_version'],
                    'metrics': record['archive_snapshot']['metrics']}
+        if record['archive_snapshot'].get('dispatch_snapshot'):
+            summary['dispatch_snapshot'] = True
+        if record['archive_snapshot'].get('continuous'):
+            summary['continuous'] = True
+        if run.coordinated:
+            summary.update(coordinated=True,coordination=record['archive_snapshot']['coordination'])
+        if run.city_network:
+            summary.update(city_network=True,optimization=dict(run.rolling['airways']['optimization']))
         encode = lambda data: json.dumps(data, ensure_ascii=False, allow_nan=False, separators=(',', ':'))
         encoded_record, encoded_summary = encode(record), encode(summary)
         stride = record['recording']['stride']
@@ -233,12 +241,19 @@ class DeliveryStore:
         """Return mutually consistent summaries and receipts without ticking a clock."""
         with self.lock:
             rows = self.db.execute(
-                """SELECT r.summary,k.content FROM delivery_keys k JOIN delivery_runs r ON r.id=k.run_id
+                """SELECT r.summary,k.content,json_extract(r.record,'$.rolling.sync.orders')
+                   FROM delivery_keys k JOIN delivery_runs r ON r.id=k.run_id
                    WHERE substr(k.key,1,?)=? AND (? IS NULL OR r.id=?)
                    ORDER BY r.saved_at DESC,r.id LIMIT ?""",
                 (len(prefix), prefix, run_id, run_id, limit),
             ).fetchall()
-        return [(json.loads(summary), json.loads(receipt)) for summary, receipt in rows]
+        links = []
+        for summary, receipt, synced in rows:
+            entry = json.loads(receipt)
+            if synced:
+                entry['items'].extend(json.loads(synced))
+            links.append((json.loads(summary), entry))
+        return links
 
     def close(self):
         with self.lock:

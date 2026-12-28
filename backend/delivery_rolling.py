@@ -15,17 +15,22 @@ def new_state():
 
 
 def submit(run, pickup, dropoff, payload, deadline_seconds, request_id=None, order_id=None,
-           release_at=None, deadline_at=None):
+           release_at=None, deadline_at=None, priority=0, template_id=None, *, batch=False):
     content = {'pickup': list(pickup), 'dropoff': list(dropoff), 'payload_kg': payload,
                'deadline_seconds': deadline_seconds, 'order_id': order_id,
                'release_at': release_at, 'deadline_at': deadline_at}
+    if run.continuous:
+        content['priority'] = priority
+        if template_id is not None:
+            content['template_id'] = template_id
     commands = run.rolling['commands']
     if request_id and request_id in commands:
         previous = commands[request_id]
         if previous['content'] != content:
             raise ValueError('同一请求编号不能用于不同订单参数')
         return previous['order_id']
-    run.sync()
+    if not batch:
+        run.sync()
     if run.state == 'STOPPED':
         raise ValueError('运行已结束，不能登记订单')
     if len(run.rolling['inputs']) >= 200:
@@ -49,6 +54,13 @@ def submit(run, pickup, dropoff, payload, deadline_seconds, request_id=None, ord
     event = {'sequence': sequence, 'submitted_at': run.elapsed, 'release_at': float(at), 'deadline_at': float(deadline),
              'order_id': order_id, 'request_id': request_id, **{k: copy.deepcopy(content[k]) for k in
                 ('pickup', 'dropoff', 'payload_kg', 'deadline_seconds')}}
+    if run.continuous:
+        from backend.delivery_continuous import register_input
+        if run.city_network:
+            run.airways.connect(pickup,'pickup')
+            run.airways.connect(dropoff,'dropoff')
+        register_input(run, event, priority, template_id)
+        event['priority'] = run.continuous['tasks'][order_id]['priority']
     run.rolling['inputs'].append(event)
     run.rolling['pending'].append(sequence)
     if request_id:
@@ -58,6 +70,8 @@ def submit(run, pickup, dropoff, payload, deadline_seconds, request_id=None, ord
     run._event('ORDER_SUBMITTED', f'{order_id}：已登记，仿真 {at:.1f} 秒到达；输入顺序 {sequence}', order_id,
                input=copy.deepcopy(event))
     run.rolling['dirty'] = True
+    if batch:
+        return order_id
     if run.state == 'RUNNING':
         advance(run, run.elapsed)
     run.recording.capture(run)
@@ -65,6 +79,10 @@ def submit(run, pickup, dropoff, payload, deadline_seconds, request_id=None, ord
 
 
 def waiting(run):
+    if run.continuous:
+        from backend.delivery_continuous import rank
+        return sorted((o for o in run.orders if o.get('dispatch_status') == 'WAITING'),
+                      key=lambda o: rank(run, o))
     return sorted((o for o in run.orders if o.get('dispatch_status') == 'WAITING'),
                   key=lambda o: (o['created_at'], o['arrival_sequence'], o['id']))
 
@@ -79,8 +97,14 @@ def route(run, drone, order, ready, battery):
 
 
 def dispatch(run, reasons):
-    """No preemption or reassignment; select_candidate remains the only selector."""
-    for order in waiting(run):
+    """One dispatch boundary, either joint fleet allocation or per-order selection."""
+    queue = waiting(run)
+    if run.city_network and queue:
+        from backend.city_dispatch import dispatch_wave
+        return dispatch_wave(run, queue, reasons)
+    for i,order in enumerate(queue):
+        if order['dispatch_status']!='WAITING':
+            continue  # Already collected into a joint trip by this dispatch pass.
         candidates, feasible, may_wait = [], [], False
         for drone in run.scene['drones']:
             candidate = {'drone_id': drone['id'], 'eligible': False}
@@ -94,24 +118,37 @@ def dispatch(run, reasons):
                     raise ValueError('载重不足')
                 tail = next((j for j in reversed(run.jobs) if j['drone_id'] == drone['id'] and 'cancelled_at' not in j), None)
                 busy = bool(tail and tail['return_at'] > run.elapsed)
-                job = route(run, drone, order, max(run.elapsed, tail['return_at'] if tail else 0),
-                            tail['battery_after'] if tail else drone['battery'])
+                ready = max(run.elapsed, tail['return_at'] if tail else 0)
+                battery = tail['battery_after'] if tail else drone['battery']
+                if run.continuous and run.continuous['source'] == 'orders':
+                    from backend.delivery_continuous import business_route
+                    job = business_route(run, drone, order, ready, battery, tail)
+                else:
+                    job = route(run, drone, order, ready, battery)
+                if run.coordinated:
+                    from backend.trip_coordination import separate
+                    separate(run,job)
                 candidate.update(distance_m=job['distance_m'], delivered_at=job['delivered_at'],
                                  wait_seconds=job['start'] - order['created_at'])
-                if job['delivered_at'] > order['deadline_at'] or order['deadline_at'] <= run.elapsed:
+                committed = run.continuous and run.continuous['tasks'][order['id']]['bound']
+                if not committed and (job['delivered_at'] > order['deadline_at'] or order['deadline_at'] <= run.elapsed):
                     raise ValueError('截止时刻已过或最早可行送达也超时')
                 if busy:
                     may_wait = True
                     candidate['reason'] = '忙碌或返站中，等待释放后重新评估'
                 else:
                     candidate.update(eligible=True, reason='空闲且载重、电量、航线、时限均满足')
-                    score = math.dist(drone['home'], order['pickup_local']) if run.method == 'nearest' else job['distance_m']
+                    score = job.get('pickup_m', math.dist(drone['home'], order['pickup_local'])) if run.method == 'nearest' else job['distance_m']
                     feasible.append((score, job['delivered_at'], drone['id'], job))
             except ValueError as error:
                 candidate['reason'] = str(error)
             candidates.append(candidate)
         order['candidates'] = candidates
         decision = {'trigger': sorted(set(reasons)), 'candidates': copy.deepcopy(candidates), 'decision_at': run.elapsed}
+        if run.coordinated and feasible:
+            from backend.delivery_coordination import assign
+            assign(run,order,queue[i+1:],feasible,decision)
+            continue
         if feasible:
             job = select_candidate(feasible, run.method, run.distance_tolerance)[3]
             if run.method == 'distance_eta':
@@ -127,14 +164,30 @@ def dispatch(run, reasons):
                 from backend.delivery_recovery import assigned
                 run.jobs[:] = [j for j in run.jobs if j['id'] != order['id']]
                 assigned(run, order, job)
+            if run.continuous:
+                from backend.delivery_continuous import stamp_battery
+                stamp_battery(run, job)
+                job['round'] = 1 + sum(j['drone_id'] == job['drone_id'] for j in run.jobs)
+                job['priority'] = order['priority']
+                job['assigned_at'] = run.elapsed
+                if job['charge_start'] > run.elapsed:
+                    run._event('CHARGE_WAITING', f"{job['drone_id']} 等待充电位，预计 {job['charge_start']-run.elapsed:.0f} 秒", order['id'])
+                label = ['普通', '优先', '加急'][order['priority']]
+                text = (f"{label}单 · {job['drone_id']} 第 {job['round']} 趟，"
+                        f"预计仿真 {job['delivered_at']/60:.1f} 分送达、{job['return_at']/60:.1f} 分返站，"
+                        f"返站余电 {job['battery_after']:.1f}%")
+                if job['delivered_at'] > order['deadline_at']:
+                    text += '，原任务预计超时'
+            else:
+                text = f"选择 {job['drone_id']}：空闲可行候选按 {run.method} 决策；到达后 {(job['start'] - order['created_at']):.1f} 秒开始执行"
             run.jobs.append(job)
-            text = f"选择 {job['drone_id']}：空闲可行候选按 {run.method} 决策；到达后 {(job['start'] - order['created_at']):.1f} 秒开始执行"
             order.update(accepted=True, dispatch_status='ASSIGNED', drone_id=job['drone_id'], assigned_at=run.elapsed,
                          explanation=text, dispatch_explanation=text)
             decision.update(outcome='ASSIGNED', drone_id=job['drone_id'], start_at=job['start'])
             kind = 'ASSIGNED'
         elif may_wait and order['deadline_at'] > run.elapsed:
-            text = '等待空闲飞机；保留原到达顺序，在返站等有效事件后重新评估'
+            text = ('等待设备返站，按优先级和剩余时限重新评估' if run.continuous else
+                    '等待空闲飞机；保留原到达顺序，在返站等有效事件后重新评估')
             order.update(explanation=text, dispatch_explanation=text)
             decision['outcome'] = 'WAITING'
             kind = 'DISPATCH_WAITING'
@@ -143,6 +196,11 @@ def dispatch(run, reasons):
             order.update(dispatch_status='REJECTED', explanation=text, dispatch_explanation=text)
             decision['outcome'] = 'REJECTED'
             kind = 'REJECTED'
+            if run.coordinated and order.get('interrupted_by'):
+                from backend.delivery_coordination import manual
+                manual(run,order,'取货前故障后无可用替代设备，请人工处理。'+text)
+                run.revision += 1
+                continue
             if run.recovery is not None and order.get('recovery_status') == 'WAITING':
                 from backend.delivery_recovery import exhausted
                 exhausted(run, order, text)
@@ -176,7 +234,8 @@ def advance(run, target):
         for drone_id, emergency in sorted(run.emergencies.items()):
             if not emergency['resolved'] and emergency['until'] <= at:
                 emergency['resolved'] = True
-                run._event('EMERGENCY_ENDED', f'{drone_id}：模拟应急下降结束，故障停用；未返站',
+                message = '地面故障停用' if emergency.get('grounded') else '模拟应急下降结束，故障停用；未返站'
+                run._event('EMERGENCY_ENDED', f'{drone_id}：'+message,
                            emergency['order_id'], drone_id=drone_id, fault_id=emergency['fault_id'])
                 reasons.append('EMERGENCY_ENDED')
         before = run.event_sequence
@@ -194,6 +253,8 @@ def advance(run, target):
                      'dispatch_status': 'WAITING', 'accepted': False, 'candidates': [],
                      'explanation': '订单已到达，等待评估', 'dispatch_explanation': '订单已到达，等待评估'}
             run.orders.append(order)
+            if run.continuous:
+                order['priority'] = event['priority']
             if run.recovery is not None:
                 order.update(cargo={'state': 'AT_PICKUP', 'holder_drone_id': None,
                                     'pickup_local': copy.deepcopy(order['pickup_local']), 'evidence': 'SIMULATED_PICKUP_TIMELINE_V1'},
@@ -234,6 +295,11 @@ def summary(run):
     unavailable = set(run.emergencies)
     departed = {e['order_id'] for e in run.events if e['kind'] == 'DEPARTED'}
     waits = [j['start'] - j['created_at'] for j in run.jobs if j['id'] in departed]
+    legs = run.jobs
+    if run.coordinated:
+        from backend.trip_coordination import by_order
+        legs = by_order(run).values()
+        waits = [j['start'] - j['created_at'] for j in legs if j['start'] <= run.elapsed]
     if run.recovery is not None:
         first = {}
         for event in run.events:
@@ -243,7 +309,7 @@ def summary(run):
     return {'mode': 'rolling', 'waiting_count': len(pending), 'future_count': len(run.rolling['pending']),
             'stopped_waiting_count': sum(o.get('dispatch_status') == 'STOPPED' for o in run.orders),
             'assigned_unfinished_count': sum(o['accepted'] and o.get('dispatch_status') != 'WAITING' and o.get('outcome') != 'FAILED'
-                and not any(j['id'] == o['id'] and j['delivered_at'] <= run.elapsed for j in run.jobs) for o in run.orders),
+                and not any(j['id'] == o['id'] and j['delivered_at'] <= run.elapsed for j in legs) for o in run.orders),
             'available_drone_count': 0 if run.state == 'STOPPED' or run.blocked else len(run.scene['drones']) - len(busy | unavailable),
             'busy_drone_count': len(busy - unavailable), 'unavailable_drone_count': len(unavailable),
             'waiting_seconds_by_order': {o['id']: run.elapsed - o['created_at'] for o in pending},

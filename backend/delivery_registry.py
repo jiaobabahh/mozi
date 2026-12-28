@@ -131,7 +131,7 @@ class RunRegistry:
                     self.creation_keys[key] = (run.id, content)
                 return _with_metadata(run, snapshot)
 
-    def create_linked(self, key, content, build):
+    def create_linked(self, key, content, build, *, evidence=None):
         """An external snapshot and its run share one durable creation receipt.
 
         Consult the receipt before re-reading the source. A successful save may
@@ -140,12 +140,14 @@ class RunRegistry:
         with self.lock:
             previous = self.open().creation(key)
             if previous is not None:
-                if previous[1] != content:
+                # Server-side evidence is captured once, never re-read on retry.
+                if {k:v for k,v in previous[1].items() if k != '_review'} != content:
                     raise RunConflict('同一请求编号不能用于不同推演')
                 return previous[0]
             self.check_capacity()
             run = build()
-            self.register(run, key, content)
+            receipt = {**content, '_review': evidence()} if evidence else content
+            self.register(run, key, receipt)
             return run.id
 
     def create(self, request: RunRequest | ImportRequest):

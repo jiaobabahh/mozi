@@ -61,15 +61,18 @@ async function authenticate() {
 }
 
 let signature='';
+let sourceListener;
 function syncSource({detail:linked}) {
   const panel = bar.querySelector('.mozi-context');
   const current = JSON.stringify([linked?.id,linked?.sources]);
   if (signature === current) return;
   signature=current;
+  sourceListener?.abort();
   panel.replaceChildren();
   if (!linked) return;
   if (linked.source === 'sample'||linked.source==='route') {
-    panel.textContent = linked.source==='route'?'自选航线':'示例推演';
+    panel.textContent = linked.source==='route'?'自选航线':linked.city_network?'城市航网 · 示例':linked.coordinated?'协同调度 · 示例':
+      linked.mode==='continuous'?'连续调度 · 示例':'示例推演';
     return;
   }
   if (!linked.sources.length) {
@@ -85,6 +88,21 @@ function syncSource({detail:linked}) {
     const select = document.createElement('select');
     select.setAttribute('aria-label','选择要定位的原单');
     for (const item of linked.sources) select.add(new Option(item.id+(item.changed?' · 已变更':''),item.id));
+    // The header may load before the simulation frame. Wait for SkyMind's
+    // selected task and match by task ID, including duplicate routes.
+    select.disabled = button.disabled = true;
+    sourceListener = new AbortController();
+    window.addEventListener('mozi:task',({detail})=>{
+      if (detail?.runId !== linked.id) return;
+      const item = linked.sources.find(source=>source.task===detail.task);
+      select.value = item?.id || '';
+      select.disabled = false;
+      button.disabled = !item;
+    }, {signal:sourceListener.signal});
+    select.onchange = () => {
+      const item = linked.sources.find(source=>source.id===select.value);
+      if (item) window.dispatchEvent(new CustomEvent('mozi:select',{detail:{runId:linked.id,task:item.task}}));
+    };
     button.onclick = () => locate(select.value,linked.id);
     panel.append(select,button);
   }

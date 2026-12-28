@@ -12,6 +12,7 @@ from backend.charging_queue import (
 )
 from backend.delivery_policy import DEFAULT_DISTANCE_TOLERANCE, select_candidate, validate_policy
 from backend.delivery_recording import DeliveryRecording, ORDER_STATE_KEYS, ROLLING_ORDER_KEYS, RECOVERY_ORDER_KEYS
+from backend import trip_coordination as trips
 
 from algorithms.city_delivery import (
     Block, LocalFrame, VisibilityPlanner, make_scenario, length,
@@ -23,12 +24,17 @@ class DeliveryRun:
     def __init__(self, lon, lat, seed=42, order_count=0, city_name='自定义城市',
                  deadline_seconds=3600, method='shortest', clock=time.monotonic, scenario=None, include_scenario_orders=True,
                  distance_tolerance=DEFAULT_DISTANCE_TOLERANCE, pending_order_count=0,
-                 dispatch_mode='reserved', release_schedule=None, recovery_enabled=False, max_reassignments=2):
+                  dispatch_mode='reserved', release_schedule=None, recovery_enabled=False, max_reassignments=2,
+                  continuous=None):
         if dispatch_mode not in ('reserved', 'rolling') or (release_schedule is not None and dispatch_mode != 'rolling'):
             raise ValueError('释放计划需要滚动调度模式')
         from backend import delivery_rolling
         self.dispatch_mode = dispatch_mode
         self.rolling = delivery_rolling.new_state() if dispatch_mode == 'rolling' else None
+        if continuous is not None:
+            if not self.rolling or recovery_enabled or not scenario or release_schedule is not None:
+                raise ValueError('连续调度须从独立的滚动场景创建')
+            self.rolling['continuous'] = copy.deepcopy(continuous)
         if recovery_enabled and dispatch_mode != 'rolling':
             raise ValueError('自动恢复需要滚动调度模式')
         from backend.delivery_recovery import new_state
@@ -48,10 +54,14 @@ class DeliveryRun:
         self.pending_order_count = pending_order_count
         self.blocked = False
         self.revision = 0
-        self.scenario_document = copy.deepcopy(scenario)
+        self.dispatch_snapshot = False
+        self.scenario_document = None
         if scenario is not None:
-            from backend.delivery_scenarios import build_scene
-            self.scene = build_scene(scenario)
+            from backend.delivery_scenarios import ScenarioDocument, build_scene
+            document = ScenarioDocument.model_validate(scenario)
+            self.dispatch_snapshot = document.dispatch_snapshot
+            self.scenario_document = document.model_dump(mode='json') if self.dispatch_snapshot else copy.deepcopy(scenario)
+            self.scene = build_scene(document)
         else:
             self.scene = make_scenario(lon, lat, seed, order_count)
         self.frame = self.scene['frame']
@@ -70,16 +80,44 @@ class DeliveryRun:
         self.saved_at = None
         self.recovered_at = None
         self.recording = DeliveryRecording()
+        if self.continuous:
+            from backend.delivery_continuous import initialize
+            initialize(self)
         self._event('CREATED', '运行实例已创建；等待启动')
+        if self.dispatch_snapshot:
+            if self.rolling is not None or pending_order_count or not include_scenario_orders:
+                raise ValueError('调度快照只可按原有任务运行')
+            from backend.delivery_dispatch import install_dispatch
+            install_dispatch(self, document)
         self.recording.capture(self)
+        if self.dispatch_snapshot:
+            return
         if release_schedule is not None:
             from backend.delivery_evaluation import validate_release_schedule
             release_schedule = validate_release_schedule(scenario, release_schedule)
         releases = {r['order_id']: r['released_at'] for r in release_schedule or []}
         for order in self.scene['orders'] if include_scenario_orders else []:
+            timing = {}
+            if self.rolling is not None:
+                timing['release_at'] = releases.get(order['id'], 0)
+            if self.continuous:
+                rule = self.continuous['tasks'][order['id']]
+                timing = dict(release_at=rule['at'], deadline_at=rule['deadline'])
             self.add_order(order['pickup'], order['dropoff'], order['payload'], order.get('deadline_seconds', deadline_seconds),
                            order_id=order['id'] if scenario is not None or self.rolling is not None else None,
-                           **({'release_at': releases.get(order['id'], 0)} if self.rolling is not None else {}))
+                           **timing)
+
+    @property
+    def continuous(self):
+        return self.rolling.get('continuous') if self.rolling is not None else None
+
+    @property
+    def coordinated(self):
+        return bool(self.continuous and self.continuous.get('coordinated'))
+
+    @property
+    def city_network(self):
+        return bool(self.continuous and self.continuous.get('city_network'))
 
     def to_record(self):
         """Exact checkpoint, separate from the portable, recomputed scene export."""
@@ -111,8 +149,17 @@ class DeliveryRun:
     def from_record(cls, record, clock=time.monotonic, recover=False):
         if record.get('schema_version') != 1 or record.get('algorithm_version') not in ('delivery-runtime-v1', 'delivery-runtime-v2', 'delivery-runtime-rolling-v1', 'delivery-runtime-recovery-v1'):
             raise ValueError('保存的运行版本不兼容，不能自动恢复')
-        from backend.delivery_scenarios import validate_checkpoint_fleet
-        validate_checkpoint_fleet(record.get('scene', {}).get('drones'))
+        from backend.delivery_scenarios import ScenarioDocument, validate_checkpoint_fleet
+        fleet = record.get('scene', {}).get('drones')
+        document = record.get('scenario_document')
+        dispatch_snapshot = bool(document and any(o.get('dispatch') is not None for o in document['orders']))
+        if dispatch_snapshot:
+            doc = ScenarioDocument.model_validate(document)
+            if ([d['id'] for d in fleet] != [d.id for d in doc.drones]
+                    or record.get('zones') or record.get('faults') or record.get('rolling')):
+                raise ValueError('调度快照与保存的运行状态不一致')
+        else:
+            validate_checkpoint_fleet(fleet)
         run = cls.__new__(cls)
         data = copy.deepcopy(record)
         for key in ('schema_version', 'algorithm_version', 'milestones'):
@@ -120,6 +167,7 @@ class DeliveryRun:
         recording = data.pop('recording', None)
         data.pop('archive_snapshot', None)
         run.__dict__.update(data)
+        run.dispatch_snapshot = dispatch_snapshot
         run.scenario_document = data.get('scenario_document')
         run.end_reason = data.get('end_reason')
         run.started_at = data.get('started_at')
@@ -152,6 +200,9 @@ class DeliveryRun:
             from backend.delivery_recovery import validate
             validate(run)
         run.planner = VisibilityPlanner(run.scene['blocks'] + [Block(z['x'], z['y'], z['half']) for z in run.zones])
+        if run.continuous is not None:
+            from backend.delivery_continuous import initialize
+            initialize(run)
         run.recording = DeliveryRecording(start_time=run.elapsed, origin='legacy_checkpoint', checkpoint=recording)
         if recording is None:
             run.recording.capture(run)
@@ -180,7 +231,7 @@ class DeliveryRun:
             return None
         if self.rolling is not None and any(o.get('dispatch_status') == 'WAITING' for o in self.orders):
             return None
-        jobs = {job['id']: job for job in self.jobs}
+        jobs = trips.by_order(self)
         for order in self.orders:
             if order['accepted'] and order.get('outcome') != 'FAILED' and order['id'] not in jobs:
                 return None
@@ -267,12 +318,37 @@ class DeliveryRun:
         for job in self.jobs:
             if 'cancelled_at' in job:
                 continue
-            for key, kind, text in [('start', 'DEPARTED', '起飞前往取货'),
+            milestones = [('start', 'DEPARTED', '起飞前往取货'),
                                     ('pickup_at', 'PICKUP', '到达取货点'),
                                     ('depart_at', 'DELIVERING', '取货完成，开始配送'),
                                     ('delivered_at', 'DELIVERED', '配送完成'),
-                                    ('return_at', 'RETURNED', '已返回站点')]:
+                                    ('return_at', 'RETURNED', '已返回站点')]
+            if self.continuous:
+                if job['charge_seconds']:
+                    milestones.extend([('charge_start', 'CHARGE_STARTED', '开始充电'),
+                                       ('start', 'CHARGE_COMPLETED', '充电完成，释放充电位')])
+                if job['return_at'] > job['delivered_at']:
+                    milestones.append(('delivered_at', 'RETURNING', '自动返航至基地'))
+            for key, kind, text in milestones:
                 marker = (job.get('attempt_id', job['id']), kind)
+                if kind == 'DELIVERED' and job.get('manifest'):
+                    for parcel in job['manifest']:
+                        receipt = (job['attempt_id']+'/'+parcel['id'],kind)
+                        at = parcel['delivered_at']
+                        if (at <= until if inclusive else at < until) and receipt not in self._emitted and self.state != 'READY':
+                            due.append((at,kind,'合送订单已交付',parcel['id'],receipt))
+                    continue
+                if kind == 'CHARGE_COMPLETED' and job.get('separation_seconds'):
+                    at = job['charge_start'] + job['charge_seconds']
+                    if (at <= until if inclusive else at < until) and marker not in self._emitted and self.state != 'READY':
+                        due.append((at,kind,text,job['id'],marker))
+                    continue
+                if self.dispatch_snapshot or job.get('loaded'):
+                    loaded = job.get('loaded') or job['depart_at'] == 0
+                    if (self.dispatch_snapshot and kind == 'RETURNED') or (loaded and kind in ('DEPARTED', 'PICKUP')):
+                        continue
+                    if kind == 'DELIVERING' and loaded:
+                        text = '从当前配送位置继续'
                 if kind == 'DELIVERED' and job['id'] in failed:
                     continue
                 if (job[key] <= until if inclusive else job[key] < until) and marker not in self._emitted and self.state != 'READY':
@@ -281,6 +357,9 @@ class DeliveryRun:
 
     def schedule_fault(self, fault_id, kind, at, order_id=None, drone_id=None):
         """Idempotent software-only injection; all trigger times are simulation seconds."""
+        if self.continuous and not (self.coordinated and kind=='DRONE_FAILURE' and drone_id):
+            raise ValueError('请在独立仿真中演练设备故障')
+        self._require_editable()
         spec = {'id': fault_id, 'kind': kind, 'at': at, 'order_id': order_id, 'drone_id': drone_id}
         previous = next((f for f in self.faults if f['id'] == fault_id), None)
         if previous:
@@ -315,6 +394,10 @@ class DeliveryRun:
                     fault_id=fault['id'], drone_id=fault['drone_id'])
 
     def _trigger_fault(self, fault):
+        if self.coordinated:
+            from backend.delivery_coordination import interrupt
+            interrupt(self,fault)
+            return
         candidates = [job for job in self.jobs if 'cancelled_at' not in job
                       and (job['id'] == fault['order_id'] if fault['order_id'] else job['drone_id'] == fault['drone_id'])]
         if fault['kind'] == 'DRONE_FAILURE':
@@ -407,6 +490,10 @@ class DeliveryRun:
         east, north = self.frame.scales()
         return (point['lon'] - self.frame.lon) * east, (point['lat'] - self.frame.lat) * north
 
+    def _require_editable(self):
+        if self.dispatch_snapshot:
+            raise ValueError('调度快照仅支持播放，请回运行中心重新计算方案')
+
     def _route(
         self,
         drone,
@@ -461,10 +548,16 @@ class DeliveryRun:
                 'dropoff': self.frame.to_geo(dropoff, drone['alt'])}
 
     def add_order(self, pickup, dropoff, payload, deadline_seconds, request_id=None, order_id=None,
-                  release_at=None, deadline_at=None):
+                  release_at=None, deadline_at=None, priority=0, template_id=None):
+        self._require_editable()
+        if template_id is not None and not self.continuous:
+            raise ValueError('仅连续调度支持按模板插单')
+        if type(priority) is not int or priority not in (0, 1, 2) or (priority and not self.continuous):
+            raise ValueError('请在连续调度中选择普通、优先或加急')
         if self.rolling is not None:
             from backend.delivery_rolling import submit
-            return submit(self, pickup, dropoff, payload, deadline_seconds, request_id, order_id, release_at, deadline_at)
+            return submit(self, pickup, dropoff, payload, deadline_seconds, request_id, order_id,
+                          release_at, deadline_at, priority, template_id)
         if release_at is not None or deadline_at is not None:
             raise ValueError('定时到达和绝对截止时刻需要滚动调度模式')
         self.sync()
@@ -713,6 +806,9 @@ class DeliveryRun:
                 self._event('DEADLINE_RISK', f"{job['id']}：绕行后预计超出送达时限", job['id'])
 
     def change_zone(self, zone_id, x=0, y=0, half=100, remove=False):
+        if self.continuous:
+            raise ValueError('连续调度沿用已核算通道，请在独立仿真中修改空域')
+        self._require_editable()
         self.sync()
         if self.state == 'STOPPED':
             raise ValueError('运行已结束，不能修改空域')
@@ -753,6 +849,7 @@ class DeliveryRun:
         if self.rolling is not None:
             checkpoint = self.to_record()
             checkpoint.pop('recording', None)
+            checkpoint['rolling'].pop('sync',None)
             return {'schema_version': 6 if self.recovery is not None else 5,
                     'algorithm_version': 'delivery-runtime-recovery-v1' if self.recovery is not None else 'delivery-runtime-rolling-v1', 'checkpoint': checkpoint}
         if self.faults:
@@ -772,7 +869,8 @@ class DeliveryRun:
                            **({'distance_tolerance': self.distance_tolerance} if self.method == 'distance_eta' else {})},
                 'time': self.elapsed, 'actions': copy.deepcopy(self.history),
                 'events': copy.deepcopy(self.events), 'metrics': self.metrics(),
-                'limits': '合成站点与障碍、独立往返、固定高度层；不含真实飞控或多机时空避碰'}
+                'limits': ('调度快照，按既定路线推演至交付，不下发设备指令' if self.dispatch_snapshot else
+                           '合成站点与障碍、独立往返、固定高度层；不含真实飞控或多机时空避碰')}
 
     def _flight(self, job, at):
         points = job['timeline']
@@ -790,58 +888,95 @@ class DeliveryRun:
     def _drone_snapshot(self, drone):
         emergency = self.emergencies.get(drone['id'])
         if emergency:
-            remaining = max(0, 1 - (self.elapsed - emergency['at']) / (emergency['until'] - emergency['at']))
+            remaining = max(0, 1 - (self.elapsed - emergency['at']) / max(1e-9, emergency['until'] - emergency['at']))
+            if emergency.get('grounded'):
+                remaining = 0
             return {'id': drone['id'], 'position': {**emergency['position'],
                         'alt': emergency['position']['alt'] * remaining},
-                    'battery': emergency['battery'], 'phase': '模拟应急下降中' if remaining > 0 else '模拟迫降完成 · 故障停用',
+                    'battery': emergency['battery'], 'phase': '地面故障停用' if emergency.get('grounded') else
+                    '模拟应急下降中' if remaining > 0 else '模拟迫降完成 · 故障停用',
                     'order_id': emergency['order_id'], 'fault_id': emergency['fault_id'],
                     'faulted': True, 'emergency_until': emergency['until']}
         battery = drone['battery']
+        idle = drone['home'] if not self.continuous else self.continuous['origins'][drone['id']]
         for job in self.jobs:
             if job['drone_id'] != drone['id'] or 'cancelled_at' in job:
                 continue
             if self.elapsed >= job['return_at']:
                 battery = job['battery_after']
+                idle = drone['home']
+                if self.dispatch_snapshot:
+                    return {'id': drone['id'], 'position': dict(job['dropoff']),
+                            'battery': battery, 'phase': '已到站', 'order_id': None}
                 continue
             if self.elapsed < job['start']:
                 needs_charge = job['charge_seconds'] > 0
                 charging = needs_charge and self.elapsed >= job['charge_start']
-                if charging:
+                if job.get('separation_seconds') and self.elapsed >= job['charge_start'] + job['charge_seconds']:
+                    battery, phase = job['battery_before'], '等待错峰'
+                elif charging:
                     battery = min(100, job['battery_at_charge'] + max(0, self.elapsed - job['charge_start']) * CHARGE_PER_SECOND)
                     phase = '充电中'
                 elif needs_charge:
                     phase = '等待充电'
                 else:
                     phase = '待执行'
-                return {'id': drone['id'], 'position': self.frame.to_geo(drone['home'], drone['alt']),
+                return {'id': drone['id'], 'position': self.frame.to_geo(idle, drone['alt']),
                         'battery': battery, 'phase': phase, 'order_id': job['id']}
             position, traveled = self._flight(job, self.elapsed)
+            if self.dispatch_snapshot:
+                # Display interpolated discharge between the observed and estimated
+                # endpoints. No sandbox return cost or synthetic recharge.
+                total = job['path_length_m']
+                fraction = min(1, traveled / total) if total else self.elapsed / job['delivered_at']
+                battery += (job['battery_after'] - battery) * fraction
+            elif job.get('manifest') or self.city_network:
+                battery = trips.battery(job,self.elapsed)
+            elif 'battery_at_delivery' in job:
+                from backend.delivery_continuous import inflight_battery
+                battery = inflight_battery(job, traveled, self.elapsed)
+            else:
+                battery = max(0, job['battery_before'] - traveled / 1000 * DRAIN_PER_KM)
             return {'id': drone['id'], 'position': position,
-                    'battery': max(0, job['battery_before'] - traveled / 1000 * DRAIN_PER_KM),
-                    'phase': self.order_state(job), 'order_id': job['id']}
-        return {'id': drone['id'], 'position': self.frame.to_geo(drone['home'], drone['alt']),
-                'battery': battery, 'phase': '站内待命', 'order_id': None}
+                    'battery': battery,
+                    'phase': self.order_state(job, physical=True), 'order_id': trips.at_stop(job,self.elapsed)['id']}
+        return {'id': drone['id'], 'position': self.frame.to_geo(idle, drone['alt']),
+                'battery': battery, 'phase': '原地待命' if math.dist(idle, drone['home']) > 5 else '站内待命',
+                'order_id': None}
 
-    def order_state(self, job):
-        if self.state == 'READY': return '待执行'
+    def order_state(self, job, *, physical=False):
+        if self.state == 'READY' and not (self.dispatch_snapshot and job['depart_at'] == 0): return '待执行'
         if self.state == 'STOPPED' and self.elapsed < job['return_at']: return '已停止'
         if self.blocked and self.elapsed < job['return_at']: return '航线受阻'
         if self.elapsed < job['start']: return '待执行'
         if self.elapsed < job['pickup_at']: return '前往取货'
         if self.elapsed < job['depart_at']: return '取货中'
-        if self.elapsed < job['delivered_at'] - SERVICE_SECONDS: return '配送中'
+        if self.dispatch_snapshot:
+            if self.elapsed < job['handoff_at']: return '配送中'
+            return '交付中' if self.elapsed < job['delivered_at'] else '已到站'
+        if physical and job.get('manifest') and self.elapsed < job['delivered_at']:
+            return '交付中' if self.elapsed >= trips.at_stop(job,self.elapsed)['handoff_at'] else '配送中'
+        if self.elapsed < job.get('handoff_at', job['delivered_at'] - SERVICE_SECONDS): return '配送中'
         if self.elapsed < job['delivered_at']: return '交付中'
         if self.elapsed < job['return_at']: return '返站中'
         return '已返站'
 
     def _plan_payload(self):
-        strategy = {'method': self.method, 'jobs': copy.deepcopy(self.jobs),
+        physical = trips.active(self) if self.coordinated else self.jobs
+        legs = trips.by_order(self).values() if self.coordinated else self.jobs
+        strategy = {'method': self.method, 'jobs': copy.deepcopy(physical),
                     'rejected': [{'id': o['id'], 'reason': o['explanation']} for o in self.orders
                                  if not o['accepted'] and o.get('dispatch_status') not in ('WAITING', 'STOPPED')],
-                    'total_distance_m': sum(j['distance_m'] for j in self.jobs),
-                    'average_delivery_seconds': sum(j['delivered_at'] - j['created_at'] for j in self.jobs) / len(self.jobs) if self.jobs else None,
-                    'makespan_seconds': max((j['return_at'] for j in self.jobs), default=0),
-                    'completed_count': len(self.jobs), 'detour_m': sum(j['detour_m'] for j in self.jobs)}
+                    'total_distance_m': sum(j['distance_m'] for j in physical),
+                    'average_delivery_seconds': sum(p['delivered_at'] - p['created_at'] for p in legs) / len(legs) if legs else None,
+                    'makespan_seconds': max((j['return_at'] for j in physical), default=0),
+                    'completed_count': len(legs), 'detour_m': sum(j['detour_m'] for j in physical)}
+        if self.coordinated:
+            strategy['coordination'] = trips.totals(physical)
+        network = {}
+        if self.city_network:
+            network['network'] = self.airways.describe(self.rolling['airways'])
+            strategy['optimization'] = dict(self.rolling['airways']['optimization'])
         if self.recovery is not None:
             strategy.update(total_distance_m=self.metrics()['planned_distance_m'],
                             completed_count=self.metrics()['delivered'],
@@ -854,7 +989,7 @@ class DeliveryRun:
                     [(b.footprint()[0], b.footprint()[1]), (b.footprint()[2], b.footprint()[1]),
                      (b.footprint()[2], b.footprint()[3]), (b.footprint()[0], b.footprint()[3])]],
                     'height_m': 320} for i, b in enumerate(self.scene['blocks'] + [Block(z['x'], z['y'], z['half']) for z in self.zones])],
-                'optimized': strategy, 'baseline': strategy}
+                'optimized': strategy, 'baseline': strategy, **network}
 
     @property
     def needs_checkpoint(self):
@@ -877,7 +1012,7 @@ class DeliveryRun:
 
     def _snapshot_current(self, include_plan=True, *, for_recording=False):
         """Read current in-memory state without ticking or dispatching."""
-        jobs = {j['id']: j for j in self.jobs}
+        jobs = trips.by_order(self)
         orders = []
         for order in self.orders:
             job = jobs.get(order['id'])
@@ -903,6 +1038,13 @@ class DeliveryRun:
         if not for_recording:
             result.update(events=copy.deepcopy(self.events[-200:]), zones=copy.deepcopy(self.zones),
                           faults=copy.deepcopy(self.faults))
+        if self.dispatch_snapshot:
+            result['dispatch_snapshot'] = True
+        if self.continuous and not for_recording:
+            from backend.delivery_continuous import summary as continuous_summary
+            result['continuous'] = continuous_summary(self, result['drones'])
+            if self.coordinated:
+                result['coordination'] = trips.summary(self)
         if self.rolling is not None:
             from backend.delivery_rolling import summary
             result.update(dispatch_mode='rolling', dispatch=summary(self))
@@ -919,7 +1061,7 @@ class DeliveryRun:
         slot_config = self.scene.get('station_charging_slots', {})
         station_ids = self.scene.get('station_ids', [])
         result['stations'] = []
-        for station_id, home in (() if for_recording else zip(station_ids, self.scene['homes'])):
+        for station_id, home in (() if for_recording or self.dispatch_snapshot else zip(station_ids, self.scene['homes'])):
             if station_id not in slot_config:
                 continue
             # 将运行时无人机与本次快照的状态对应起来
@@ -959,13 +1101,15 @@ class DeliveryRun:
             from backend.delivery_recovery import metrics
             return metrics(self)
         accepted = {order['id'] for order in self.orders if order['accepted'] and order.get('outcome') != 'FAILED'}
-        completed = [j for j in self.jobs if j['id'] in accepted and j['delivered_at'] <= self.elapsed]
+        legs = trips.by_order(self).values() if self.coordinated else self.jobs
+        completed = [j for j in legs if j['id'] in accepted and j['delivered_at'] <= self.elapsed]
         durations = sorted(j['delivered_at'] - j['created_at'] for j in completed)
-        return {'accepted': len(self.jobs), 'rejected': sum(not order['accepted'] and order.get('dispatch_status') not in ('WAITING', 'STOPPED') for order in self.orders),
+        return {'accepted': sum(o['accepted'] for o in self.orders) if self.coordinated else len(self.jobs),
+                'rejected': sum(not order['accepted'] and order.get('dispatch_status') not in ('WAITING', 'STOPPED') for order in self.orders),
                 'failed': sum(order['accepted'] and order.get('outcome') == 'FAILED' for order in self.orders),
                 'delivered': len(completed), 'on_time': sum(j['delivered_at'] <= j['deadline_at'] for j in completed),
                 'late_delivered': sum(j['delivered_at'] > j['deadline_at'] for j in completed),
-                'overdue': sum(j['id'] in accepted and j['delivered_at'] > self.elapsed > j['deadline_at'] for j in self.jobs),
+                'overdue': sum(j['id'] in accepted and j['delivered_at'] > self.elapsed > j['deadline_at'] for j in legs),
                 'average_delivery_seconds': sum(durations) / len(durations) if durations else None,
                 'p95_delivery_seconds': durations[max(0, math.ceil(len(durations)*.95)-1)] if durations else None,
-                'planned_distance_m': sum(j['distance_m'] for j in self.jobs)}
+                'planned_distance_m': sum(j['distance_m'] for j in self.jobs if not self.coordinated or 'cancelled_at' not in j)}

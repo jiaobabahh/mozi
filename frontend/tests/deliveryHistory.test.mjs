@@ -35,6 +35,10 @@ test('read-only details reject mismatched runs and corrupted recording metadata'
 })
 test('algorithm labels describe the stored policy and preserve unknown historical versions', () => {
   assert.equal(historyAlgorithmLabel('shortest'), '最短往返距离')
+  assert.equal(historyAlgorithmLabel('shortest', true), '调度快照 · 到站结束')
+  assert.equal(historyAlgorithmLabel('shortest', false, true, true), '协同调度 · 最短往返距离')
+  assert.equal(historyAlgorithmLabel('shortest', false, true, true, true), '城市航网 · 协同调度')
+  assert.equal(historyAlgorithmLabel('nearest', false, true), '连续调度 · 最近取货点')
   assert.equal(historyAlgorithmLabel('nearest'), '最近取货点')
   assert.equal(historyAlgorithmLabel('distance_eta'), '距离与送达时间优化')
   assert.equal(historyAlgorithmLabel('old-policy'), 'old-policy')

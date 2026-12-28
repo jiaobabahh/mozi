@@ -58,6 +58,202 @@ test('首次打开即记住实例，增量帧复用同一份地图方案，终�
   assert.equal(timers.size, 0)
 })
 
+test('调度快照只允许控制仿真，不发送改线、加单或故障请求，切回普通场景后可编辑', async () => {
+  const { session, requests, state, respond, stop } = fixture()
+  await respond(frame('A', { dispatch_snapshot: true }))
+  for (const action of ['orders', 'zones', 'faults']) {
+    await session.mutate(action, {})
+    assert.match(state().actionError, /快照航线已固定/)
+    assert.equal(requests.length, 1)
+  }
+  const started = session.mutate('control', { action: 'start' })
+  assert.equal(requests.at(-1).url, '/api/delivery/runs/A/control')
+  await respond(frame('A', { state: 'RUNNING', dispatch_snapshot: true }))
+  await started
+  const opened = session.open('B')
+  await respond(frame('B'))
+  await opened
+  const edit = session.mutate('zones', { id: 'zone' })
+  assert.equal(requests.at(-1).url, '/api/delivery/runs/B/zones')
+  await respond(frame('B', { revision: 1 }))
+  await edit
+  stop()
+})
+
+test('连续调度暂停时允许加急插单，不发送禁飞区或故障修改', async () => {
+  const { session, state, requests, respond, stop } = fixture()
+  const pending = { state: 'PAUSED', dispatch_mode: 'rolling', continuous: {
+    source: 'sample', rounds: 2, returned: 1, charging: 1, queued: 0, charge_seconds: 4, next_release_at: null,
+  } }
+  await respond(frame('A', pending))
+  for (const action of ['zones', 'faults']) {
+    await session.mutate(action, {})
+    assert.match(state().actionError, /连续调度/)
+    assert.equal(requests.length, 1)
+  }
+  const add = session.mutate('orders', { pickup: [1, 2], dropoff: [12, 34], payload_kg: 0.4, deadline_minutes: 30, priority: 2 })
+  const req = requests.at(-1)
+  assert.equal(req.url, '/api/delivery/runs/A/orders')
+  assert.equal(JSON.parse(req.body).priority, 2)
+  assert.ok(JSON.parse(req.body).request_id)
+  await respond(frame('A', { ...pending, revision: 1, input_events: [
+    { order_id: '新增单', request_id: JSON.parse(req.body).request_id }, { order_id: '另一笔订单', request_id: 'other' },
+  ] }))
+  assert.equal((await add).submitted.order_id, '新增单')
+  assert.equal(state().snapshot.state, 'PAUSED')
+  session.select('另一笔订单')
+  const saved = session.mutate('save', {})
+  await respond(frame('A', { ...pending, revision: 1, input_events: state().snapshot.input_events }))
+  await saved
+  assert.equal(state().selectedId, '另一笔订单')
+  stop()
+})
+
+const coordinated = { source: 'orders', coordinated: true, rounds: 1, returned: 0, charging: 0,
+  queued: 0, charge_seconds: 0, next_release_at: null }
+
+test('仅在明确点击后导入业务待派单，超时重试复用请求标识并刷新来源和完整计划', async () => {
+  const { session, requests, respond, tick, state, stop } = fixture()
+  const current = frame('A', { state: 'PAUSED', continuous: coordinated })
+  await respond(current)
+  tick()
+  await respond(current)
+  assert.equal(requests.some(r => r.method === 'POST'), false)
+  const first = session.syncWaiting()
+  const post = requests.at(-1)
+  assert.equal(post.url, '/api/platform/runs/A/sync')
+  assert.equal(post.method, 'POST')
+  assert.deepEqual(Object.keys(JSON.parse(post.body)), ['request_id'])
+  assert.ok(JSON.parse(post.body).request_id)
+  assert.equal(await session.syncWaiting(), undefined)
+  await respond(new Error('timeout'))
+  await first
+  assert.match(state().actionError, /timeout/)
+  tick()
+  assert.equal(requests.at(-1).url, '/api/delivery/runs/A?revision=-1')
+  await respond(current)
+  const retry = session.syncWaiting()
+  assert.equal(requests.at(-1).body, post.body)
+  await respond({ added: 1, skipped: 2 })
+  assert.deepEqual(await retry, { added: 1, skipped: 2 })
+  assert.equal(state().sourceRefresh, 1)
+  assert.equal(requests.at(-1).url, '/api/delivery/runs/A?revision=-1')
+  await respond({ ...current, revision: 1, orders: [{ id: 'new' }] })
+  assert.equal(state().snapshot.orders[0].id, 'new')
+  const next = session.syncWaiting()
+  assert.notEqual(requests.at(-1).body, post.body)
+  await respond({ added: 0, skipped: 2 })
+  await next
+  await respond({ ...current, state: 'STOPPED', revision: 2 })
+  const count = requests.length
+  assert.equal(await session.syncWaiting(), undefined)
+  assert.equal(requests.length, count)
+  stop()
+})
+
+test('协同故障只允许暂停后对同趟在役设备发起，保留故障后选中订单并拒绝损坏的双单航线', async () => {
+  const { session, requests, state, respond, tick, stop } = fixture()
+  const manifest = ['A', 'B'].map((id, i) => ({ id, delivered_at: 20 + i, dropoff: point, battery_at_delivery: 95 - i }))
+  const job = { id: 'A', drone_id: 'D', manifest, pickup: point, dropoff: point, return_at: 25, timeline: [point] }
+  const run = frame('A', { state: 'RUNNING', time: 20, continuous: { ...coordinated, source: 'sample' },
+    orders: [{ id: 'A' }, { id: 'B' }], drones: [{ id: 'D', order_id: 'B', position: point }],
+    plan: { ...plan, optimized: { jobs: [job] } } })
+  const fault = { kind: 'DRONE_FAILURE', drone_id: 'D', order_id: null, at: 20 }
+  await respond(run)
+  await session.syncWaiting()
+  await session.mutate('faults', fault)
+  assert.equal(requests.length, 1)
+  tick()
+  await respond({ ...run, state: 'PAUSED' })
+  session.select('B')
+  for (const changes of [{ kind: 'ROUTE_UNREACHABLE' }, { drone_id: 'other' }, { at: 19 }]) {
+    await session.mutate('faults', { ...fault, ...changes })
+  }
+  await session.mutate('zones', {})
+  assert.equal(requests.length, 2)
+  const request = session.mutate('faults', fault)
+  assert.equal(requests.at(-1).url, '/api/delivery/runs/A/faults')
+  const submitted = JSON.parse(requests.at(-1).body)
+  assert.ok(submitted.id)
+  await respond({ ...run, state: 'PAUSED', faults: [{ ...submitted, status: 'PENDING' }] })
+  await request
+  await session.mutate('faults', fault)
+  assert.equal(requests.length, 3)
+  tick()
+  await respond({ ...run, revision: 1, plan, orders: [{ id: 'A', state: '已送达' }, { id: 'B', outcome: 'FAILED', manual_review: true }] })
+  assert.equal(state().selectedId, 'B')
+  assert.equal(state().snapshot.orders[1].manual_review, true)
+  tick()
+  const broken = { ...job, manifest: [manifest[0], { ...manifest[1], dropoff: null }] }
+  await respond({ ...run, revision: 2, plan: { ...plan, optimized: { jobs: [broken] } } })
+  assert.match(state().syncError, /完整航线/)
+  assert.equal(state().snapshot.revision, 1)
+  stop()
+})
+
+test('城市航网独立版本、调整失败、同键重试、封闭后选中恢复及终态保护', async () => {
+  const { requests, session, state, respond, tick, stop } = fixture()
+  const job = { id: 'O', drone_id: 'D', pickup: point, dropoff: point, depart_at: 0, delivered_at: 30,
+    timeline: [{ ...point, time: 0 }, { ...point, time: 10, edge_id: 'E1' }, { ...point, time: 20, edge_id: 'E2' }] }
+  const graph = { revision: 4, reroutes: 0, layers: [120], closed: [],
+    nodes: ['a', 'b', 'c'].map(id => ({ ...point, id, kind: 'junction' })),
+    edges: [{ id: 'E1', a: 'a', b: 'b', closed: false, distance_m: 52 },
+      { id: 'E2', a: 'b', b: 'c', closed: false, distance_m: 56 }] }
+  const initial = frame('A', { revision: 19, state: 'PAUSED', time: 5,
+    continuous: { ...coordinated, city_network: true },
+    plan: { ...plan, network: graph, optimized: { jobs: [job] } } })
+  await respond(initial)
+  assert.equal(state().selectedEdge, 'E2')
+  const choices = state().airwayChoices
+  tick()
+  await respond({ ...initial, plan: undefined })
+  assert.equal(state().airwayChoices, choices)
+  session.selectEdge('E1')
+  assert.equal(state().selectedEdge, 'E1')
+  session.selectEdge('E2')
+  const body = { edge_id: 'E2', closed: true, revision: 4 }
+  for (const invalid of [{ revision: 19 }, { edge_id: 'E1' }, { closed: false }]) {
+    await session.mutate('airways', { ...body, ...invalid })
+  }
+  assert.equal(requests.length, 2)
+  const first = session.mutate('airways', body)
+  const request = requests.at(-1)
+  assert.equal(request.url, '/api/delivery/runs/A/airways')
+  const { request_id, ...payload } = JSON.parse(request.body)
+  assert.ok(request_id)
+  assert.deepEqual(payload, body)
+  await respond(new Error('没有可用的替代航段'))
+  await first
+  assert.equal(state().actionError, '没有可用的替代航段')
+  assert.equal(state().snapshot.plan.network, graph)
+  const retry = session.mutate('airways', body)
+  assert.equal(requests.at(-1).body, request.body)
+  const nextGraph = { ...graph, revision: 5, closed: ['E2'], reroutes: 1,
+    edges: [graph.edges[0], { ...graph.edges[1], closed: true }] }
+  const changed = { ...initial, revision: 20, state: 'RUNNING', plan: { ...plan, network: nextGraph } }
+  await respond(changed)
+  await retry
+  assert.equal(state().actionError, null)
+  assert.equal(state().selectedEdge, 'E2')
+  assert.equal(state().airwayChoices[0].edge.closed, true)
+  const restore = session.mutate('airways', { edge_id: 'E2', revision: 5, closed: false })
+  assert.notEqual(JSON.parse(requests.at(-1).body).request_id, request_id)
+  await respond({ ...changed, revision: 21, plan: { ...plan, network: { ...graph, revision: 6 } } })
+  await restore
+  assert.equal(state().snapshot.plan.network.closed.length, 0)
+  tick()
+  await respond({ ...changed, revision: 22 })
+  assert.match(state().syncError, /旧版本/)
+  assert.equal(state().snapshot.plan.network.revision, 6)
+  tick()
+  await respond({ ...changed, revision: 23, state: 'STOPPED', plan: { ...plan, network: { ...graph, revision: 6 } } })
+  assert.equal(state().selectedEdge, null)
+  const count = requests.length
+  await session.mutate('airways', { ...body, revision: 6 })
+  assert.equal(requests.length, count)
+  stop()
+})
+
 test('读取新版本缺少方案时保留已知画面并主动重取全量帧', async () => {
   const { state, tick, respond, requests } = fixture()
   await respond(frame())

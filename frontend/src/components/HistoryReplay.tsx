@@ -205,7 +205,7 @@ function ReplayPlayer({ archive, initialAnalysis, initialError }: { archive: Rep
       <ConflictPanel key={demoMode ? 'demo' : 'real'} analysis={analysis} error={analysisError} time={view.time} select={selectConflict} demo={() => changeMode(true)} exitDemo={() => changeMode(false)} />
       <h2>历史检查点</h2><p className="history-replay-muted">状态时刻 {seconds(view.checkpointTime)} · {deliveryRunStateLabel({ state: view.runState, end_reason: view.endReason })}</p>
       <p>送达 {view.metrics.delivered} · 失败 {view.metrics.failed ?? 0} · 拒单 {view.metrics.rejected}<br />迟到送达 {view.metrics.late_delivered ?? 0}</p>
-      {view.dispatch && <p>滚动调度：等待 {view.dispatch.waiting_count} 单 · 待释放 {view.dispatch.future_count} 单<br />可用 {view.dispatch.available_drone_count} 架 · 忙碌 {view.dispatch.busy_drone_count} 架</p>}
+      {view.dispatch && <p>{archive.detail.snapshot.continuous ? '连续调度' : '滚动调度'} · 等待 {view.dispatch.waiting_count} 单 · 待释放 {view.dispatch.future_count} 单<br />可用 {view.dispatch.available_drone_count} 架 · 忙碌 {view.dispatch.busy_drone_count} 架</p>}
       <h3>无人机</h3><div className="history-replay-fleet">{view.drones.map(drone => <article key={drone.id}>
         <strong>{drone.id}</strong><span>{drone.phase}</span><span>高度 {drone.position.alt.toFixed(1)} 米 · 电量 {drone.battery.toFixed(1)}%</span>
         <small>{drone.position.lon.toFixed(6)}, {drone.position.lat.toFixed(6)}</small><span>关联订单 {drone.order_id ?? '无'}</span>
@@ -242,7 +242,7 @@ export function HistoryReplay({ runId, onClose }: { runId: string; onClose: () =
   }, [runId])
   return createPortal(<dialog ref={dialog} className="history-replay-dialog" aria-label="三维历史实验回放" onCancel={event => { event.preventDefault(); onClose() }}>
     <header className="history-replay-header"><div><h1>SkyMind <span>三维历史回放</span></h1><code>{runId}</code>
-      {archive && <p>{archive.detail.city_name} · {historyAlgorithmLabel(archive.detail.method)} · {deliveryRunStateLabel(archive.detail)} · 最终送达 {archive.detail.metrics.delivered} / 失败 {archive.detail.metrics.failed}</p>}</div>
+      {archive && <p>{archive.detail.city_name} · {historyAlgorithmLabel(archive.detail.method, archive.detail.snapshot.dispatch_snapshot, !!archive.detail.snapshot.continuous, archive.detail.snapshot.continuous?.coordinated, archive.detail.city_network)} · {deliveryRunStateLabel(archive.detail)} · 最终送达 {archive.detail.metrics.delivered} / 失败 {archive.detail.metrics.failed}</p>}</div>
       <button type="button" ref={close} onClick={onClose}>退出回放</button></header>
     <p className="history-replay-isolation">只读存档 · 仿真秒时间轴 · 原实时运行保持自身状态，退出后恢复工作台查询。</p>
     {error ? <p className="history-replay-error" role="alert">{error}。可退出后刷新历史记录再试。</p>

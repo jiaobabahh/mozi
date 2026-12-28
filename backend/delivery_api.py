@@ -13,6 +13,7 @@ from starlette.requests import ClientDisconnect
 
 from algorithms.city_delivery import CITIES, simulate
 from backend.delivery_inputs import (
+    AirwayRequest,
     ControlRequest,
     DeliveryRequest,
     FaultRequest,
@@ -255,8 +256,17 @@ def add_run_order(run_id: str, request: OrderRequest):
             request.order_id,
             request.release_at,
             request.deadline_at,
+            request.priority,
+            request.template_id,
         ),
     )
+
+
+@router.post('/runs/{run_id}/airways')
+def change_airway(run_id: str, request: AirwayRequest):
+    from backend.city_replan import change
+    run = get_run(run_id)
+    return persisted_response(run,lambda:change(run,**request.model_dump()),error_status=409)
 
 
 @router.post('/runs/{run_id}/zones')

@@ -6,13 +6,20 @@ from backend.delivery_scenarios import ScenarioDocument
 from backend.delivery_policy import DEFAULT_DISTANCE_TOLERANCE
 
 
+def _experiment_document(document):
+    doc = ScenarioDocument.model_validate(document)
+    if doc.dispatch_snapshot:
+        raise ValueError('调度快照已确定派单和航线，不能作为策略实验输入')
+    return doc
+
+
 def evaluate_recovery_scenario(document, method, *, fault_plan=(), release_schedule=None,
                                max_reassignments=2, max_sim_seconds=14400, step_seconds=5, store=None):
     """Explicit new protocol; legacy evaluate_scenario/benchmark results stay unchanged."""
     from backend.delivery_benchmark import benchmark_metrics, FaultPlan
     if not 1 <= step_seconds <= 60 or not 0 < max_sim_seconds <= 86400 or math.ceil(max_sim_seconds/step_seconds)>20000:
         raise ValueError('恢复实验推进参数超出范围')
-    document = ScenarioDocument.model_validate(copy.deepcopy(document)).model_dump(mode='json')
+    document = _experiment_document(copy.deepcopy(document)).model_dump(mode='json')
     releases = validate_release_schedule(document, release_schedule) if release_schedule is not None else None
     clock = [0.0]
     run = DeliveryRun(document['center']['lon'], document['center']['lat'], seed=document['seed'],
@@ -35,7 +42,7 @@ def evaluate_recovery_scenario(document, method, *, fault_plan=(), release_sched
 
 
 def validate_release_schedule(document, release_schedule):
-    doc = document if isinstance(document, ScenarioDocument) else ScenarioDocument.model_validate(document)
+    doc = _experiment_document(document)
     if not isinstance(release_schedule, list) or len(release_schedule) != len(doc.orders):
         raise ValueError('Release schedule must contain every order exactly once')
     result, previous = [], 0.0
@@ -51,7 +58,7 @@ def validate_release_schedule(document, release_schedule):
 
 
 def evaluate_scenario(document, method, distance_tolerance=DEFAULT_DISTANCE_TOLERANCE, *, release_schedule=None):
-    doc = ScenarioDocument.model_validate(document)
+    doc = _experiment_document(document)
     arrivals = validate_release_schedule(doc, release_schedule) if release_schedule is not None else None
     clock = [0.0]
     run = DeliveryRun(doc.center.lon, doc.center.lat, seed=doc.seed, city_name=doc.city_name,

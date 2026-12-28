@@ -81,6 +81,8 @@ def read_scenario_safety_warnings(scenario_id: str):
 @router.post('/scenarios')
 def save_scenario(request: SaveScenario):
     doc = parse_document(request.scenario)
+    if doc.dispatch_snapshot:
+        raise HTTPException(422, '调度快照仅可作为运行记录导入，不能保存为独立实验场景')
     if request.parent_id:
         get_scenario(request.parent_id)
     document = doc.model_dump(mode='json')

@@ -5,6 +5,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_serializer, model_validator
 from algorithms.city_delivery import Block, LocalFrame, make_scenario
+from backend.delivery_dispatch import DispatchLeg, DispatchRejection, validate_dispatch
 
 MAX_DELIVERY_DRONES = 20
 
@@ -52,6 +53,15 @@ class ScenarioOrder(ScenarioModel):
     dropoff: tuple[float, float]
     payload_kg: float = Field(default=1, gt=0, le=100)
     deadline_minutes: float = Field(default=60, ge=1, le=1440)
+    dispatch: DispatchLeg | DispatchRejection | None = None
+
+    @model_serializer(mode='wrap')
+    def serialize_order(self, handler):
+        data = handler(self)
+        # Optional snapshot fields must not change existing experiment fingerprints.
+        if self.dispatch is None:
+            data.pop('dispatch', None)
+        return data
 
 
 class Rectangle(ScenarioModel):
@@ -83,10 +93,14 @@ class ScenarioDocument(ScenarioModel):
     center: Center
     seed: int = Field(default=42, ge=0, le=2147483647)
     stations: list[Station] = Field(min_length=1, max_length=8)
-    drones: list[Drone] = Field(min_length=1, max_length=MAX_DELIVERY_DRONES)
+    drones: list[Drone] = Field(max_length=MAX_DELIVERY_DRONES)
     orders: list[ScenarioOrder] = Field(max_length=200)
     obstacles: list[Rectangle] = Field(max_length=16)
     parameters: Assumptions = Field(default_factory=Assumptions)
+
+    @property
+    def dispatch_snapshot(self):
+        return any(order.dispatch is not None for order in self.orders)
 
     @model_validator(mode='after')
     def check_references_and_geometry(self):
@@ -107,6 +121,10 @@ class ScenarioDocument(ScenarioModel):
         for order in self.orders:
             if any(abs(value) > 10000 for point in (order.pickup, order.dropoff) for value in point):
                 raise ValueError(f'{order.id} 的取送点超出 ±10 公里范围')
+        if self.dispatch_snapshot:
+            validate_dispatch(self)
+        elif not self.drones:
+            raise ValueError('独立场景至少需要一架无人机')
         return self
 
 

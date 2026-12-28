@@ -1,7 +1,15 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { deliveryLocalPoint, isDeliveryHistory, isDeliverySnapshot, deliveryRunStateLabel, shouldPollDelivery } from '../src/services/deliveryRuntime.ts'
-import { deliveryOrderStatusLabel } from '../src/services/deliveryRuntime.ts'
+import { canDispatchDeliveryOrder, deliveryOrderStatusLabel } from '../src/services/deliveryRuntime.ts'
+
+test('快照标志只接受布尔值，冻结任务即使在运行也不可加单', () => {
+  const base = { id: 'one', state: 'RUNNING', blocked: false, revision: 1, orders: [], drones: [] }
+  assert.equal(isDeliverySnapshot({ ...base, dispatch_snapshot: 'false' }), false)
+  assert.equal(isDeliverySnapshot({ ...base, dispatch_snapshot: true }), true)
+  assert.equal(canDispatchDeliveryOrder({ ...base, dispatch_snapshot: true }), false)
+  assert.equal(canDispatchDeliveryOrder(base), true)
+})
 
 test('fault snapshots accept legacy absence and validate deterministic fault identities and targets', () => {
   const base = { id: 'one', state: 'RUNNING', revision: 1, orders: [], drones: [] }

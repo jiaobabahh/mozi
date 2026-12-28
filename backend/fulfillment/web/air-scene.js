@@ -3,6 +3,7 @@ import {approachScale,clamp,known,mercator,projection,WORLD,leadOffset,routeAt} 
 import {mappable} from './map-data.js';
 import {createGround} from './air-ground.js';
 import {drawScene} from './air-draw.js';
+import {networkGeometry} from './air-network.js';
 
 const textButton=(text,title,handler)=>{
   const b=button(text,handler);
@@ -81,8 +82,17 @@ export function createAirScene(host,tiles,{select,site,manual,overview,changeVie
     draw();
   });
   models.className='air-model-toggle';
+  let showNetwork=true;
+  const networkToggle=textButton('航网','显示城市航网',()=>{
+    showNetwork=!showNetwork;
+    networkToggle.setAttribute('aria-pressed',String(showNetwork));
+    draw();
+  });
+  networkToggle.className='air-network-toggle';
+  networkToggle.hidden=true;
+  networkToggle.setAttribute('aria-pressed','true');
   tools.append(compass,magnify,reduce,top,reset);
-  stats.append(ruler,height,models,ground.toggle);
+  stats.append(ruler,height,models,networkToggle,ground.toggle);
   canvas.tabIndex=0;
   canvas.setAttribute('aria-label','三维地图，拖动或方向键旋转，滚轮或加减键缩放，按住 Shift 拖动平移，Home 恢复全图');
   canvas.title=(select?'点击航线聚焦 · ':'')+'拖动旋转 · 滚轮缩放 · Shift 拖动平移';
@@ -131,6 +141,13 @@ export function createAirScene(host,tiles,{select,site,manual,overview,changeVie
     ground.configure(nextTiles);
     data=next;
     fitPoints=(extent||[...data.sites,...data.jobs.flatMap(j=>[...j.points,...j.plan])]).filter(mappable);
+    const graph=networkGeometry(data.network);
+    if(networkToggle.hidden!==!graph)networkToggle.hidden=!graph;
+    if(graph){
+      fitPoints.push(...graph.nodes,...(data.obstacles||[]).flat());
+      const title=graph.nodes.length+' 个节点 · '+graph.edges.length+' 条航段 · 黄线为选中航段，红色虚线为封闭航段';
+      if(networkToggle.title!==title)networkToggle.title=title;
+    }
     if(!camera||fitAll)fit();
     if(!following&&mappable(follow))autoScale=camera.scale;
     if(!smooth||!following||!mappable(follow))pan=null;
@@ -270,11 +287,11 @@ export function createAirScene(host,tiles,{select,site,manual,overview,changeVie
     models.setAttribute('aria-pressed',String(enabled));
     models.title=failed?'当前显示简图，检查网络和 WebGL 2 后重试':enabled?
       '切换为简图。模型按显示比例放大，充电位显示已用数 / 总数':'显示配送站与无人机三维模型';
-    let drawing=drawScene(ctx,view,data,enabled?camera.scale/baseScale:0,!!following);
+    let drawing=drawScene(ctx,view,data,enabled?camera.scale/baseScale:0,!!following,showNetwork);
     if(layer){
       surface.hidden=!enabled;
       if(enabled)try{layer.render(view,drawing.markers)}
-      catch{fallback();drawing=drawScene(ctx,view,data)}
+      catch{fallback();drawing=drawScene(ctx,view,data,0,!!following,showNetwork)}
     }
     targets=drawing.targets;
     markers=drawing.markers.reverse();

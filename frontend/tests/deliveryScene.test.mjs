@@ -42,6 +42,34 @@ test('地图标签在防重叠计算前隐藏，重复帧保留站点、取送�
   assert.equal(get('drone:D').properties.getValue(now).labelPriority, 40)
 })
 
+test('快照在途任务从上报位置开始，到站后仍在送达点，不回取货点', () => {
+  const { scene, get } = setup()
+  const leg = { ...job, depart_at: 0, dispatch_snapshot: true, return_at: 10, timeline: job.timeline.slice(0, 2) }
+  const snapshot = { dispatch_snapshot: true, drones: [{ id: 'D', position: dropoff }] }
+  scene.render(plan, { jobs: [leg] }, 10, 'A', snapshot)
+  assert.equal(get('取货点').label.text.getValue(now), '推演起点')
+  assert.deepEqual(get('drone:D').position.getValue(now), Cartesian3.fromDegrees(dropoff.lon, dropoff.lat, dropoff.alt))
+})
+
+test('切换拼单子订单只切换交付点，不增加航线或残留标记', () => {
+  const { scene, get, entities } = setup()
+  const first = { ...dropoff, lon: 114.05 }
+  const strategy = { jobs: [{ ...job, manifest: [{ id: 'A', dropoff: first }, { id: 'B', dropoff }] }] }
+  scene.render(plan, strategy, 21, 'A', null)
+  const flight = get('job:A')
+  assert.equal(get('送达点').label.text.getValue(now), '第 1 站 · A')
+  assert.equal(get('同趟站点').label.text.getValue(now), '第 2 站 · B')
+  scene.render(plan, strategy, 21, 'B', null)
+  assert.equal(get('送达点').label.text.getValue(now), '第 2 站 · B')
+  assert.equal(get('同趟站点').label.text.getValue(now), '第 1 站 · A')
+  assert.equal(get('job:A'), flight)
+  assert.equal(flight.show, true)
+  assert.equal(entities.values.filter(entity => entity.polyline).length, 1)
+  scene.render(plan, strategy, 21, null, null)
+  assert.equal(get('同趟站点'), undefined)
+  assert.equal(flight.show, false)
+})
+
 test('优先用服务器坐标定位机队，航线受阻时保留充电状态并隐藏路径', () => {
   const { scene, get, fleet } = setup()
   const position = { lon: 114.2, lat: 22.2, alt: 50 }
