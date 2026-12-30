@@ -244,6 +244,7 @@ export function installFrame(area) {
   const menu=bar.querySelector('nav');
   const count=bar.querySelector('.mz-count');
   const mode=bar.querySelector('.mz-mode'), modeName=mode.textContent;
+  const initialTitle=document.title;
   let current;
   function highlight() {
     const next=currentPage(area,location.hash);
@@ -259,7 +260,7 @@ export function installFrame(area) {
         if (!small.matches) a.scrollIntoView({block:'nearest'});
       } else a.removeAttribute('aria-current');
     }
-    document.title=next.label+' · '+(area==='sky'?'SkyMind · ':'')+'MOZI';
+    document.title=next.key==='dispatch/overview' ? initialTitle : next.label+' · '+(area==='sky'?'SkyMind · ':'')+'MOZI';
   }
   function visit(item) {
     hide();

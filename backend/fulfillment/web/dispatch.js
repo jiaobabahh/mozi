@@ -13,7 +13,7 @@ import {createDispatchNavigation} from './dispatch-navigation.js';
 
 const $ = id => document.getElementById(id);
 const views = new Map([
-  ['overview', '低空配送调度台'], ['coordination', '协同调度'], ['tasks', '任务调度'],['fleet','全局运力调度'],
+  ['overview', '低空配送监测台'], ['coordination', '协同调度'], ['tasks', '任务调度'],['fleet','全局运力调度'],
   ['resources', '运力与站点'], ['incidents', '异常处置'], ['operations','运营分析与调度仿真'],['advisor','调度决策助手']
 ]);
 const stages = {
@@ -524,7 +524,7 @@ export function createDispatchDesk({act, history, issueHistory, note, refresh, s
 
   function renderView(ready=true) {
     const view = nav.screen;
-    $('view-title').textContent = integrated && view==='overview' ? '运行总览' : views.get(view);
+    $('view-title').textContent = views.get(view);
     if (integrated) window.dispatchEvent(new CustomEvent('mozi:view',{detail:{incidents:model?.open_count,role:model?.role}}));
     if(view!=='overview')atlas.hide();
     $('policy-strip').hidden=['operations','advisor'].includes(view)||(view==='coordination'&&model?.batch?.scenario==='peak')

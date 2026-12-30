@@ -4,6 +4,8 @@ MOZI 把配送运行中心、调度工作台和 SkyMind 三维仿真放在同一
 
 阅读[系统架构](docs/architecture.md)了解模块分工、订单状态和存档机制。[业务术语](GLOSSARY.md)解释到站、交接、核验和仿真运行的区别。
 
+第五阶段的[城市环境与规模验证](docs/stage5-urban-validation.md)记录了真实建筑样本下的持续投单试验。可在本地浏览器打开[交互报告](experiments/urban_results/phase5-01/index.html)，切换机队、负载、城市约束和冲突检查方式。离线测试范围与在线容量分开记录。
+
 ## 启动统一平台
 
 已安装依赖的 Windows 项目可以双击[启动MOZI.cmd](启动MOZI.cmd)。也可在仓库根目录运行下面的命令，然后打开[配送运行中心](http://127.0.0.1:18081/)。

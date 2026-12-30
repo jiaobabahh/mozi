@@ -5,7 +5,7 @@ const sections = [
     ['home','运行中心','home','联动推演 业务订单 自选航线 示例任务 历史记录']
   ]],
   ['dispatch','调度工作台',[
-    ['overview','运行总览','grid','配送地图 航线推演 资源值守'],
+    ['overview','运行总览','grid','低空配送监测台 配送地图 航线推演 资源值守'],
     ['tasks','任务调度','orders','订单 手动派单 搜索 配送 交接'],
     ['coordination','协同调度','route','合送 批量 午高峰'],
     ['resources','运力与站点','drone','设备 飞机 充电 取餐站'],
